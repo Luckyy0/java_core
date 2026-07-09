@@ -1,272 +1,187 @@
 ```yaml
 Difficulty: Medium
 Prerequisites:
-  - List Interface
-  - ArrayList
-  - Thread Safety (Basic)
-Estimated Reading Time: 60 min
-Estimated Practice Time: 2 hours
-Interview Frequency: Medium
-Production Importance: Low (Legacy)
+  - 57-List
+  - 58-ArrayList
+  - 200-Thread-Safety-Basics
+Estimated Reading Time: 40 min
+Estimated Practice Time: 30 min
+Interview Frequency: Medium (Thường dùng để so sánh với ArrayList)
+Production Importance: Low (Đã bị coi là Legacy, rất ít dùng)
 Java Version:
-  - 1.0
-  - 1.2 (Collections Framework Integration)
+  - Java 1.0 (Khai sinh)
+  - Java 1.2 (Lắp thêm List interface)
 ```
 
-# 60 - Danh sách Vector Đồng Bộ (Vector) (Bản Bách Khoa Toàn Thư)
+# 60 - Danh Sách Đồng Bộ Cổ Đại (Vector) (Bản Bách Khoa Toàn Thư)
 
-## 1. Purpose & Design Motivation
-`java.util.Vector` là một trong những cấu trúc dữ liệu lâu đời nhất của ngôn ngữ Java (ra mắt từ JDK 1.0).
-Bản chất của Vector hoàn toàn **Y HỆT như `ArrayList`**: Nó là một mảng động (Dynamic Array) tự động dãn nở khi đầy. Điểm khác biệt chí mạng và duy nhất nằm ở Động lực thiết kế:
-**Thread-Safety Tuyệt Đối bằng `synchronized`**.
-Mọi tương tác (từ Thêm, Xóa, thậm chí là việc Đọc `get()`) trên Vector đều bị khóa chặn độc quyền để đảm bảo an toàn cho môi trường Đa luồng (Multi-threading).
+## 1. Learning Objective (Mục Tiêu Học Tập)
+`java.util.Vector` là một trong những "hóa thạch sống" lâu đời nhất của ngôn ngữ Java (ra mắt từ phiên bản 1.0, trước cả khi Collections Framework ra đời).
+Bản chất của Vector hoàn toàn **Y HỆT như `ArrayList`**: Nó là một mảng động (Dynamic Array) tự động dãn nở. Điểm khác biệt chí mạng duy nhất nằm ở: **Thread-Safety Tuyệt Đối bằng khóa `synchronized` ốp lên mọi hàm**. 
+Kết thúc bài này, bạn sẽ hiểu vì sao khóa "Coarse-grained" lại trở thành nút thắt cổ chai giết chết hiệu năng của Vector, sự khác biệt giữa thuật toán nới mảng x2 của nó so với x1.5 của ArrayList, và tại sao nó lại mang lại "ảo giác an toàn" trong môi trường đa luồng.
 
-*Hiện tại, Vector bị coi là **Legacy (Lỗi thời)** và cực kỳ hạn chế sử dụng trong môi trường Production do hiệu năng tụt dốc thảm hại vì hiện tượng thắt cổ chai khóa (Lock contention).*
+## 2. Anatomy (Giải Phẫu Lớp)
 
-## 2. Inheritance Hierarchy & Interfaces
-
+**Chữ Ký (Signature):**
 ```java
 public class Vector<E>
     extends AbstractList<E>
     implements List<E>, RandomAccess, Cloneable, java.io.Serializable
 ```
 Vector hoàn toàn tương thích ngược với thế giới hiện đại:
-- Bổ sung interface `List` vào JDK 1.2 để hội nhập Collections Framework.
-- Mang marker interface `RandomAccess` chứng tỏ nó dùng Mảng, hỗ trợ nhảy cóc O(1).
+- Bổ sung interface `List` vào JDK 1.2 để hội nhập JCF.
+- Có marker interface `RandomAccess` chứng tỏ nó dùng mảng phẳng liên tục, hỗ trợ nhảy cóc O(1) giống hệt `ArrayList`.
 
-## 3. Internal Data Structure & Memory Analysis
+## 3. Core Concept (Khái Niệm Cốt Lõi: Khóa Thô Gọn)
+
+Cấu trúc bên trong y hệt `ArrayList` nhưng thêm một biến `capacityIncrement`:
 
 ```java
-protected Object[] elementData;
-protected int elementCount;
-protected int capacityIncrement; // Bước nhảy khi dãn nở mảng
+protected Object[] elementData; // Mảng vật lý
+protected int elementCount;     // Số phần tử thực tế (size)
+protected int capacityIncrement;// Bước nhảy khi dãn nở mảng (Khác biệt so với ArrayList)
 ```
 
-**Memory Analysis:**
-- Giống hệt ArrayList. Mảng tĩnh `Object[]` được khởi tạo cấp phát liền mạch trên Heap.
-- Ưu điểm: Cache Hit cực tốt. Không tạo rác object `Node`.
-- Nhược điểm: Bị lãng phí ô trống ở đuôi mảng khi chưa dùng hết (capacity > size).
-- Điểm khác biệt duy nhất: Có thêm biến `capacityIncrement` cho phép tùy chỉnh xem mỗi khi đầy thì mảng nở thêm bao nhiêu ô.
-
----
-
-## 4. Comprehensive Initialization Rules (Các cách khởi tạo)
-
-### 4.1. Khởi tạo rỗng mặc định
-- **`new Vector()`**
-- **Java Code Example:**
-  ```java
-  List<String> v = new Vector<>();
-  ```
-- **Initialization Process:** Khác với ArrayList (dùng mảng rỗng size 0 và lazy load), Vector tạo ĐỨT luôn một mảng có 10 ô ngay lúc gọi `new`.
-- **Default Capacity:** 10.
-- **Default Increment:** 0 (nghĩa là nhân đôi khi đầy).
-
-### 4.2. Khởi tạo định sẵn dung lượng
-- **`new Vector(int initialCapacity)`**
-- Tạo mảng trống với size chính xác. Dùng khi biết trước lượng phần tử để tránh tốn CPU cho việc dãn nở mảng.
-
-### 4.3. Khởi tạo tùy chỉnh dung lượng và bước nhảy dãn nở
-- **`new Vector(int initialCapacity, int capacityIncrement)`**
-- **Java Code Example:**
-  ```java
-  // Tạo Vector chứa 5 ô. Khi đầy, nở thêm 3 ô (thành 8 ô).
-  Vector<Integer> v = new Vector<>(5, 3);
-  ```
-- **Typical Usage:** Rất hữu ích ở những hệ thống nhúng (Embedded/IoT) bị hạn hẹp RAM. Thay vì nhân đôi kích thước một cách tham lam (ArrayList), ta bắt nó nở từ từ (tuyến tính) để chắt chiu từng byte RAM.
-
----
-
-## 5. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
-
-Tuyệt đối không rút gọn. Vector có 2 nhóm hàm: Nhóm List API chuẩn, và Nhóm API Cổ đại (Legacy) tồn tại từ JDK 1.0.
-
-### 5.1. Bức tường `synchronized` (Bản chất hàm Vector)
-Hầu như MỌI hàm trong Vector đều có từ khóa `synchronized`:
+**Khái niệm "Coarse-grained Locking" (Khóa thô gọn):**
+Hầu như MỌI hàm trong Vector đều bị dán từ khóa `synchronized`:
 ```java
 public synchronized boolean add(E e) { ... }
 public synchronized E get(int index) { ... }
 ```
-Nghĩa là khi Thread A đang gọi hàm đọc (`get`), Thread B không thể gọi hàm ghi (`add`), và ngược lại. Khóa chặn ở cấp độ đối tượng (this lock). Gây tắc nghẽn giao thông kinh khủng.
+Nghĩa là khi Thread A đang gọi hàm Đọc (`get`), Thread B không thể gọi hàm Ghi (`add`), và ngược lại. Khóa này khóa trên cấp độ Object (`this`). Nếu bạn có 100 luồng cùng vào đọc một danh sách, 99 luồng sẽ phải xếp hàng chờ luồng 1 đọc xong! Gây tắc nghẽn giao thông cực độ.
 
-### 5.2. Nhóm Hàm List Hiện Đại
+## 4. Key Methods (Nhóm Phương Thức Cốt Lõi)
 
-#### 🔥 Deep Dive: `synchronized boolean add(E e)`
-- **Signature:** `public synchronized boolean add(E e)`
-- **Purpose:** Chèn dữ liệu vào đuôi mảng.
-- **Parameters:** `e` - phần tử cần chèn (cho phép null).
-- **Return Value:** `true`.
-- **Time Complexity:** Thường là **O(1)**. Trường hợp tràn mảng (Resize) là **O(N)**.
-- **Execution Flow & Dãn Nở:**
-  1. Kiểm tra sức chứa: `ensureCapacityHelper(elementCount + 1)`.
-  2. Nếu tràn, gọi hàm `grow()`.
-     - Kích thước mới = `capacityIncrement > 0 ? (oldCapacity + capacityIncrement) : (oldCapacity * 2)`.
-     - *Phân tích:* Khác với ArrayList (nhân 1.5), Vector mặc định nhân đôi (100% expansion). Nó tiêu xài RAM hoang phí hơn.
-  3. Mảng dãn xong, gán `elementData[elementCount++] = e;`
-- **Thread Safety:** An toàn 100%. Không bao giờ có hiện tượng 2 thread cùng ghi đè lên chung 1 ô nhớ.
-- **Java Code Example:**
-  ```java
-  Vector<String> v = new Vector<>();
-  v.add("Thread-safe string");
-  ```
+Vì xuất thân từ Java 1.0, Vector chứa cả Hàm chuẩn (List API) lẫn Hàm Cổ Đại (Legacy API). Chức năng thì y hệt nhau, chỉ là cái tên khác nhau.
 
-#### 🔥 Deep Dive: `void add(int index, E element)`
-- **Signature:** `public void add(int index, E element)`
-- **Time Complexity:** O(N).
-- **Execution Flow:** Mảng tĩnh, để nhét vào giữa, nó phải dùng native method `System.arraycopy` bứng nguyên mảng dịch sang phải 1 ô. O(N).
+**Nhóm List API Hiện Đại:**
+- `add(E)`: Thêm vào cuối mảng (Có `synchronized`).
+- `get(index)`: Truy xuất ngẫu nhiên (Có `synchronized`).
+- `remove(index)`: Xóa phần tử (Có `synchronized`).
 
-#### 🔥 Deep Dive: `synchronized E get(int index)`
-- **Signature:** `public synchronized E get(int index)`
-- **Exceptions:** `ArrayIndexOutOfBoundsException` nếu index >= elementCount.
-- **Time Complexity:** O(1).
-- **Phân tích Cổ Chai:** Một thao tác Đọc siêu tốc (nhảy array index) bị ép phải xếp hàng xin khóa lock. Đây là nỗi nhục lớn nhất khiến người ta bỏ rơi Vector. 10 luồng cùng vào đọc cũng phải xếp hàng từng luồng một.
+**Nhóm Legacy API (Đồ Cổ):**
+- `addElement(E)`: Đỉnh cao của sự rườm rà. Y hệt `add(E)` nhưng trả về `void`.
+- `elementAt(index)`: Y hệt `get(index)`.
+- `elements()`: Trả về kiểu `Enumeration` thay vì `Iterator`. 
 
-#### 🔥 Deep Dive: `synchronized E remove(int index)` và `boolean remove(Object o)`
-- **Time Complexity:** O(N).
-- **Execution Flow:** Tìm vị trí cần xóa, sau đó dùng `System.arraycopy` hốt nguyên mảng bên phải dịch lùi sang trái 1 ô để lấp lỗ hổng. Cuối mảng gán null để GC thu hồi.
+## 5. Time & Space Complexity (Độ Phức Tạp)
 
-#### 🔥 Deep Dive: `synchronized void clear()`
-- **Time Complexity:** O(N) vì nó chạy vòng lặp gán `null` cho toàn bộ các phần tử đang chứa trong mảng để ngắt reference hỗ trợ GC dọn dẹp.
+Về mặt Toán học, Big-O của Vector y hệt ArrayList:
+- **`get(index)`**: O(1).
+- **`add(value)`**: O(1) Amortized (Thỉnh thoảng O(N) vì dãn mảng).
+- **`add(index, val)` / `remove(index)`**: O(N).
 
----
+👉 *Nhưng thực tế:* Vector chậm hơn ArrayList rất nhiều lần vì thời gian **CPU Overhead** dành cho việc cấp/nhả khóa lock `synchronized` mỗi khi gọi hàm.
 
-### 5.3. Nhóm Hàm Legacy (Cổ đại từ JDK 1.0)
-Vector chứa vô vàn các hàm dài dòng ngớ ngẩn (vì JDK 1.0 thiết kế chưa tốt). Chúng làm y hệt nhóm List hiện đại, khác mỗi cái tên.
+## 6. Memory Impact (Tác Động Bộ Nhớ & Dãn Nở)
 
-#### 🔥 Deep Dive: `synchronized void addElement(E obj)`
-- **Purpose:** Không khác gì `add(E e)`. 
-- **Return Value:** `void` (add trả về boolean).
-- **Java Code Example:**
-  ```java
-  v.addElement("Old fashion way");
-  ```
+Điểm khác biệt thứ hai so với ArrayList là thuật toán dãn nở (Grow).
+- **ArrayList:** Nở mảng gấp rưỡi (+50%).
+- **Vector mặc định:** Nở mảng **GẤP ĐÔI (+100%)**. Nó tham lam RAM hơn rất nhiều.
+- **Vector tùy chỉnh:** Bù lại, Vector cho phép bạn kiểm soát sức ăn của nó bằng biến `capacityIncrement`.
 
-#### 🔥 Deep Dive: `synchronized E elementAt(int index)`
-- **Purpose:** Không khác gì `get(int index)`.
-
-#### 🔥 Deep Dive: `synchronized void removeElementAt(int index)`
-- **Purpose:** Giống `remove(int index)` nhưng trả về `void` (thay vì trả lại đối tượng vừa bị xóa).
-
-#### 🔥 Deep Dive: `synchronized void setElementAt(E obj, int index)`
-- **Purpose:** Giống `set(int index, E element)`. Ghi đè ô.
-
-#### 🔥 Deep Dive: `synchronized void insertElementAt(E obj, int index)`
-- **Purpose:** Giới thiệu thêm từ khóa rườm rà. Chức năng y hệt `add(index, element)`.
-
-#### 🔥 Deep Dive: `Enumeration<E> elements()`
-- **Purpose:** Trả về bộ lặp cổ đại.
-- **Source Code Analysis:** Trước khi có interface `Iterator` (JDK 1.2), thế giới Java duyệt mảng bằng `Enumeration`. Nó dài dòng, hàm của nó là `hasMoreElements()` và `nextElement()`. Đặc biệt, `Enumeration` KHÔNG có cơ chế Fail-Fast (quăng lỗi `ConcurrentModificationException`) như Iterator hiện đại.
-- **Java Code Example:**
-  ```java
-  Enumeration<String> e = v.elements();
-  while (e.hasMoreElements()) {
-      System.out.println(e.nextElement());
-  }
-  ```
-
-#### 🔥 Deep Dive: `synchronized void copyInto(Object[] anArray)`
-- **Purpose:** Đổ toàn bộ dữ liệu hiện tại của Vector sang một cái mảng thường được truyền vào.
-- **Java Code Example:**
-  ```java
-  String[] arr = new String[v.size()];
-  v.copyInto(arr);
-  ```
-
-#### 🔥 Deep Dive: `synchronized void setSize(int newSize)`
-- **Purpose:** Cắt gọn hoặc nới lỏng giới hạn size ảo. Nếu size nhỏ hơn cũ, các ô thừa bị gán null. Nếu lớn hơn, các ô mới mang giá trị null.
-
----
-
-### 5.4. Nhóm Quản trị Bộ nhớ (Memory Management)
-
-#### 🔥 Deep Dive: `synchronized void trimToSize()`
-- **Signature:** `public synchronized void trimToSize()`
-- **Purpose:** Xén bớt phần mảng rỗng đang ăn bám RAM.
-- **Time Complexity:** O(N).
-- **Execution Flow:** `elementData = Arrays.copyOf(elementData, elementCount);` Nó tạo ra 1 mảng mới vừa khít với size thật rồi vứt mảng cũ đi.
-
-#### 🔥 Deep Dive: `synchronized void ensureCapacity(int minCapacity)`
-- **Purpose:** Ép mảng dãn nở trước nếu bạn biết bạn sắp chèn một lượng khổng lồ. 
-
----
-
-## 6. Internal Mechanism Rules (Sự Thất Bại của Khóa Thô Gọn)
-
-Cơ chế "Coarse-grained Locking" (Khóa thô gọn): Vector dùng từ khóa `synchronized` ốp lên cấp độ method (nghĩa là khóa lock là con trỏ `this` - khóa trên toàn bộ object Vector).
-Bất kể bạn gọi hàm Thêm (làm thay đổi cấu trúc) hay hàm Đọc `get`, `size` (vô hại, không đổi cấu trúc), hệ thống đều khóa sập lại chặn mọi Thread khác.
-
-**Lỗi logic chết người:** Dù Vector an toàn luồng trong TỪNG hàm đơn lẻ, nó LẠI LÀ HIỂM HỌA khi kết hợp các hàm:
 ```java
-// Thread 1
-if (vector.size() > 0) {
-    // Ngay lúc này, Thread 2 chạy vào và xóa sạch Vector (clear)
-    System.out.println(vector.get(0)); // CHẾT CHẮC: ArrayIndexOutOfBoundsException!!!
+// Tạo Vector sức chứa 10. Khi đầy, thay vì nở thành 20, nó chỉ nở thêm 3 (Thành 13).
+Vector<String> v = new Vector<>(10, 3);
+```
+Tính năng này cứu rỗi RAM trên các thiết bị nhúng (Embedded/IoT) thời thập niên 90.
+
+## 7. Thread Safety (Ảo Giác An Toàn Đa Luồng)
+
+Khác với ArrayList, TỪNG PHƯƠNG THỨC ĐƠN LẺ của Vector là Thread-safe 100%. Không bao giờ có hiện tượng 2 thread cùng ghi đè lên chung 1 ô nhớ.
+**NHƯNG**, sự an toàn này tạo ra một "Ảo Giác" chết người khi bạn GỘP nhiều hàm:
+
+*Lỗi logic kinh điển:*
+```java
+// Thread 1 đang thực thi:
+if (vector.size() > 0) { 
+    // Ngay lúc này, khóa Lock được NHẢ RA. 
+    // Thread 2 bất ngờ nhảy vào gọi vector.clear() !
+    
+    // Thread 1 chạy tiếp, lấy lại khóa Lock và gọi lệnh:
+    System.out.println(vector.get(0)); // 💥 CRASH: ArrayIndexOutOfBoundsException!
 }
 ```
-Khóa lock nhả ra ở dòng lệnh `size()`, sau đó Thread 1 đang chuyển qua dòng `get(0)` thì bị Thread 2 xen ngang.
-👉 Sự an toàn của Vector là một **ẢO GIÁC**. Bạn vẫn phải bọc khối đồng bộ hóa `synchronized (vector) { ... }` ở bên ngoài khi kết hợp hàm. Nếu vậy, tại sao không dùng ArrayList kết hợp khóa ngoài ngay từ đầu để nó nhanh hơn? Đó là nguyên nhân cái chết của Vector.
+Thread-safe của Vector chỉ bảo vệ một thao tác Đơn (như 1 cú chém). Chứ không bảo vệ một Chuỗi Hành Động (Compound Actions). Bạn vẫn BẮT BUỘC phải bọc khối đồng bộ hóa `synchronized (vector) { ... }` bên ngoài cụm code if-else kia! Vậy nếu đã phải tự bọc khóa tay, tại sao không dùng `ArrayList` cho nhẹ? Đó là lý do Vector đi vào dĩ vãng.
 
----
+## 8. Execution Flow (Luồng Xử Lý Khóa)
 
-## 7. Performance Analysis Rules
+Dòng chảy thực thi khi gọi `vector.add("A")`:
+1. Thread xin cấp khóa Intrinsic Lock trên đối tượng `Vector` hiện tại (`this`).
+2. Nếu khóa đang bị Thread khác giữ, Thread này bị đẩy vào trạng thái `BLOCKED`.
+3. Khi có khóa, chui vào hàm. Kiểm tra `elementCount + 1 > elementData.length`.
+4. Nếu đầy, gọi hàm `grow()`. Tạo mảng nhân đôi. Copy dữ liệu bằng `System.arraycopy`.
+5. Gán `elementData[elementCount++] = "A"`.
+6. Trả về kết quả và NHẢ KHÓA để Thread khác được dùng.
 
-| Thao tác | Vector | ArrayList | 
-|----------|--------|-----------|
-| `get(index)`| Chậm vì vướng Lock Tắc nghẽn | Nhanh cực đại O(1) | 
-| `add(E)` | Chậm vì Lock. Cấp mảng hoang phí (nhân 2). | Rất nhanh. Tối ưu hơn (nhân 1.5). |
-| Thread Safety| Coarse-grained Lock (Khóa 1 cửa thô kệch)| Không an toàn |
-| Cache Locality| Hoàn hảo | Hoàn hảo |
+## 9. Source Code Analysis (Khác biệt Enumeration và Iterator)
 
----
+Hàm cổ đại `elements()` trả về một `Enumeration` thay vì `Iterator`. Nó khác gì nhau?
 
-## 8. Version Evolution Rules
-- **JDK 1.0:** Khai sinh.
-- **JDK 1.2:** Lắp thêm Interface `List`, `Collection`.
-- **JDK 1.5+:** Thay vì xài Vector để đảm bảo an toàn, các chuyên gia khuyến cáo dùng `Collections.synchronizedList(new ArrayList<>())`.
-- **JDK 5 (JUC):** Kỷ nguyên Concurrent mở ra. `CopyOnWriteArrayList` đè bẹp Vector hoàn toàn ở khía cạnh đọc, không bao giờ block luồng khi Get(). Vector đi vào lãng quên.
+```java
+// JDK 1.0 Enumeration
+Enumeration<E> e = v.elements();
+while(e.hasMoreElements()) { 
+    System.out.println(e.nextElement()); 
+}
+```
+Khác biệt: 
+- Dài dòng (Tên hàm siêu dài).
+- **KHÔNG CÓ hàm remove():** Bạn không thể xóa phần tử khi đang lặp (Rất tù túng).
+- **KHÔNG CÓ Fail-Fast:** `Enumeration` không theo dõi biến `modCount`. Nếu có Thread khác lén xóa mảng lúc đang lặp, Enumeration sẽ không văng `ConcurrentModificationException`, mà cứ ngây ngô chạy tiếp rồi văng lỗi Null/Out of bounds rác.
 
----
+## 10. Code Example (Làm thế nào để thay thế Vector)
 
-## 9. Interview Questions
+Từ JDK 1.5 trở đi, tuyệt đối không dùng Vector trong code mới.
 
-**1. [Basic] Nêu điểm giống và khác biệt mấu chốt giữa Vector và ArrayList?**
-- **Mục đích của câu hỏi:** So sánh kinh điển nhất của ngôn ngữ Java.
+```java
+import java.util.*;
+import java.util.concurrent.*;
+
+public class VectorAlternative {
+    public static void main(String[] args) {
+        // CÁCH 1: Nếu ít khi sửa, đọc là chủ yếu -> Dùng JUC (Tuyệt Đỉnh)
+        // Dùng cơ chế Lock-Free siêu tốc khi Đọc.
+        List<String> list1 = new CopyOnWriteArrayList<>();
+        
+        // CÁCH 2: Nếu Thêm/Xóa/Đọc lẫn lộn -> Bọc ArrayList lại
+        // Hàm này bọc ArrayList thành 1 object y hệt Vector nhưng chuẩn thiết kế mới.
+        List<String> list2 = Collections.synchronizedList(new ArrayList<>());
+    }
+}
+```
+
+## 11. Interview Questions
+
+**1. [Cơ Bản] Nêu điểm giống và khác biệt mấu chốt giữa `Vector` và `ArrayList`?**
+- **Mục đích:** So sánh kinh điển nhất trong các kỳ phỏng vấn Java.
 - **Giải thích / Trả lời:** 
-  - **Giống:** Đều được xây dựng (backed) bằng một mảng phẳng `Object[]`. Đều hỗ trợ RandomAccess O(1).
-  - **Khác:** Vector là Thread-safe, đồng bộ hóa (synchronized) trên tất cả các thao tác. Khi đầy, mảng Vector nhân đôi kích thước (+100%). ArrayList không Thread-safe, tốc độ nhanh hơn hẳn. Khi đầy, mảng ArrayList chỉ nhân rưỡi (+50%). Vector có cho phép thiết lập độ dãn nở mảng bằng `capacityIncrement`.
-- **Sai lầm hay gặp (Điểm trừ):** Không biết tỷ lệ tăng trưởng 100% vs 50%.
-- **Điểm cộng (Bonus):** Nêu bật việc Vector bị coi là Legacy và không nên dùng nữa.
+  - **Giống:** Đều quản lý mảng động `Object[]`, hỗ trợ RandomAccess O(1).
+  - **Khác:** `Vector` là Thread-safe (mọi hàm đều bị bọc `synchronized`), hiệu năng rất chậm. Khi dãn mảng nó nới thêm 100% (nhân đôi). `ArrayList` KHÔNG Thread-safe, hiệu năng chớp mắt. Khi dãn mảng nó nới thêm 50% (nhân rưỡi).
 
-**2. [Troubleshooting] Mặc dù Vector là Thread-safe, đoạn code: `int i = vector.size() - 1; Object o = vector.get(i);` vẫn có thể văng Exception trong môi trường Đa luồng. Tại sao?**
-- **Mục đích của câu hỏi:** Trắc nghiệm ảo giác an toàn của Coarse-grained Lock.
-- **Giải thích / Trả lời:** Mặc dù `size()` và `get()` được bọc `synchronized` riêng rẽ, nhưng không có gì đảm bảo giữa hai thao tác này không bị gián đoạn. Luồng 1 vừa tính được `i = 5` xong (nhả khóa). Ngay lập tức luồng 2 nhảy vào gọi `vector.remove(5)` (lấy khóa). Khi luồng 1 chạy tiếp gọi `vector.get(5)` (lấy lại khóa), thì ô số 5 không còn tồn tại nữa. Kết quả: `IndexOutOfBoundsException`. Thread-safe của Vector chỉ bảo vệ một thao tác đơn, chứ không bảo vệ nguyên một chuỗi hành động kết hợp (Atomic Compound Actions).
-- **Sai lầm hay gặp (Điểm trừ):** Nghĩ rằng `synchronized` thần thánh sẽ khóa toàn bộ code.
-- **Điểm cộng (Bonus):** Khuyên dùng `synchronized (vector) { ... }` bọc cả 2 dòng, hoặc chuyển hẳn sang dùng `CopyOnWriteArrayList`.
+**2. [Sâu Hơn] Nếu Vector nhân đôi mảng thì lãng phí quá, làm sao khắc phục?**
+- **Mục đích:** Kiểm tra hiểu biết hàm khởi tạo.
+- **Giải thích / Trả lời:** Gọi Constructor có tham số `capacityIncrement`: `new Vector(10, 5)`. Mỗi khi đầy nó chỉ cộng thêm chính xác 5 ô nhớ, giúp quản trị RAM ở mức cực đoan nhất.
 
-**3. [Deep] Hàm `elements()` của Vector trả về `Enumeration`. Nó khác gì so với `Iterator`?**
-- **Mục đích của câu hỏi:** Phân biệt kiến thức Legacy.
-- **Giải thích / Trả lời:** `Enumeration` xuất hiện từ JDK 1.0, chỉ có khả năng duyệt qua và Đọc dữ liệu (Read-Only). `Iterator` ra mắt JDK 1.2, có thêm tính năng `remove()` an toàn ngay trong khi lặp. Điểm quan trọng nhất, `Iterator` của Collection có tính chất Fail-Fast, nếu mảng bị chỉnh sửa từ luồng khác, Iterator quăng Exception ngay lặp tức. `Enumeration` của Vector không có Fail-Fast.
-- **Sai lầm hay gặp (Điểm trừ):** Không biết Enumeration là gì.
+**3. [Thực Chiến] Tại sao nói dùng Vector trong đa luồng vẫn có thể gây lỗi chương trình?**
+- **Mục đích:** Hiểu về lỗi Compound Actions (Hành động tổ hợp).
+- **Giải thích / Trả lời:** Khóa của Vector nằm ở từng function. Nếu ta kết hợp 2 function (ví dụ lấy `size()` rồi `get()`), giữa 2 thao tác đó luồng khác có thể lọt vào sửa dữ liệu, làm kết quả bị sai lệch (Lỗi Check-then-Act). Vẫn phải tự dùng khối `synchronized` bọc ngoài, khiến ưu điểm của Vector trở nên vô dụng.
 
-**4. [System Design] Hệ thống tôi cần làm một hệ đếm log, mảng rất hay bị thay đổi (Add) bởi nhiều Thread, và thỉnh thoảng (hiếm khi) có Thread đọc. Dùng Vector được không?**
-- **Mục đích của câu hỏi:** Đánh giá khả năng chịu tải của các bộ Collections.
-- **Giải thích / Trả lời:** Được, nhưng không hoàn hảo.
-  Nếu dùng Vector: Ghi và Đọc đều khóa nhau. Nhưng vì Ghi quá nhiều, Đọc ít, dùng Vector tạm ổn.
-  Tuyệt đối không dùng `CopyOnWriteArrayList` trong trường hợp này, vì thao tác Add của luồng ghi quá nhiều sẽ khiến nó copy lại toàn bộ mảng liên tục, gây phình Heap khổng lồ.
-  Tối ưu nhất: Khuyên xài `ConcurrentLinkedQueue` thay thế.
-- **Sai lầm hay gặp (Điểm trừ):** Khuyên xài CopyOnWriteArrayList một cách nhắm mắt mà không nghĩ đến tải Write.
+**4. [Kiến Trúc] Sự khác nhau giữa `Enumeration` và `Iterator`?**
+- **Mục đích:** Đánh giá độ sâu về lịch sử Java.
+- **Giải thích / Trả lời:** `Enumeration` là bộ duyệt cổ đại (JDK 1.0), chỉ cho đọc tiến lên, KHÔNG hỗ trợ hàm xóa `remove()`, và KHÔNG có cơ chế Fail-fast bảo vệ dữ liệu. `Iterator` là chuẩn hiện đại (JDK 1.2), có hỗ trợ xóa trong lúc lặp một cách an toàn và có Fail-fast quăng bom CME bảo vệ dữ liệu.
 
-**5. [Basic] Biến `capacityIncrement` trong hàm khởi tạo Vector sinh ra để giải quyết vấn đề gì?**
-- **Mục đích của câu hỏi:** Ý đồ thiết kế hàm.
-- **Giải thích / Trả lời:** ArrayList tham lam x1.5 lần mảng dù chỉ thiếu 1 chỗ. Nếu ArrayList bạn có 1 triệu dữ liệu, khi nở nó tạo luôn mảng 1.5 triệu, phung phí 500,000 ô trống vô ích. Bằng việc truyền tham số `new Vector(1000000, 1000)` - hệ thống sẽ chỉ dãn thêm 1000 chỗ mỗi lần, tiết kiệm tuyệt đối RAM cho các hệ thống bộ nhớ hạn hẹp thời thập niên 90.
+**5. [Khái Niệm] Thay thế Vector bằng `CopyOnWriteArrayList` có phải luôn luôn tốt không?**
+- **Mục đích:** Tư duy hệ thống Trade-off.
+- **Giải thích / Trả lời:** Không! `CopyOnWriteArrayList` chỉ tốt khi tải cực nặng về phía Đọc (Read-Heavy). Nếu hệ thống gọi hàm Ghi (`add`, `remove`) liên tục, nó sẽ copy lại nguyên cả mảng liên tục, sinh rác O(N) và gây ngập lụt Heap khổng lồ. Lúc đó, dùng `Collections.synchronizedList()` hoặc `ConcurrentLinkedQueue` sẽ tốt hơn.
 
-## 10. Exercises
+## 12. Exercises
 
-- **Basic:** Tạo `Vector`. Gọi hàm cổ đại `addElement()`. Sau đó In ra bằng `Enumeration`. Đừng dùng Iterator.
-- **Implementation:** Khởi tạo `new Vector(5, 2)`. Quan sát: Chèn 6 phần tử. In dung lượng (`capacity()`) ra xem nó là 7 (vì 5 + 2 = 7) thay vì 10 (nhân đôi).
-- **Refactoring:** Chuyển bộ code dùng `Vector` của một dự án cũ sang `Collections.synchronizedList(new ArrayList<>())`. Phân tích độ phức tạp code thay đổi thế nào.
+- **Basic:** Tạo một Vector. Gắn thêm biến `capacityIncrement = 2`. Gọi vòng lặp thêm 5 phần tử. In ra hàm `.capacity()` để thấy nó không nhân đôi mà tăng theo tuyến tính.
+- **Refactoring:** Chuyển bộ code dùng `Vector` của một dự án cũ sang `Collections.synchronizedList(new ArrayList<>())`. 
+- **Debug:** Viết 2 Thread. Thread 1 chạy vòng lặp lùi từ `size-1` về 0 gọi `vector.get(i)`. Thread 2 chạy vòng lặp gọi `vector.clear()`. Bỏ qua khối khóa bên ngoài để xem lỗi `ArrayIndexOutOfBoundsException` bay vào mặt. Khắc phục bằng cách tự lấy lock `synchronized (vector)`.
 
-## 11. References & Cross References
-- **See Also:** [58-ArrayList.md](58-ArrayList.md), [CopyOnWriteArrayList (Phần JUC)](#).
+## 13. References & Cross References
+- **See Also:** [58-ArrayList.md](58-ArrayList.md), [192-CopyOnWriteArrayList.md](../10-Concurrency-Multithreading/192-CopyOnWriteArrayList.md).
 - **Prerequisites:** [57-List.md](57-List.md).
-- **Official Documentation:** [Vector Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/Vector.html).
+- **Official Documentation:** [Vector (Oracle Documentation)](https://docs.oracle.com/javase/8/docs/api/java/util/Vector.html).

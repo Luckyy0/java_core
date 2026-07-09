@@ -1,57 +1,52 @@
 ```yaml
 Difficulty: Advanced
 Prerequisites:
-  - List Interface
-  - Deque Interface
-  - ArrayList
-Estimated Reading Time: 90 min
-Estimated Practice Time: 3 hours
-Interview Frequency: Very High
-Production Importance: High
+  - 57-List
+  - 58-ArrayList
+  - 63-Deque
+Estimated Reading Time: 60 min
+Estimated Practice Time: 60 min
+Interview Frequency: Very High (So sánh với ArrayList)
+Production Importance: High (Chủ yếu dùng làm Queue/Stack)
 Java Version:
-  - 8
-  - 11
-  - 17
-  - 21
+  - Java 1.2 (Ra mắt LinkedList)
+  - Java 1.6 (Thêm Deque)
+  - Java 21 (Thêm SequencedCollection)
 ```
 
 # 59 - Danh sách Liên kết Kép (LinkedList) (Bản Bách Khoa Toàn Thư)
 
-## 1. Purpose & Design Motivation
-`java.util.LinkedList` là triển khai cốt lõi nhất của cấu trúc dữ liệu **Danh sách liên kết kép (Doubly-Linked List)**.
-Động lực thiết kế của LinkedList là tạo ra một cấu trúc có thể:
-- **Thêm/Xóa phần tử ở hai đầu cực nhanh (O(1))** mà không bao giờ phải chịu rủi ro dãn nở mảng (resize) như ArrayList.
-- Có khả năng hoạt động như một **Queue** (Hàng đợi) hoặc **Stack** (Ngăn xếp) nhờ việc cài đặt giao diện `Deque`.
+## 1. Learning Objective (Mục Tiêu Học Tập)
+Nếu `ArrayList` là vị vua tốc độ trong việc truy cập dữ liệu (nhờ sức mạnh của mảng liền kề), thì `LinkedList` lại là một bậc thầy uyển chuyển trong việc **Thêm/Xóa dữ liệu ở 2 đầu** mà không bao giờ lo sợ chuyện "Hết chỗ - Xây mảng mới" (Resize).
+`java.util.LinkedList` là triển khai cốt lõi nhất của cấu trúc dữ liệu **Danh sách liên kết kép (Doubly-Linked List)**. Sự uyển chuyển của nó đến từ việc đánh đổi một cái giá cực đắt về Không Gian Bộ Nhớ (Memory Overhead) và thời gian truy cập ngẫu nhiên thảm họa O(N).
+Kết thúc bài này, bạn sẽ nắm vững cấu trúc `Node` nội bộ, nguyên lý Fractional Navigation chia đôi mảng, cách biến `LinkedList` thành Queue/Stack hoàn hảo, và hiểu rõ lý do 99% các dự án thực tế đều khuyên tránh xa cấu trúc này nếu không thật sự cần thiết.
 
-Tuy nhiên, sự đánh đổi lại vô cùng đau đớn: Đánh mất khả năng truy cập ngẫu nhiên (O(1) Random Access) và chịu Overhead cực lớn về mặt dung lượng bộ nhớ.
+## 2. Anatomy (Giải Phẫu Lớp)
 
-## 2. Inheritance Hierarchy & Interfaces
-
+**Chữ Ký (Signature):**
 ```java
 public class LinkedList<E>
     extends AbstractSequentialList<E>
     implements List<E>, Deque<E>, Cloneable, java.io.Serializable
 ```
-- **`List<E>`**: Hợp đồng danh sách có thứ tự.
-- **`Deque<E>`**: Hợp đồng hàng đợi 2 chiều (Double Ended Queue). Bắt buộc phải có các hàm `addFirst`, `pollLast`, `push`, `pop`...
-- **`AbstractSequentialList<E>`**: Class cha cung cấp khung xương cho các cấu trúc dữ liệu yêu cầu truy cập *tuần tự* (chỉ duyệt được bằng Iterator).
+- **`List<E>`**: Kế thừa khả năng truy cập qua `index` của mảng.
+- **`Deque<E>`**: Hợp đồng Hàng đợi 2 chiều (Double Ended Queue). LinkedList bắt buộc phải triển khai các hàm mạnh mẽ như `addFirst`, `pollLast`, `push`, `pop`.
+- **Thiếu Vắng Lớn Nhất:** KHÔNG CÓ interface `RandomAccess` như ArrayList. Điều này báo hiệu tốc độ truy cập nhảy cóc cực chậm.
 
-*(Lưu ý: KHÔNG CÓ marker interface `RandomAccess` như ArrayList).*
+## 3. Core Concept (Khái Niệm Cốt Lõi: Mắt Xích)
 
-## 3. Internal Data Structure & Memory Analysis
-
-Nội thất bên trong LinkedList bao gồm 3 biến nội bộ và một lớp tĩnh đại diện cho mắt xích (Node):
+Không có mảng tĩnh nào ở đây cả. Dữ liệu của LinkedList bị phân mảnh khắp nơi trên Heap, được kết nối với nhau bằng các Sợi Dây Chuyền (Con trỏ).
 
 ```java
 transient int size = 0;
-transient Node<E> first; // Con trỏ đầu
-transient Node<E> last;  // Con trỏ cuối
+transient Node<E> first; // Con trỏ chỉ vào đầu dây chuyền
+transient Node<E> last;  // Con trỏ chỉ vào cuối dây chuyền
 
-// Lớp nội bộ đại diện cho một mắt xích
+// Cấu trúc 1 Mắt Xích
 private static class Node<E> {
-    E item;
-    Node<E> next;
-    Node<E> prev;
+    E item;         // Gói hàng
+    Node<E> next;   // Dây chỉ tới người đứng sau
+    Node<E> prev;   // Dây chỉ tới người đứng trước
     
     Node(Node<E> prev, E element, Node<E> next) {
         this.item = element;
@@ -61,360 +56,141 @@ private static class Node<E> {
 }
 ```
 
-**Memory Analysis (Sự thảm họa về RAM):**
-- Bản thân object `LinkedList` chiếm khoảng **24 bytes** (Header 12 bytes + size 4 bytes + first 4 bytes + last 4 bytes).
-- NHƯNG, với MỖI một phần tử được thêm vào, LinkedList phải tạo ra một object `Node` mới.
-- Kích thước của một `Node`:
-  - Object Header: 12 bytes (JVM 64-bit).
-  - Biến `item` (Reference): 4 bytes.
-  - Biến `next` (Reference): 4 bytes.
-  - Biến `prev` (Reference): 4 bytes.
-  - Padding: 0 bytes (tổng là 24 bytes, tròn 8).
-  - Tổng cộng: **24 bytes / phần tử**.
-👉 Nếu bạn chứa 1 triệu số Integer trong ArrayList, bạn tốn 4MB cho mảng. Nhưng với LinkedList, bạn tốn thêm **24MB** chỉ cho việc lưu các mắt xích rác (overhead). Đây là chi phí khổng lồ, khiến LinkedList hiếm khi được khuyên dùng trong Production để lưu trữ lượng dữ liệu lớn.
+## 4. Key Methods (Nhóm Phương Thức Cốt Lõi)
 
----
+Vì phục vụ 2 mục đích (Danh sách & Hàng đợi), LinkedList có số lượng hàm đồ sộ:
 
-## 4. Comprehensive Initialization Rules (Các cách khởi tạo)
+**Chức năng Danh Sách (List API):**
+- `add(E)`: Gắn thêm 1 mắt xích vào Đuôi.
+- `add(index, E)`: Gắn mắt xích vào Giữa.
+- `get(index)`: Truy xuất dữ liệu tại mắt xích thứ `index`.
+- `remove(index)`: Tháo gỡ mắt xích ra khỏi xích.
 
-### 4.1. Khởi tạo rỗng (Empty Initialization)
-- **Cú pháp:** `new LinkedList<>()`
-- **Java Code Example:**
-  ```java
-  List<String> list = new LinkedList<>();
-  ```
-- **Default Values:** `size = 0`, `first = null`, `last = null`.
-- **Initialization Process:** Khởi tạo trực tiếp, cực nhẹ. Không có cấp phát mảng.
-- **Memory Allocation:** Chỉ tốn 24 bytes cho chính đối tượng LinkedList.
-- **Typical Usage:** Cách chuẩn mực nhất. (Lưu ý: LinkedList KHÔNG có constructor `new LinkedList(int capacity)` vì nó không có mảng tĩnh).
+**Chức năng Hàng Đợi / Ngăn Xếp (Deque API - Siêu Nhanh):**
+- `addFirst(E)` / `push(E)`: Đẩy dữ liệu lên đỉnh.
+- `addLast(E)` / `offer(E)`: Đẩy dữ liệu xuống đáy.
+- `removeFirst()` / `poll()` / `pop()`: Lấy và xóa dữ liệu trên đỉnh.
+- `removeLast()`: Lấy và xóa dữ liệu dưới đáy.
+- `peek()` / `getFirst()`: Nhìn trộm dữ liệu trên đỉnh (không xóa).
 
-### 4.2. Khởi tạo từ Collection khác (Bulk Initialization)
-- **Cú pháp:** `new LinkedList<>(Collection<? extends E> c)`
-- **Java Code Example:**
-  ```java
-  List<String> source = List.of("Java", "Spring");
-  LinkedList<String> list = new LinkedList<>(source);
-  ```
-- **Initialization Process:** Gọi `this()` (tạo rỗng), sau đó gọi `addAll(c)`. Toàn bộ danh sách nguồn sẽ được duyệt qua, biến thành các Node độc lập và móc nối lại thành một dây xích.
-- **Memory Allocation:** Tốn N lần 24 bytes (N là số phần tử của mảng c).
+## 5. Time & Space Complexity (Bẫy Hiệu Năng)
 
-### 4.3. Khởi tạo qua Stream API (Java 8+)
-- **Cú pháp:** `Collectors.toCollection(LinkedList::new)`
-- **Java Code Example:**
-  ```java
-  LinkedList<Integer> list = Stream.of(1, 2, 3)
-                                   .collect(Collectors.toCollection(LinkedList::new));
-  ```
-- **Typical Usage:** Khi ép Stream phải gom dữ liệu về chính xác cấu trúc `LinkedList` thay vì `ArrayList` mặc định của `Collectors.toList()`.
+| Thao Tác | Big O | Giải Thích Chi Tiết |
+| :--- | :--- | :--- |
+| **`add(value)`** (Cuối/Đầu) | **O(1)** | Nhanh tuyệt đối. Chỉ tốn 3 phép gán con trỏ. KHÔNG BAO GIỜ bị khựng lại dãn nở mảng như ArrayList. |
+| **`get(index)`** | **O(N)** | THẢM HỌA. Phải xuất phát từ `first` và lặp qua từng Node một để đếm đủ `index` bước. |
+| **`add(index, val)`** | **O(N)** | THẢM HỌA LỪA ĐẢO. Việc gài mắt xích mất O(1), nhưng việc ĐI TÌM đến đúng vị trí đó mất O(N/2). |
+| **`remove(index)`** | O(N) | Giống như chèn giữa, phải dò dẫm con trỏ. |
+| **`removeFirst/Last()`** | **O(1)** | Tháo mắt xích 2 đầu cực tốc độ. Trùm làm Queue/Stack là vì vậy. |
 
----
+## 6. Memory Impact (Cái Giá Cắt Cổ Của LinkedList)
 
-## 5. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
+Tại sao thiên hạ hắt hủi LinkedList trong lưu trữ dữ liệu lớn? Vì Memory Overhead (Chi phí quản lý) quá khủng khiếp.
+- Trong ArrayList, 1 phần tử chỉ tốn 4 bytes (con trỏ tham chiếu nằm trong mảng).
+- Trong LinkedList, MỖI phần tử phải bọc trong 1 Object `Node`. 
+  - Kích thước 1 `Node`: Header (12 bytes) + `item` (4 bytes) + `next` (4 bytes) + `prev` (4 bytes) = **24 bytes / phần tử**.
+👉 Chứa 1 triệu user trong ArrayList tốn 4MB rác. Trong LinkedList tốn **24MB** rác. 
+👉 Hơn thế nữa, 1 triệu Node này văng rải rác tứ tung trên Heap, khiến trình dọn rác (GC) khóc thét khi phải quét và dọn dẹp chúng.
 
-Tuyệt đối không rút gọn. LinkedList có một lượng lớn hàm do phải phục vụ cả 2 interface `List` và `Deque`.
+## 7. Thread Safety (Cảnh Báo Đa Luồng)
 
-### 5.1. Nhóm Hàm Thêm Dữ Liệu (Insertion Methods)
+Hoàn toàn **Không Thread-Safe**. Nếu luồng 1 đang chạy lệnh `linkLast` chưa xong, luồng 2 cũng gọi `linkLast`, sợi dây chuyền `prev/next` sẽ bị đan chéo vào nhau gây nát cấu trúc dữ liệu. 
+Giống ArrayList, lặp qua LinkedList bằng For-Each mà có cấu trúc thay đổi ngầm sẽ văng `ConcurrentModificationException`.
 
-#### 🔥 Deep Dive: `boolean add(E e)`
-- **Signature:** `public boolean add(E e)`
-- **Purpose:** Chèn phần tử vào cuối danh sách.
-- **Parameters:** `e` - phần tử cần chèn (cho phép null).
-- **Return Value:** Luôn luôn `true`.
-- **Exceptions:** Không.
-- **Time Complexity:** O(1) tuyệt đối.
-- **Space Complexity:** O(1) (cấp 1 Node 24 bytes).
-- **Memory Impact:** Tốn vùng nhớ Heap cho Node mới.
-- **Thread Safety:** KHÔNG. Cần đồng bộ hóa từ bên ngoài.
-- **Execution Flow & Source Code Analysis:**
-  Hàm này đơn thuần gọi hàm nội bộ `linkLast(e)`:
-  ```java
-  void linkLast(E e) {
-      final Node<E> l = last;
-      final Node<E> newNode = new Node<>(l, e, null);
-      last = newNode;
-      if (l == null) first = newNode;
-      else l.next = newNode;
-      size++; modCount++;
-  }
-  ```
-  Quá trình này chỉ gồm các phép gán con trỏ (chưa tới 10 CPU instructions). Rất nhanh và không bao giờ bị nghẽn (Pause) vì dãn nở mảng như `ArrayList`.
-- **Java Code Example:**
-  ```java
-  LinkedList<String> list = new LinkedList<>();
-  list.add("Task 1");
-  ```
+## 8. Execution Flow (Thuật Toán Link & Unlink)
 
-#### 🔥 Deep Dive: `void addFirst(E e)` và `void addLast(E e)`
-- **Signature:** `public void addFirst(E e)` / `public void addLast(E e)`
-- **Purpose:** Chèn phần tử lên đỉnh (`first`) hoặc xuống đáy (`last`).
-- **Time Complexity:** O(1).
-- **Execution Flow:** `addFirst` gọi hàm nội bộ `linkFirst(e)`. `addLast` gọi `linkLast(e)`.
-- **Source Code Analysis:** Chèn lên đầu LinkedList nhanh gấp hàng ngàn lần so với ArrayList (ArrayList chèn đầu mất O(N) vì phải đẩy ngược toàn bộ mảng lùi 1 ô). Trong LinkedList, chèn đầu chỉ là đổi con trỏ `first`.
-- **Java Code Example:**
-  ```java
-  list.addFirst("Urgent Task");
-  ```
-- **Related Methods:** `push(e)`, `offerFirst(e)`.
+Thao tác gài mắt xích vào đuôi `linkLast(E e)` diễn ra ra sao?
+1. Lấy biến cục bộ giữ lại `last` Node hiện tại: `final Node<E> l = last;`
+2. Tạo Node mới, con trỏ `prev` chỉ về `l`, con trỏ `next` là `null`.
+3. Trỏ cập nhật biến toàn cục `last` = Node mới.
+4. Nếu danh sách đang trống (`l == null`), trỏ luôn `first` = Node mới. 
+5. Nếu không rỗng, nối dây người đi trước: `l.next` = Node mới.
+6. Tăng `size++` và `modCount++`.
+(Chưa tới 10 phép toán CPU, nhanh đến kinh ngạc, không cấp phát mảng).
 
-#### 🔥 Deep Dive: `void add(int index, E element)`
-- **Signature:** `public void add(int index, E element)`
-- **Purpose:** Chèn phần tử vào một vị trí chỉ định.
-- **Parameters:** `index` - vị trí chèn (từ 0 đến size). `element` - dữ liệu.
-- **Exceptions:** `IndexOutOfBoundsException` nếu index < 0 hoặc > size.
-- **Time Complexity:** **O(N)**. Chính xác là O(N/2).
-- **Execution Flow:** 
-  1. Gọi `checkPositionIndex(index)`.
-  2. Nếu `index == size`, gọi `linkLast(element)`.
-  3. Khác, gọi `linkBefore(element, node(index))`.
-- **Source Code Analysis (Cú lừa kinh điển):** Rất nhiều lập trình viên nghĩ chèn vào giữa LinkedList là O(1). Sự thực, thao tác MÓC NODE là O(1), nhưng thao tác ĐI TÌM VỊ TRÍ để móc (hàm `node(index)`) lại là O(N). Java phải dùng vòng lặp chạy từ `first` đến đúng vị trí index rồi mới gài Node vào. Do đó, chèn giữa của LinkedList chậm không thua kém gì ArrayList, thậm chí chậm hơn vì chịu hiệu ứng Cache Miss thê thảm.
-- **Java Code Example:**
-  ```java
-  LinkedList<String> list = new LinkedList<>(List.of("A", "C"));
-  list.add(1, "B"); // Duyệt mất O(N/2) để tìm tới vị trí chữ C, chèn B vào trước C.
-  ```
-- **Best Practice:** Đừng dùng hàm này trong vòng lặp lớn. Nếu cần chèn nhiều ở giữa, hãy dùng `ListIterator`.
+## 9. Source Code Analysis (Fractional Navigation)
 
-#### 🔥 Deep Dive: `boolean addAll(Collection<? extends E> c)` và `boolean addAll(int index, Collection<? extends E> c)`
-- **Signature:** `public boolean addAll(Collection c)` / `public boolean addAll(int index, Collection c)`
-- **Purpose:** Nối toàn bộ một Collection khác vào danh sách.
-- **Time Complexity:** Mất O(N) (N là số phần tử của Collection c) + O(M/2) để tìm vị trí index (M là size của LinkedList).
-- **Execution Flow:** Biến collection c thành mảng mảng object `c.toArray()`. Chạy vòng lặp for gài nối từng Node.
-- **Java Code Example:**
-  ```java
-  list.addAll(List.of("X", "Y", "Z"));
-  ```
+Làm sao hàm `get(index)` của LinkedList được tối ưu hóa?
+Thay vì lặp một cách ngốc nghếch từ đầu đến cuối, các kỹ sư viết hàm `node(int index)` sử dụng **Fractional Navigation**:
 
----
+```java
+Node<E> node(int index) {
+    // Dịch bit chia 2: Nếu vị trí tìm nằm ở NỬA ĐẦU mảng
+    if (index < (size >> 1)) {
+        Node<E> x = first;
+        for (int i = 0; i < index; i++)
+            x = x.next; // DUYỆT TỚI
+        return x;
+    } else { // Nếu vị trí nằm ở NỬA SAU mảng
+        Node<E> x = last;
+        for (int i = size - 1; i > index; i--)
+            x = x.prev; // DUYỆT LÙI
+        return x;
+    }
+}
+```
+Nhờ cơ chế này, tốc độ truy cập luôn được giảm thiểu TỐI ĐA MỘT NỬA chặn đường. Nếu mảng 100 phần tử, tìm vị trí số 90 nó sẽ xuất phát từ Đuôi chạy lùi 10 bước.
 
-### 5.2. Nhóm Hàm Hàng Đợi (Queue & Deque)
+## 10. Code Example (Queue & Stack Usage)
 
-Đây là những hàm biến LinkedList thành Queue hoàn hảo.
+Khi code LinkedList, hãy khai báo Giao diện (Interface) cho chuẩn với chức năng muốn dùng. Đừng nhồi nhét.
 
-#### 🔥 Deep Dive: `boolean offer(E e)`, `boolean offerFirst(E e)`, `boolean offerLast(E e)`
-- **Purpose:** Tương tự như `add`, `addFirst`, `addLast`, nhưng thuộc về giao diện `Queue/Deque`. Trả về `false` nếu hàng đợi đầy.
-- **Source Code Analysis:** Vì LinkedList KHÔNG bị giới hạn dung lượng (Unbounded), nên các hàm `offer` này luôn luôn gọi lệnh `add` và luôn `return true`. 
-- **Java Code Example:**
-  ```java
-  Queue<Integer> q = new LinkedList<>();
-  q.offer(10);
-  ```
+```java
+import java.util.LinkedList;
+import java.util.Queue;
+import java.util.Deque;
 
-#### 🔥 Deep Dive: `E poll()`, `E pollFirst()`, `E pollLast()`
-- **Purpose:** Lấy ra và xóa phần tử ở đầu/cuối. Nếu mảng rỗng thì **trả về null** (không văng lỗi).
-- **Return Value:** Dữ liệu, hoặc `null`.
-- **Time Complexity:** O(1).
-- **Execution Flow:** Kiểm tra `first == null` -> return null. Khác -> gọi `unlinkFirst(first)`.
-- **Java Code Example:**
-  ```java
-  Integer head = q.poll();
-  ```
-- **Best Practice:** Dùng `while (poll() != null)` để vét sạch Queue.
+public class LinkedListDemo {
+    public static void main(String[] args) {
+        // 1. DÙNG NHƯ HÀNG ĐỢI (QUEUE - FIFO)
+        Queue<String> queue = new LinkedList<>();
+        queue.offer("Khách số 1"); // Xếp hàng
+        queue.offer("Khách số 2");
+        System.out.println(queue.poll()); // Trả về "Khách số 1"
+        
+        // 2. DÙNG NHƯ NGĂN XẾP (STACK - LIFO)
+        Deque<String> stack = new LinkedList<>();
+        stack.push("Tầng 1");
+        stack.push("Tầng 2");
+        System.out.println(stack.pop()); // Trả về "Tầng 2"
+        
+        // 3. XỬ LÝ LỖI ÊM ÁI (Không văng Exception)
+        Queue<String> emptyQ = new LinkedList<>();
+        // emptyQ.removeFirst(); // ❌ CRASH: NoSuchElementException
+        System.out.println(emptyQ.poll()); // ✅ Trả về null an toàn.
+    }
+}
+```
 
-#### 🔥 Deep Dive: `E peek()`, `E peekFirst()`, `E peekLast()`
-- **Purpose:** Chỉ xem phần tử đầu/cuối, KHÔNG XÓA.
-- **Return Value:** `null` nếu mảng rỗng.
-- **Time Complexity:** O(1). Bắt thẳng vào biến `first` hoặc `last`.
-- **Java Code Example:**
-  ```java
-  if (q.peek() != null) System.out.println("Vẫn còn việc!");
-  ```
+## 11. Interview Questions
 
-#### 🔥 Deep Dive: `void push(E e)` và `E pop()`
-- **Purpose:** Phục vụ giao diện Stack (LIFO).
-- **Execution Flow:** `push(e)` gọi thẳng `addFirst(e)`. `pop()` gọi `removeFirst()`.
-- **Exceptions:** `pop()` sẽ văng `NoSuchElementException` nếu ngăn xếp rỗng.
-- **Java Code Example:**
-  ```java
-  Deque<String> stack = new LinkedList<>();
-  stack.push("Tầng 1");
-  System.out.println(stack.pop());
-  ```
+**1. [Kiến Trúc] Tại sao LinkedList chèn ở giữa (insert middle) lại có độ phức tạp Big-O là O(N)?**
+- **Mục đích:** Bẫy các ứng viên học vẹt lý thuyết C++ (Chèn Node là O(1)).
+- **Giải thích / Trả lời:** Mặc dù thao tác cắt và nối lại con trỏ `prev/next` chỉ tốn O(1), nhưng để CHẠY ĐƯỢC TỚI đúng con Node ở giữa đó, Java bắt buộc phải duyệt tuần tự từ đầu mảng qua từng Node một (mất O(N) thời gian). Sự kết hợp này biến tổng thời gian chèn thành O(N). Không hề nhanh hơn ArrayList.
 
----
+**2. [Hiệu Năng] CPU Cache Locality của LinkedList so với ArrayList như thế nào?**
+- **Mục đích:** Đánh giá hiểu biết sâu về Low-level Computer Science.
+- **Giải thích / Trả lời:** Rất tồi tệ. ArrayList lưu dữ liệu liên tiếp trên một thanh RAM phẳng, CPU sẽ "Load sẵn" (Cache Hit) hàng ngàn phần tử lên L1/L2 Cache để đọc cực lẹ. Ngược lại, LinkedList tạo các Node bằng lệnh `new`, hệ điều hành sẽ rải rác các Node này ở các địa chỉ ngẫu nhiên trên Heap. Khi chạy lặp `next`, CPU trượt Cache liên tục (Cache Miss), phải quay về thanh RAM chậm chạp lấy từng khúc một. Vòng lặp LinkedList chậm hơn ArrayList cả chục lần.
 
-### 5.3. Nhóm Hàm Xóa (Deletion Methods)
+**3. [Thực Chiến] Bạn cần lưu trữ log lỗi (Error Logs) trên Server chạy 24/7. Yêu cầu: Lưu tối đa 100,000 logs gần nhất, cứ log mới vào thì đẩy log cũ nhất ra ngoài (FIFO). Bạn chọn ArrayList hay LinkedList?**
+- **Mục đích:** Ứng dụng O(1) của Deque.
+- **Giải thích / Trả lời:** BẮT BUỘC dùng `LinkedList` (hoặc ArrayDeque). Tại sao? Vì hệ thống luôn thêm ở 1 đầu và xóa ở 1 đầu. Nếu dùng `ArrayList`, thao tác xóa phần tử cũ nhất `remove(0)` sẽ mất O(N), kích hoạt `System.arraycopy` dời dồn 99.999 phần tử lên, gây treo server lập tức. LinkedList tháo móc nối 2 đầu trong chớp mắt O(1).
 
-#### 🔥 Deep Dive: `E removeFirst()` và `E removeLast()`
-- **Signature:** `public E removeFirst()` / `public E removeLast()`
-- **Exceptions:** `NoSuchElementException` nếu danh sách rỗng.
-- **Time Complexity:** O(1).
-- **Execution Flow:** 
-  Gọi `unlinkFirst(first)`.
-  Bên trong hàm `unlinkFirst`:
-  ```java
-  final E element = f.item;
-  final Node<E> next = f.next;
-  f.item = null;
-  f.next = null; // help GC
-  first = next;
-  // ... xử lý next.prev = null
-  return element;
-  ```
-  Quan trọng: Các con trỏ của Node bị gán bằng `null` để hỗ trợ Trình dọn rác (GC) thu hồi vùng nhớ ngay lập tức.
-- **Java Code Example:**
-  ```java
-  list.removeFirst();
-  ```
+**4. [Giải Thuật] Hàm `Collections.binarySearch` hoạt động trên LinkedList như thế nào?**
+- **Mục đích:** Hiểu về Marker Interface `RandomAccess`.
+- **Giải thích / Trả lời:** Hàm BinarySearch của Java tự nhận diện tham số truyền vào có mang dòng máu `RandomAccess` hay không. ArrayList có, nó sẽ chạy thuật toán chia đôi mảng (O(logN)). LinkedList KHÔNG CÓ `RandomAccess`. Java từ chối chạy chia đôi mảng vì thao tác `get(mid)` của LinkedList cực chậm, mà sẽ chuyển sang chạy tìm kiếm tuyến tính Iterator O(N) chậm chạp bù lại.
 
-#### 🔥 Deep Dive: `E remove(int index)`
-- **Signature:** `public E remove(int index)`
-- **Purpose:** Xóa phần tử tại vị trí chỉ định.
-- **Exceptions:** `IndexOutOfBoundsException`.
-- **Time Complexity:** O(N) vì phải gọi hàm `node(index)` để duyệt tới nơi.
-- **Java Code Example:**
-  ```java
-  list.remove(5); // Duyệt tới Node số 5 rồi gỡ móc nối.
-  ```
+**5. [Khái Niệm] Hàm `clear()` của LinkedList hoạt động như thế nào? Có phải chỉ cần gán first=null, last=null là xong không?**
+- **Mục đích:** Đánh giá hiểu biết về rò rỉ bộ nhớ (Memory Leak) và Garbage Collection.
+- **Giải thích / Trả lời:** Không! Mã nguồn hàm `clear()` lặp qua TẤT CẢ các Node và gán `item = null`, `next = null`, `prev = null`. Việc này tiêu tốn O(N) thời gian. Tại sao phải làm vậy? Để CẮT ĐỨT HẾT TẤT CẢ LIÊN KẾT, giúp thuật toán dọn rác (GC) đánh dấu rác nhanh hơn, không bị rối bởi các Object vẫn đang tham chiếu chéo nhau, phòng tránh rò rỉ bộ nhớ vi tế.
 
-#### 🔥 Deep Dive: `boolean remove(Object o)`, `boolean removeFirstOccurrence(Object o)`, `boolean removeLastOccurrence(Object o)`
-- **Signature:** `public boolean remove(Object o)`
-- **Purpose:** Xóa phần tử đầu tiên khớp với Object truyền vào.
-- **Time Complexity:** O(N).
-- **Execution Flow:** Duyệt một vòng lặp `for` chạy từ `first` đến `last`. Kiểm tra `o.equals(x.item)`. Khi thấy trùng khớp, gọi `unlink(x)` rồi ngắt vòng lặp (`return true`). Nếu Object truyền vào là `null`, nó so sánh bằng `x.item == null`.
-- **Java Code Example:**
-  ```java
-  list.remove("Apple");
-  ```
+## 12. Exercises
 
-#### 🔥 Deep Dive: `void clear()`
-- **Signature:** `public void clear()`
-- **Time Complexity:** O(N).
-- **Source Code Analysis:** Tại sao dọn sạch lại là O(N)? Đáng lẽ chỉ cần `first = null; last = null` là xong? 
-  Không! Mã nguồn Java cẩn thận lặp qua TOÀN BỘ các Node, gán `item = null`, `next = null`, `prev = null`. Mục đích là phá nát cấu trúc, cắt đứt hoàn toàn dây liên kết để GC thu hồi từng cụm nhớ hiệu quả nhất, tránh tình trạng rò rỉ (Memory leak) do các Node vẫn còn móc vào nhau mồ côi trên Heap.
+- **Basic:** Tạo `Queue<Integer>` từ LinkedList. Enqueue 5 số, Dequeue 5 số ra và in màn hình.
+- **Implementation:** Viết một Benchmark Code (Dùng `System.nanoTime()`). Khởi tạo 1 ArrayList 100,000 phần tử và 1 LinkedList 100,000 phần tử. Dùng vòng lặp `for (int i=0; i<100000; i++)` gọi `get(i)` trên cả 2 danh sách. Chờ đợi và chiêm ngưỡng sự hủy diệt CPU của LinkedList.
+- **Architecture (Khó):** (Chế tạo Iterator tùy chỉnh). Hãy tự tạo một Inner class tên là `Node` với prev/next/value. Sau đó cấp phát bằng tay 3 Node A, B, C và móc chúng lại với nhau. Viết 1 hàm nhận vào Node đầu tiên và chạy vòng lặp `while(node != null)` để in ra toàn bộ giá trị.
 
----
-
-### 5.4. Nhóm Hàm Truy Cập & Cập Nhật (Access & Update)
-
-#### 🔥 Deep Dive: `E get(int index)`
-- **Signature:** `public E get(int index)`
-- **Time Complexity:** **O(N)**. (Nỗi nhục lớn nhất của LinkedList).
-- **Execution Flow:** 
-  Gọi hàm cực kỳ quan trọng `node(index)`:
-  ```java
-  Node<E> node(int index) {
-      if (index < (size >> 1)) { // Nếu index nằm ở nửa ĐẦU mảng
-          Node<E> x = first;
-          for (int i = 0; i < index; i++) x = x.next; // Lặp tới
-          return x;
-      } else { // Nếu index nằm ở nửa CUỐI mảng
-          Node<E> x = last;
-          for (int i = size - 1; i > index; i--) x = x.prev; // Lặp lùi
-          return x;
-      }
-  }
-  ```
-- **CPU Cache Locality:** Thảm họa! CPU lấy Node 1 vào bộ đệm, nhưng Node 2 nằm tít phương trời nào trong thanh RAM. Mỗi lần lặp là một lần Cache Miss (chờ RAM chục nano-giây).
-- **Java Code Example:**
-  ```java
-  String s = list.get(10); // Tuyệt đối tránh gọi hàm này trong vòng lặp.
-  ```
-
-#### 🔥 Deep Dive: `E set(int index, E element)`
-- **Signature:** `public E set(int index, E element)`
-- **Time Complexity:** O(N). Phải gọi `node(index)` tìm Node, rồi gán đè `x.item = element`. Trả về item cũ.
-- **Java Code Example:**
-  ```java
-  list.set(0, "New Head");
-  ```
-
-#### 🔥 Deep Dive: `E getFirst()` và `E getLast()`
-- **Signature:** `public E getFirst()` / `public E getLast()`
-- **Exceptions:** `NoSuchElementException` nếu rỗng.
-- **Time Complexity:** O(1) tinh khiết. Đâm thẳng vào con trỏ `first.item` / `last.item`.
-
----
-
-### 5.5. Nhóm Hàm Truy Vấn (Query Methods)
-
-#### 🔥 Deep Dive: `int indexOf(Object o)` và `int lastIndexOf(Object o)`
-- **Signature:** `public int indexOf(Object o)`
-- **Time Complexity:** O(N).
-- **Execution Flow:** `indexOf` lặp tiến từ `first` đến `last`. `lastIndexOf` lặp lùi từ `last` về `first`. Dùng `equals` để so sánh.
-- **Java Code Example:**
-  ```java
-  int pos = list.indexOf("Apple");
-  ```
-
-#### 🔥 Deep Dive: `boolean contains(Object o)`
-- **Signature:** `public boolean contains(Object o)`
-- **Execution Flow:** Đơn giản là gọi `indexOf(o) != -1`.
-
-#### 🔥 Deep Dive: `int size()`
-- **Signature:** `public int size()`
-- **Time Complexity:** O(1). Biến `size` đã được bảo trì (cộng/trừ) ngay khi gọi `add` hoặc `remove`.
-
-#### 🔥 Deep Dive: `Object[] toArray()` và `<T> T[] toArray(T[] a)`
-- **Time Complexity:** O(N). Lặp qua toàn bộ list và nhét dữ liệu vào mảng cứng `Array`.
-
----
-
-## 6. Internal Mechanism Rules (Phân tích cốt lõi)
-
-Mã nguồn `node(int index)` sử dụng thuật toán **Fractional Navigation** (Điều hướng phân số). Bằng cách dùng toán tử dịch bit `size >> 1` (chia 2). LinkedList tự biết được nếu người dùng gọi `get(90)` trong mảng 100, nó sẽ chạy ngược từ đuôi `last` về 10 bước (thay vì chạy từ đầu 90 bước). Điều này giảm tối đa một nửa chu kỳ CPU (O(N/2)), nhưng xét về tiệm cận Toán học thì vẫn là Big-O(N).
-
----
-
-## 7. Performance Analysis Rules
-
-| Thao tác | LinkedList | So sánh với ArrayList |
-|----------|------------|-----------------------|
-| `add(E)` | O(1) | Bằng nhau O(1). (ArrayList bị khựng O(N) khi resize). |
-| `addFirst` | **O(1)** | LinkedList chiến thắng hủy diệt (ArrayList O(N)). |
-| `add(index)`| O(N) | Chậm đều. Nhưng LinkedList có vẻ chậm hơn do Cache Miss tìm kiếm. |
-| `get(index)`| **O(N)** | ArrayList chiến thắng hủy diệt O(1). |
-| `remove(index)`| O(N) | Chậm đều. |
-| Memory Overhead| **24 bytes / phần tử** | Quá nhẹ. Chỉ tốn con trỏ mảng tĩnh. |
-| CPU Cache Hit | Cực thấp (Rải rác trên RAM) | Cực cao (Mảng phẳng) |
-
----
-
-## 8. Version Evolution Rules
-
-- **JDK 1.2:** Ra mắt cùng hệ sinh thái Collections.
-- **JDK 1.6:** Bổ sung interface `Deque` (mang theo hàng loạt hàm `offer`, `poll`, `peek`, `push`, `pop`).
-- **JDK 21:** Kế thừa interface mới toanh `SequencedCollection`, chính thức chuẩn hóa các thao tác thứ tự mà không cần viện tới Deque.
-
----
-
-## 9. Interview Questions
-
-**1. [Basic] Khi nào nên dùng LinkedList thay cho ArrayList?**
-- **Mục đích của câu hỏi:** Kiểm tra kiến thức về chọn lựa cấu trúc dữ liệu cơ bản.
-- **Giải thích / Trả lời:** Chỉ nên dùng LinkedList khi hệ thống ĐẶC BIỆT chú trọng vào thao tác **Thêm/Xóa ở ĐẦU mảng (Queue/Stack)**. Chèn đầu ở LinkedList là O(1), trong khi ArrayList là O(N). Hoặc khi hệ thống có tần suất Insert quá lớn (liên tục stream data) và không muốn phải chịu sự chậm trễ (Latency Pause) sinh ra do cơ chế dãn nở cấp mảng mới (Resize) của ArrayList. Thực tế 99% dự án doanh nghiệp dùng ArrayList.
-- **Sai lầm hay gặp (Điểm trừ):** Cho rằng "Chèn vào giữa LinkedList nhanh hơn ArrayList". Điều này sai ở thực tế (O(1) là móc node, nhưng tốn O(N) để chạy tới cái node đó).
-- **Điểm cộng (Bonus):** Nêu bật việc LinkedList phù hợp để cài đặt các Hàng Đợi (Queue) vô tận không bị giới hạn bộ nhớ vật lý tĩnh.
-
-**2. [Deep] Tại sao thao tác `get(int index)` trên LinkedList lại cực kỳ tồi tệ đối với CPU Cache?**
-- **Mục đích của câu hỏi:** Kiểm tra sự am hiểu hệ thống máy tính (Low-level System) và CPU Cache Locality.
-- **Giải thích / Trả lời:** LinkedList cấp phát các đối tượng `Node` trên không gian vùng nhớ Heap thông qua hàm `new`. Thuật toán cấp phát của HĐH sẽ vứt các Node này ở các địa chỉ RAM rời rạc ngẫu nhiên. Khi CPU cần đọc, nó lấy Node số 1 từ RAM lên bộ nhớ Cache siêu tốc L1/L2. Một khối Cache Line (thường 64 bytes) sẽ được tải lên, nhưng do Node 2 không nằm ngay cạnh Node 1 trên RAM, CPU bị **Cache Miss**. Nó phải vòng lại thanh RAM chậm chạp để tìm Node 2. Vòng lặp `for` get(index) trên LinkedList trở thành cỗ máy bào mòn CPU tàn nhẫn.ArrayList ngược lại, mảng liền kề giúp CPU Cache Hit ~100%.
-- **Sai lầm hay gặp (Điểm trừ):** Chỉ nói về Big-O O(N) mà không hề biết khái niệm Memory Locality.
-- **Điểm cộng (Bonus):** Đưa ra giải pháp: Dùng `Iterator` để duyệt LinkedList sẽ cứu vãn phần nào vì Iterator duy trì trạng thái của Node hiện tại, không bắt CPU quét lại từ đầu mảng cho mỗi vòng lặp.
-
-**3. [Troubleshooting] Làm sao để duyệt LinkedList nhanh nhất? Dùng `for (int i=0; i<size; i++)` gọi `get(i)` có ổn không?**
-- **Mục đích của câu hỏi:** Đánh giá kinh nghiệm Code và tránh lỗi O(N^2) ngớ ngẩn.
-- **Giải thích / Trả lời:** TUYỆT ĐỐI KHÔNG DÙNG vòng lặp chỉ số `for (int i=0)`. Bởi vì hàm `get(i)` bản thân nó đã mất O(N). Nếu lặp N lần, khối code của bạn biến thành độ phức tạp thảm họa **O(N^2)**. 100,000 phần tử sẽ mất hàng tỷ phép toán. Cách duyệt duy nhất đúng chuẩn là dùng `for-each` (bản chất là Iterator) với độ phức tạp **O(N)**.
-- **Sai lầm hay gặp (Điểm trừ):** Viết vòng lặp for-index thông thường ra giấy thi.
-- **Điểm cộng (Bonus):** Nếu phải sửa đổi mảng (xóa/chèn khi lặp), khuyên dùng `ListIterator` vì nó hỗ trợ xóa `O(1)` ngay tại vị trí con trỏ.
-
-**4. [Basic] Sự khác biệt giữa `poll()` và `removeFirst()` trên LinkedList?**
-- **Mục đích của câu hỏi:** Phân biệt hợp đồng của Deque/Queue và Exception handling.
-- **Giải thích / Trả lời:** Cả hai đều xóa phần tử đầu. Nhưng nếu danh sách rỗng: `removeFirst()` sẽ văng `NoSuchElementException` (gây crash). Còn `poll()` sẽ trả về `null` một cách êm ái, tránh bị vỡ luồng.
-- **Sai lầm hay gặp (Điểm trừ):** Không nhớ rõ cái nào ném lỗi, cái nào trả null.
-
-**5. [System Design] Tại sao `Collections.binarySearch` lại từ chối thực hiện thuật toán nhị phân trên LinkedList và chạy tuần tự O(N) thay thế?**
-- **Mục đích của câu hỏi:** Hiểu về Marker Interface `RandomAccess` và giới hạn của thuật toán.
-- **Giải thích / Trả lời:** Tìm kiếm nhị phân chia đôi mảng yêu cầu khả năng "Nhảy cóc" tức thời (O(1)) tới vị trí chính giữa của danh sách. Tuy nhiên, LinkedList không thể nhảy cóc, nó phải duyệt chậm chạp. Trong mã nguồn, `Collections.binarySearch` kiểm tra xem list truyền vào có `instanceof RandomAccess` hay không. ArrayList có, nên nó chia đôi mảng. LinkedList không có, nên hàm này ép buộc nó phải xài một thuật toán tìm kiếm quét tuần tự O(N) chậm chạp (nhưng ít ra còn nhanh hơn việc cố chia đôi mảng O(N^2) trên LinkedList).
-- **Sai lầm hay gặp (Điểm trừ):** Không biết Binary Search không hoạt động với LinkedList.
-- **Điểm cộng (Bonus):** Phân tích `RandomAccess` chỉ là Marker Interface không có hàm nào bên trong, dùng riêng để định hướng các thuật toán Collections Utility.
-
-## 10. Exercises
-
-- **Basic:** Khởi tạo `LinkedList`. Dùng nó như một Stack. Đẩy (push) 3 chuỗi vào. Lấy ra (pop) và in kết quả.
-- **Implementation:** Đo thời gian (Dùng `System.nanoTime()`) cho việc chèn 100,000 phần tử vào vị trí đầu tiên `addFirst(0, i)` giữa LinkedList và ArrayList. Trải nghiệm sự sụp đổ của ArrayList.
-- **Refactoring:** Chuyển đổi vòng lặp `for (int i=0; i<list.size(); i++) { System.out.println(list.get(i)); }` thành dạng `Iterator` siêu tốc để làm quen với best practices trên LinkedList.
-
-## 11. References & Cross References
+## 13. References & Cross References
 - **See Also:** [58-ArrayList.md](58-ArrayList.md), [64-ArrayDeque.md](64-ArrayDeque.md).
 - **Prerequisites:** [57-List.md](57-List.md), [63-Deque.md](63-Deque.md).
-- **Official Documentation:** [LinkedList Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/LinkedList.html).
+- **Official Documentation:** [Class LinkedList (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/LinkedList.html).

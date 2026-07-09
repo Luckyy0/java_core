@@ -1,180 +1,214 @@
 ```yaml
-Difficulty: Basic
+Difficulty: Medium
 Prerequisites:
-  - Collection Interface
-  - Iterable Interface
-Estimated Reading Time: 30 min
-Estimated Practice Time: 1 hour
-Interview Frequency: Very High
-Production Importance: Critical
+  - 56-Collection
+  - 42-Interfaces
+  - 92-Generics
+Estimated Reading Time: 35 min
+Estimated Practice Time: 25 min
+Interview Frequency: Very High (Câu hỏi ArrayList vs LinkedList, Arrays.asList vs List.of)
+Production Importance: Extreme (90% cấu trúc dữ liệu bạn dùng hằng ngày là List)
 Java Version:
-  - 8
-  - 9
-  - 10
-  - 21
+  - Java 1.2 (Ra mắt List Interface)
+  - Java 8 (Thêm sort, replaceAll)
+  - Java 9 (Thêm List.of)
+  - Java 21 (List implement SequencedCollection)
 ```
 
-# 54 - Lớp Giao Diện Danh Sách (List Interface)
+# 57 - Giao diện List (Bản Bách Khoa Toàn Thư)
 
-## 1. Purpose
-`java.util.List` là một Interface cốt lõi trong Java Collections Framework. Nó đại diện cho một **Danh sách có thứ tự (Ordered Collection)** hay còn gọi là một *Chuỗi (Sequence)*. Khác với `Set`, `List` cho phép người dùng kiểm soát chính xác vị trí (Index) mà mỗi phần tử được chèn vào, và đặc biệt: **Nó cho phép chứa các phần tử trùng lặp (Duplicates)**.
+## 1. Learning Objective (Mục Tiêu Học Tập)
+Interface `Collection` (bài 56) cung cấp khả năng lưu trữ, nhưng nó **HOÀN TOÀN THIẾU vắng khái niệm về Vị trí (Position/Index)**. Bạn không thể nói với `Collection` rằng: *"Hãy lấy cho tôi phần tử thứ 5"*. 
+`java.util.List<E>` ra đời để giải quyết bài toán đó. Nó mang đến Trục Tọa Độ Số Nguyên (Integer Index) chạy từ `0` đến `size() - 1`. Nhờ có Index, `List` không chỉ giữ nguyên Thứ Tự chèn vào, mà còn cho phép Truy cập Ngẫu nhiên (Random Access) siêu tốc, và đặc biệt là **CHO PHÉP CHỨA CÁC PHẦN TỬ TRÙNG LẶP**.
+Kết thúc bài này, bạn sẽ thấu hiểu sức mạnh của `List`, phân biệt được sự nguy hiểm giữa `Arrays.asList` và `List.of`, thấu hiểu cái bẫy Memory Leak của hàm `subList`, và cách duyệt ngược danh sách bằng `ListIterator`.
 
-Mục đích sinh ra `List` là để cung cấp một Abstraction (Lớp trừu tượng) thay thế cho Mảng tĩnh (Raw Array) truyền thống, mang lại khả năng thao tác linh hoạt với kích thước động, nhưng vẫn giữ nguyên tính chất truy cập qua chỉ số (Index-based access).
+## 2. Interface Anatomy (Giải Phẫu Giao Diện)
 
-## 2. Design Motivation
-Tại sao chúng ta cần `List` khi đã có `Collection`?
-Interface `Collection` cung cấp các hành vi chung (như `add`, `remove`, `size`), nhưng nó **thiếu hoàn toàn khái niệm về Vị trí (Position/Index)**.
-Bạn không thể nói với `Collection`: *"Hãy lấy cho tôi phần tử thứ 5"*. `List` ra đời để giải quyết bài toán đó bằng cách bổ sung trục tọa độ số nguyên (Integer Index) chạy từ `0` đến `size() - 1`. Nhờ có Index, `List` mang lại những năng lực đặc quyền:
-- **Random Access:** Truy cập ngẫu nhiên siêu tốc (với `ArrayList`).
-- **Bidirectional Iteration:** Duyệt danh sách tiến và lùi thông qua `ListIterator`.
-- **View Sub-ranging:** Cắt lấy một khúc danh sách nhỏ (SubList) mà không cần sao chép dữ liệu.
-
-## 3. Hierarchy & Generic Declaration
-
-**Generic Declaration:**
+**Chữ Ký (Signature):**
 ```java
-public interface List<E> extends Collection<E>
-// Từ Java 21 trở đi:
-// public interface List<E> extends SequencedCollection<E>
+// Từ Java 21, List kế thừa thêm SequencedCollection
+public interface List<E> extends Collection<E> {
+    // 1. Positional Access (Truy xuất vị trí)
+    E get(int index);
+    E set(int index, E element);
+    void add(int index, E element);
+    E remove(int index);
+    
+    // 2. Search (Tìm kiếm)
+    int indexOf(Object o);
+    int lastIndexOf(Object o);
+    
+    // 3. Iteration (Duyệt)
+    ListIterator<E> listIterator();
+    ListIterator<E> listIterator(int index);
+    
+    // 4. View (Khung nhìn)
+    List<E> subList(int fromIndex, int toIndex);
+    
+    // 5. Java 8+ Default Methods
+    default void replaceAll(UnaryOperator<E> operator) { ... }
+    default void sort(Comparator<? super E> c) { ... }
+    
+    // 6. Java 9+ Factory Methods (Static)
+    static <E> List<E> of(E... elements) { ... }
+}
 ```
 
-**Inheritance Hierarchy:**
-`Iterable<E>` ➔ `Collection<E>` ➔ `SequencedCollection<E>` (Java 21+) ➔ **`List<E>`**
+**Mục Đích (Purpose):**
+`List` là một Danh Sách Tuyến Tính (Linear Sequence). Nó là lớp trừu tượng thay thế cho Mảng Tĩnh (Raw Array), mang lại khả năng dãn nở kích thước động nhưng vẫn giữ được đặc tính truy cập O(1) qua Index. 
 
-**Known Core Implementers (Các Class triển khai chính):**
-- `ArrayList`: Mảng động (Mặc định được dùng nhiều nhất).
-- `LinkedList`: Danh sách liên kết kép.
-- `Vector`: Mảng động an toàn đa luồng (Legacy - Đồ cổ).
-- `Stack`: Cấu trúc LIFO kế thừa từ Vector (Legacy).
-- `CopyOnWriteArrayList`: Mảng an toàn đa luồng hiện đại cho tác vụ đọc nhiều ghi ít.
+## 3. Core Concept (Khái Niệm Cốt Lõi)
 
-## 4. Method Categories (Phân tích Method Cốt lõi)
+Sự khác biệt cốt lõi nhất giữa `List` và các tập hợp khác:
+- **Ordered (Có thứ tự):** Bạn chèn phần tử A trước, B sau. Khi in ra, chắc chắn A sẽ đứng trước B.
+- **Indexed (Đánh chỉ mục):** Mỗi phần tử bị khóa chặt vào một con số nguyên `index`.
+- **Duplicates Allowed (Cho phép trùng lặp):** Cùng một Object có thể xuất hiện ở Index 0, Index 5 và Index 100.
+- **Null Allowed:** Hầu hết các implementation (trừ các List bất biến sinh ra từ `List.of`) đều cho phép chứa 1 hoặc nhiều giá trị `null`.
 
-`List` kế thừa toàn bộ Method của `Collection` và bổ sung thêm các Method đặc quyền liên quan đến Index.
+Các Implementation chính của `List`:
+- `ArrayList`: Mảng dãn nở động (90% thời gian bạn sẽ dùng cái này).
+- `LinkedList`: Danh sách liên kết kép (Dùng khi cần làm Queue/Stack).
+- `Vector` / `Stack`: Mảng động an toàn đa luồng bằng khóa (Đồ cổ Legacy - CẤM DÙNG).
+- `CopyOnWriteArrayList`: List an toàn đa luồng hiện đại, tối ưu cho Read-Heavy (Đã học ở Bài 201).
 
-### 4.1. Positional Access (Truy xuất qua Vị trí)
-- `E get(int index)`: Lấy phần tử.
-- `E set(int index, E element)`: Ghi đè phần tử, trả về phần tử cũ.
-- `void add(int index, E element)`: Chèn chèn phần tử, đẩy các phần tử phía sau lùi lại 1 bước.
-- `E remove(int index)`: Xóa phần tử tại vị trí.
+## 4. Key Methods (Phương Thức Đặc Quyền)
 
-**🔍 Deep Dive: `void add(int index, E element)`**
-- **Purpose:** Chèn dữ liệu vào một vị trí cụ thể.
-- **Parameters:** `index` (0 đến `size()`), `element` (Phần tử cần chèn).
-- **Exceptions:** Ném `IndexOutOfBoundsException` nếu `index < 0 || index > size()`.
-- **Time/Space Complexity:** 
-  - `ArrayList`: **O(N)** Thời gian (Vì phải dùng `System.arraycopy` dời toàn bộ phần tử phía sau lùi lại). Space **O(1)** (trừ khi kích hoạt dãn nở mảng O(N)).
-  - `LinkedList`: **O(N)** Thời gian (Tốn thời gian dò dẫm con trỏ từ đầu mảng đến vị trí `index`). Space **O(1)**.
-- **Edge Cases:** Cho phép `index == size()`, lúc này hàm tương đương với lệnh `add(element)` - chèn vào cuối mảng.
+Vì đã kế thừa `Collection`, `List` có sẵn `add`, `remove`, `size`. Nhưng nó bổ sung thêm vũ khí hạng nặng:
 
-### 4.2. Search (Tìm kiếm)
-- `int indexOf(Object o)`: Tìm vị trí xuất hiện ĐẦU TIÊN (trả về -1 nếu không có).
-- `int lastIndexOf(Object o)`: Tìm vị trí xuất hiện CUỐI CÙNG.
+- **`E get(int index)`**: Lấy giá trị tại vị trí index. Nếu vượt rào sẽ bị ăn vả `IndexOutOfBoundsException`.
+- **`E set(int index, E element)`**: Ghi đè giá trị mới vào vị trí index, **TRẢ VỀ GIÁ TRỊ CŨ** (Rất tiện lợi để swap).
+- **`void add(int index, E element)`**: Chèn một phần tử vào giữa, HẬU QUẢ: Tất cả các phần tử phía sau phải "Lùi Lại" (Shift Right) 1 bước để nhường chỗ.
+- **`int indexOf(Object o)`**: Tìm con số index của phần tử `o` đầu tiên (Tính từ trái qua phải). 
+- **`ListIterator<E> listIterator()`**: Trả về một con trỏ Duyệt Danh Sách Siêu Cấp (Có thể đi lùi).
 
-### 4.3. List View (Khung nhìn)
-- `List<E> subList(int fromIndex, int toIndex)`: Lấy một khúc của mảng.
+## 5. Time & Space Complexity (Độ Phức Tạp)
 
-**🔍 Deep Dive: `List<E> subList(int fromIndex, int toIndex)`**
-- **Purpose:** Trả về một **View (Khung nhìn)** từ `fromIndex` (Bao gồm) đến `toIndex` (Không bao gồm).
-- **Return Value:** Nó KHÔNG tạo ra một List mới chứa dữ liệu copy. Nó trả về một Object đại diện trỏ thẳng vào vùng nhớ của mảng gốc.
-- **Memory Impact (CẢNH BÁO NGUY HIỂM):** Nếu bạn có một mảng 1.000.000 phần tử. Bạn gọi `subList(0, 10)` và giữ lại List nhỏ này. Garbage Collector (Trình dọn rác) sẽ **KHÔNG THỂ** giải phóng mảng 1 triệu phần tử kia (Memory Leak). Vì Sublist vẫn đang âm thầm cầm tham chiếu (Reference) tới mảng gốc!
-- **Edge Cases:** Nếu bạn chỉnh sửa Sublist, mảng gốc bị thay đổi theo. Nếu bạn chỉnh sửa mảng gốc (Thêm/Xóa), việc truy cập vào Sublist sau đó sẽ văng lỗi `ConcurrentModificationException`.
+> [!CAUTION]
+> Tương tự Collection, Big O của `List` thay đổi 180 độ tùy vào Implementation!
 
-### 4.4. Factory Methods (Khởi tạo Nhanh - Java 9+)
-- `List.of(E... elements)`: Tạo mảng Bất biến (Immutable) tuyệt đối. Không cho phép chứa giá trị `null`.
-- `List.copyOf(Collection<? extends E> coll)` (Java 10): Copy collection thành list bất biến.
-
-## 5. Iteration & Spliterator
-
-**1. ListIterator (Đặc quyền của List):**
-- Hàm `listIterator()` trả về `ListIterator<E>` (Interface con của `Iterator`).
-- Sức mạnh: Có hàm `hasPrevious()` và `previous()` giúp **duyệt ngược từ dưới lên**.
-- Có hàm `add(E)` và `set(E)` cho phép Thêm/Sửa phần tử trực tiếp ngay trong quá trình duyệt mà không làm Crash ứng dụng.
-
-**2. Spliterator (Duyệt song song):**
-- Trả về bởi `list.spliterator()`.
-- Với `List`, Spliterator luôn luôn mang thuộc tính (Characteristics): `Spliterator.ORDERED` (Bảo đảm thứ tự), `SIZED` và `SUBSIZED` (Biết trước kích thước chính xác).
-
-## 6. Thread Safety & Fail-Fast
-
-- **Thread Safety:** Bản thân Interface `List` không có quy định về Thread-safe. Các triển khai mặc định như `ArrayList` và `LinkedList` là **KHÔNG an toàn trong đa luồng**. Nếu nhiều luồng cùng đụng vào, dữ liệu sẽ nát.
-- **Fail-Fast:** Nếu bạn dùng Vòng lặp For-Each (bản chất là Iterator) để duyệt List, và lén gọi hàm `list.add()` hay `list.remove()` từ bên ngoài, Iterator sẽ lập tức ném ra lỗi `ConcurrentModificationException`. Cơ chế này gọi là "Fail-Fast" - Chết ngay lập tức để bảo vệ tính nhất quán của dữ liệu.
-- **Cách khắc phục:** 
-  1. Dùng `Collections.synchronizedList(new ArrayList<>())`.
-  2. Dùng `CopyOnWriteArrayList` cho hiệu năng đọc cao.
-
-## 7. Version Evolution (Lịch sử Tiến hóa)
-
-- **JDK 1.2:** Lần đầu ra mắt cùng với Collections Framework.
-- **JDK 8:** 
-  - Bổ sung Default Method `sort(Comparator)`: Tự sắp xếp chính nó mà không cần gọi `Collections.sort()`.
-  - Bổ sung Default Method `replaceAll(UnaryOperator)`: Thay thế toàn bộ phần tử theo một logic (Ví dụ chuyển tất cả chữ thành in hoa).
-- **JDK 9:** Bổ sung `List.of(...)`. Bước ngoặt lớn loại bỏ sự phụ thuộc vào `Arrays.asList()`.
-- **JDK 10:** Bổ sung `List.copyOf()`.
-- **JDK 21:** `List` chính thức implements `SequencedCollection`. Mang lại 4 hàm cực kỳ hữu ích mà không cần ép kiểu về LinkedList: `getFirst()`, `getLast()`, `addFirst()`, `addLast()`.
-
-## 8. Performance Comparison (So sánh Hiệu năng Triển khai)
-
-Lựa chọn Class nào để `implements List` phụ thuộc vào Big-O:
-
-| Thao tác | `ArrayList` (Mảng) | `LinkedList` (Node) | `CopyOnWriteArrayList` |
+| Phương Thức | `ArrayList` (Mảng) | `LinkedList` (Con Trỏ) | Phân Tích Kỹ Thuật |
 | :--- | :--- | :--- | :--- |
-| **`get(index)`** | **O(1)** (Nhanh vô địch) | O(N) (Chậm, phải dò dẫm) | O(1) |
-| **`add(value)` (Cuối)**| Tương đương O(1) | O(1) | O(N) (Copy cả mảng) |
-| **`add(index, val)`** | O(N) (Shift dữ liệu) | O(N) tìm + O(1) nối | O(N) (Copy cả mảng) |
-| **`remove(index)`** | O(N) (Shift dữ liệu) | O(N) tìm + O(1) gỡ | O(N) (Copy cả mảng) |
-| **CPU Cache Locality**| **Hoàn hảo (Cache Hit)**| Tệ hại (Cache Miss) | Hoàn hảo |
+| **`get(index)`** | **O(1)** (Chớp Mắt) | O(N) (Chậm Như Sên) | Nhờ toán học con trỏ bộ nhớ, ArrayList nhảy vọt thẳng đến Ô nhớ cần tìm. LinkedList phải dò từ đầu. |
+| **`add(value)`** (Cuối) | O(1) Amortized | O(1) | ArrayList lâu lâu sẽ bị khựng lại O(N) để dãn nở mảng, còn LinkedList luôn mượt mà nối đuôi O(1). |
+| **`add(index, val)`** | O(N) (Dịch Mảng) | O(N) Dò + O(1) Nối | Chèn vào vị trí 0 của ArrayList 1 triệu phần tử sẽ khiến nó phải dời chỗ 1 triệu Object! |
+| **`remove(index)`** | O(N) (Dịch Mảng) | O(N) Dò + O(1) Bẻ | Xóa phần tử đầu của ArrayList cũng tốn O(N) để dồn toàn bộ mảng lên trước 1 bước. |
+| **CPU Cache Locality**| **Hoàn Hảo (Cache Hit)** | Tệ Hại (Cache Miss) | Dữ liệu ArrayList nằm sát rạt nhau trên RAM nên CPU đọc cực nhanh. Dữ liệu LinkedList nằm rải rác tứ tung. |
 
-*Lưu ý:* CPU Cache Locality khiến `ArrayList` thực tế chạy nhanh hơn `LinkedList` trong 99% các bài toán CRUD thông thường, kể cả việc chèn ở giữa mảng.
+## 6. Memory Impact & Bẫy Chết Người `subList`
 
-## 9. Best Practices (Thực hành Tốt nhất)
+Phương thức **`List<E> subList(int fromIndex, int toIndex)`** là một tính năng siêu việt để cắt lấy một khúc của mảng gốc. Tuy nhiên, nó chứa Độc Tánh (Memory Leak Trap).
 
-- **Luôn lập trình hướng Interface (Code to Interface):**
-  - TỐT: `List<String> names = new ArrayList<>();`
-  - TỒI: `ArrayList<String> names = new ArrayList<>();` (Bạn sẽ mất khả năng chuyển đổi sang LinkedList hay CopyOnWrite dễ dàng sau này).
-- **Ưu tiên `List.of()`:** Thay vì dùng `Arrays.asList()`, hãy dùng `List.of()` nếu bạn cần một List hằng số (Constants). `List.of()` tối ưu RAM hơn và an toàn tuyệt đối (Immutable).
-- **Rule of Thumb:** Khởi tạo mặc định của bạn luôn luôn phải là `ArrayList`. Trừ khi bạn có một lý do cấu trúc dữ liệu RẤT CỤ THỂ, nếu không ĐỪNG dùng `LinkedList`.
-- **Clear List cẩn thận:** Khi muốn làm sạch List để tái sử dụng, gọi `list.clear()` thay vì gán `list = new ArrayList<>()` để tránh bắt Garbage Collector làm việc quá sức.
+*Tại sao có độc?*
+Hàm `subList` KHÔNG HỀ sao chép dữ liệu ra một List mới. Nó trả về một `SubList Object` chỉ đơn giản là ôm lấy 2 con trỏ `offset` và `size`, rồi **TRỎ THẲNG** vào mảng gốc.
+- **Tác Dụng:** Vô cùng tiết kiệm RAM và CPU (O(1)). Sửa Sublist là mảng gốc bị đổi theo.
+- **HẬU QUẢ (Memory Leak):** Giả sử bạn có 1 ArrayList `BigData` 100GB (Chứa 1 triệu phần tử). Bạn gọi `subList(0, 10)` lấy ra 10 phần tử đầu tiên để xài, và vứt bỏ biến `BigData`. Bạn nghĩ Garbage Collector sẽ dọn 100GB đó? KHÔNG! Vì cái SubList 10 phần tử kia vẫn ngầm chứa Reference trỏ thẳng vào vùng nhớ 100GB, khiến JVM không dám xóa mảng khổng lồ đó!
 
-## 10. Common Mistakes (Các lỗi Kinh điển)
+👉 *Cách Hóa Giải:* Nếu muốn giữ lại khúc nhỏ, hãy dùng nó để bọc ra 1 List hoàn toàn mới (Đứt đuôi nòng nọc): 
+`List<String> safeList = new ArrayList<>(bigList.subList(0, 10));`
 
-- **Xóa phần tử số nguyên (Integer) bị nhầm lẫn:**
+## 7. Thread Safety & Bẫy Ép Kiểu Xóa
+
+- Mặc định, `List` không hề an toàn đa luồng (Sẽ quăng `ConcurrentModificationException`).
+- **Cạm Bẫy Hàm Remove(int) vs Remove(Object):**
+  Lỗi kinh điển của lập trình viên khi làm việc với `List<Integer>`:
   ```java
   List<Integer> list = new ArrayList<>(List.of(10, 20, 30));
-  list.remove(1); // CẨN THẬN! 
+  list.remove(1); // CẨN THẬN! Xóa phần tử số 20 (tại Index = 1), HAY xóa số 1?
   ```
-  Lệnh này XÓA PHẦN TỬ Ở INDEX BẰNG 1 (Tức là xóa số 20). Nó KHÔNG xóa giá trị số 1. Nếu muốn xóa giá trị, phải ép kiểu: `list.remove(Integer.valueOf(1))`.
+  Trong Java, số nguyên `1` mặc định là kiểu `int`. Trình biên dịch sẽ gọi hàm `remove(int index)`. Lệnh này XÓA PHẦN TỬ Ở VỊ TRÍ INDEX BẰNG 1 (tức là xóa số 20).
+  Nếu muốn xóa theo Giá Trị (Value), bạn bắt buộc phải ép kiểu thành Object: `list.remove(Integer.valueOf(1));`.
 
-- **Thao tác trên `subList` gây rò rỉ bộ nhớ (Memory Leak):** 
-  Như đã phân tích ở phần 4.3, việc giữ lại SubList sẽ cản trở JVM thu hồi List gốc. Hãy bọc nó lại thành mảng mới nếu muốn giữ lâu dài: `List<String> safeList = new ArrayList<>(list.subList(0, 10));`.
+## 8. Execution Flow: Quyền Năng Của `ListIterator`
+
+`Collection` chỉ có `Iterator` (Chỉ biết đi tới `next()`). Nhưng `List` sở hữu `ListIterator<E>`. Nó là một con trỏ có thể đi 2 chiều (Bi-Directional).
+- `hasNext()` / `next()`: Đi Tới.
+- `hasPrevious()` / `previous()`: Đi Lùi (Duyệt ngược từ dưới lên trên).
+- `add(E)`: Chèn ngay 1 phần tử vào Đằng Trước con trỏ hiện tại.
+- `set(E)`: Ghi đè phần tử Vừa Mới Bị Bước Qua (Trả về bởi `next` hoặc `previous`).
+Nhờ `ListIterator`, bạn có thể Thêm/Xóa/Sửa mảng TRONG LÚC ĐANG DUYỆT mà không bị quăng bom `ConcurrentModificationException`.
+
+## 9. Source Code Analysis (Nâng Cấp Java 8)
+
+Từ Java 8, `List` được bơm 2 hàm `default` để tiện cho Lập trình Hàm: `replaceAll` và `sort`. Mổ xẻ hàm `sort`:
+
+```java
+default void sort(Comparator<? super E> c) {
+    // 1. Chuyển List thành Array tĩnh để thao tác cho nhanh (O(1) indexing)
+    Object[] a = this.toArray(); 
+    
+    // 2. Chạy thuật toán Timsort (Siêu việt) của lớp Arrays
+    Arrays.sort(a, (Comparator) c);
+    
+    // 3. Đổ ngược dữ liệu đã sắp xếp về lại List bằng ListIterator
+    ListIterator<E> i = this.listIterator();
+    for (Object e : a) {
+        i.next(); // Tiến 1 bước
+        i.set((E) e); // Ghi đè phần tử mới vào vị trí cũ
+    }
+}
+```
+Thiết kế này chứng minh: Thuật toán sắp xếp trong Array tĩnh Luôn Luôn Nhanh Hơn là cố gắng hoán vị các Node trong LinkedList hay ArrayList trực tiếp.
+
+## 10. Code Example (Cuộc Chiến Chế Tạo List Bất Biến)
+
+Sự khác biệt Một Trời Một Vực giữa Java 1.2 và Java 9:
+
+```java
+import java.util.Arrays;
+import java.util.List;
+import java.util.ArrayList;
+
+public class ListCreationDemo {
+    public static void main(String[] args) {
+        // CÁCH 1: Arrays.asList (Legacy - Nửa Mùa)
+        List<String> list1 = Arrays.asList("A", "B", null); 
+        // ❌ Không thể add/remove (Size cố định)
+        // ✅ CÓ THỂ set (Ghi đè): list1.set(0, "Z");
+        // ✅ CÓ THỂ chứa giá trị null
+        
+        // CÁCH 2: List.of (Java 9 - Bất Biến Tuyệt Đối - Cực kỳ Nhẹ)
+        List<String> list2 = List.of("A", "B"); 
+        // ❌ Không thể add/remove. 
+        // ❌ KHÔNG THỂ set. Nó là cục đá tảng (Immutable).
+        // ❌ KHÔNG THỂ chứa null (Quăng NullPointerException ngay tắp lự).
+        
+        // CÁCH 3: Muốn có một ArrayList Mutable thật sự từ 1 mảng cho sẵn?
+        // Bắt buộc phải BỌC (Wrap) cái List nửa mùa/bất biến vào Constructor:
+        List<String> list3 = new ArrayList<>(List.of("A", "B"));
+        list3.add("C"); // Xài vô tư!
+    }
+}
+```
 
 ## 11. Interview Questions
 
-**[Basic] Sự khác biệt giữa `List` và `Set` là gì?**
-> *Gợi ý:* `List` có Index, bảo toàn thứ tự nhét vào và cho phép chứa dữ liệu trùng lặp (Duplicate). `Set` hoạt động dựa trên mã Băm (Hash), không có Index và từ chối dữ liệu trùng lặp.
+**1. [Hiệu Năng] So sánh hiệu năng của `ArrayList` và `LinkedList`? Bạn nên ưu tiên dùng class nào?**
+- **Mục đích:** Phân loại Junior và Mid-level (Hiểu về Memory & CPU Cache).
+- **Giải thích / Trả lời:** `ArrayList` dùng mảng liên tục, truy cập O(1), chèn/xóa O(N). `LinkedList` dùng con trỏ Node rải rác, truy cập O(N), chèn/xóa O(1) (tại con trỏ). *Thực tế:* 99% trường hợp PHẢI dùng `ArrayList`. Vì kiến trúc RAM và CPU Cache cực kỳ yêu thích dữ liệu nằm kề nhau (Cache Locality). Việc `LinkedList` tạo Node mới (alloc memory) và trượt Cache Miss liên tục khiến nó thực thi chậm hơn cả việc `ArrayList` phải sao chép dời mảng O(N). Chỉ dùng LinkedList làm `Queue` thao tác ở 2 đầu.
 
-**[Deep] Điểm khác biệt giữa `Arrays.asList()` và `List.of()` (Java 9)?**
-> *Gợi ý:* 
-> - `Arrays.asList()` trả về một List có kích thước cố định (Fixed-size). Không add/remove được, nhưng CÓ THỂ GHI ĐÈ (`set` được). Hơn nữa nó trỏ thẳng vào mảng gốc, sửa mảng gốc là List bị đổi theo. Nó cho phép null.
-> - `List.of()` trả về List Bất biến hoàn toàn (Immutable). Không thể add/remove/set. Tách biệt với dữ liệu gốc. KHÔNG cho phép null (Bắn NullPointerException ngay lập tức).
+**2. [Lỗ Hổng] Chuyện gì xảy ra nếu bạn gọi `list.remove(2)` trên một `List<Integer>` chứa các giá trị `[2, 3, 4]`?**
+- **Mục đích:** Đánh giá độ cẩn thận với Auto-Boxing.
+- **Giải thích / Trả lời:** Hàm sẽ xóa phần tử ở VỊ TRÍ INDEX 2 (tức là số `4`), chứ KHÔNG phải xóa số `2`. Vì Java mặc định số nguyên là `int`, nên nó gọi hàm `remove(int index)`. Muốn xóa Object `2`, phải gọi `list.remove(Integer.valueOf(2))`.
 
-**[Troubleshooting] Cho một `List<String> list = new ArrayList<>()`. Bạn viết vòng lặp `for(String s : list)` và gọi `list.remove(s)`. Chuyện gì xảy ra?**
-> *Gợi ý:* Ứng dụng lập tức sập với lỗi `ConcurrentModificationException` do cơ chế Fail-fast của Iterator phát hiện List bị thay đổi kích thước ngầm.
+**3. [Kiến Trúc] Lớp `Vector` khác gì so với `ArrayList`? Tại sao không ai dùng `Vector` nữa?**
+- **Mục đích:** Kiểm tra kiến thức Legacy Code.
+- **Giải thích / Trả lời:** Điểm khác lớn nhất: `Vector` là Thread-Safe (An toàn đa luồng), còn `ArrayList` thì không. Không ai dùng Vector nữa vì nó dùng cơ chế Khóa Thô (Coarse-grained `synchronized` lock) dán lên TOÀN BỘ các hàm. Điều này bóp nghẹt hiệu năng khủng khiếp, làm hệ thống chậm rùa bò ngay cả khi chạy đơn luồng. Nếu cần đa luồng hiện nay, lập trình viên sẽ dùng `CopyOnWriteArrayList` hoặc `Collections.synchronizedList()`.
 
-**[Design] Hệ thống của bạn có 100 luồng đọc dữ liệu Cấu hình (Config) liên tục, nhưng chỉ thỉnh thoảng mới có 1 luồng cập nhật Config (Ghi). Bạn chọn triển khai `List` nào?**
-> *Gợi ý:* `CopyOnWriteArrayList`. Vì thao tác Ghi ít nên chấp nhận chi phí O(N) để copy mảng. Bù lại 100 luồng đọc sẽ đạt được tốc độ O(1) Lock-free siêu việt mà không bị tranh chấp khóa (Lock Contention).
+**4. [Nâng Cao] Kể tên 1 trường hợp mà `ArrayList` có thể gây lãng phí lớn (Memory Leak) và cách khắc phục?**
+- **Mục đích:** Đánh giá hiểu biết sâu về hàm `subList()`.
+- **Giải thích / Trả lời:** Đó là khi gọi hàm `subList` trên một ArrayList khổng lồ và lưu trữ cái SubList đó. Vì SubList chỉ là một Khung Nhìn (View) ôm tham chiếu trỏ thẳng vào mảng khổng lồ bên dưới, Garbage Collector sẽ không thể dọn dẹp mảng lớn, gây rò rỉ bộ nhớ. Cách khắc phục: Dùng SubList bọc lại để tạo thành 1 ArrayList mới hoàn toàn: `new ArrayList<>(bigList.subList(0, 10))`.
+
+**5. [Khái Niệm] Spliterator của List có gì đặc biệt hơn so với Spliterator của Set?**
+- **Mục đích:** Hiểu sâu về cấu trúc song song (Parallel Streams).
+- **Giải thích / Trả lời:** Spliterator của `List` luôn mang thuộc tính `Spliterator.ORDERED` (Giữ nguyên thứ tự), `SIZED` và `SUBSIZED` (Có thể dự đoán chính xác được số lượng phần tử khi chặt đôi mảng). Điều này giúp quá trình Stream Song Song (Parallel Stream) trên List hoạt động cực kỳ mượt mà và chia để trị chính xác, trái ngược với `HashSet` (Không có Ordered, không tính toán nhanh được điểm cắt).
 
 ## 12. Exercises
 
-- **Basic:** Khởi tạo một mảng bất biến chứa 5 ngôn ngữ lập trình bằng `List.of()`.
-- **Implementation:** Viết hàm `removeBadWords(List<String> words)`. Duyệt qua List và xóa toàn bộ các từ bắt đầu bằng chữ "Bad" một cách an toàn (Sử dụng `ListIterator` hoặc hàm `removeIf`).
-- **Debug:** Viết một đoạn code cố tình tạo ra lỗi `ConcurrentModificationException` trên một `ArrayList`. Sau đó sửa lỗi bằng cách dùng `Collections.synchronizedList`, chạy lại và giải thích tại sao lỗi vẫn còn (Gợi ý: synchronizedList vẫn ném CME nếu tự duyệt for-each mà không bọc khối `synchronized` bên ngoài).
-- **Design:** Viết một Wrapper Class `LoggingList implements List<T>`. Bên trong nó ôm 1 cái `ArrayList` thực sự (Proxy Pattern). Hãy Ghi đè hàm `add()` sao cho mỗi lần thêm phần tử, nó sẽ `System.out.println("Đã thêm: " + element)` trước khi nhét vào mảng thật.
+- **Basic:** Tạo một `ArrayList` chứa các chữ cái từ A đến E. Dùng `ListIterator` lùi dần (dùng `hasPrevious`) để in mảng ngược lại ra màn hình.
+- **Implementation:** Viết một đoạn mã chứng minh Memory Leak của `subList`. Tạo 1 List lớn 10 triệu Object. Lấy `subList(0, 5)`. Cố gắng quan sát RAM (hoặc dùng Runtime memory đo đạc) xem vùng nhớ có giảm không khi ta gọi `System.gc()`. Sau đó đổi sang bọc SubList bằng lệnh `new ArrayList<>()`, đo đạc lại để thấy sự khác biệt.
+- **Architecture (Khó):** Nếu `List` cho phép thêm, xóa, lấy ngẫu nhiên theo chỉ mục. Hãy suy nghĩ và viết 1 bảng phân tích: Nếu ta DÙNG `ArrayList` để tạo ra một cấu trúc dữ liệu `Stack` (Vào Sau Ra Trước LIFO) bằng cách chỉ dùng hàm `add(value)` và `remove(size()-1)`, thì hiệu năng của Stack này (về Big O) có tốt không? Tại sao class `Stack` mặc định của Java lại bị hắt hủi (Gợi ý: Do nó kế thừa từ `Vector`)?
 
 ## 13. References & Cross References
-
-- **See Also:** [55-ArrayList.md](55-ArrayList.md), [56-LinkedList.md](56-LinkedList.md), [192-CopyOnWriteArrayList.md](192-CopyOnWriteArrayList.md).
-- **Prerequisites:** [53-Collection.md](53-Collection.md).
-- **Next Chapters:** [55-ArrayList.md](55-ArrayList.md).
-- **Official Documentation:** [Java 8 List API](https://docs.oracle.com/javase/8/docs/api/java/util/List.html).
-- **Advanced Reading:** *Effective Java (Joshua Bloch)* - Item 62: Tương tác với Collections qua Interface.
+- **See Also:** [58-ArrayList.md](58-ArrayList.md), [59-LinkedList.md](59-LinkedList.md), [201-Concurrent-Collections.md](../10-Concurrency-Multithreading/201-Concurrent-Collections.md).
+- **Prerequisites:** [56-Collection.md](56-Collection.md).
+- **Official Documentation:** [Interface List (Oracle Documentation)](https://docs.oracle.com/javase/8/docs/api/java/util/List.html).
