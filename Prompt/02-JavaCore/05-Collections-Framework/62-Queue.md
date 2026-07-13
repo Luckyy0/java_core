@@ -13,6 +13,7 @@ Java Version:
 
 # 62 - Hàng Đợi (Queue Interface) (Bản Bách Khoa Toàn Thư)
 
+
 ## 1. Purpose & Design Motivation
 `java.util.Queue` là một interface nền tảng trong Java, mô phỏng cấu trúc dữ liệu **FIFO (First-In, First-Out - Vào trước, Ra trước)**. 
 Hãy tưởng tượng một hàng người đứng chờ mua vé xem phim. Người đến xếp hàng đầu tiên sẽ được phục vụ và mua vé đầu tiên. Người đến sau phải đứng chót hàng.
