@@ -11,42 +11,42 @@ Java Version:
   - 1.5
 ```
 
-# 170 - Lõi Chuyển Đổi Tương Lai (FutureTask) (Bản Bách Khoa Toàn Thư)
+# 170 - FutureTask (Bản bách khoa toàn thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu Callable là Trà Sữa (Bên trong chứa nước Data), Future là Biên Lai (Phiếu Hẹn). Thì **`FutureTask` chính là CÁI CỐC NHỰA (Container) đựng ly trà đó**.
-Chương này sẽ dắt bạn đi thẳng vào Mã Nguồn Nội Bộ (`Source Code Cấp Thấp`) Của Java. Giải mã sự lai tạp quái dị (Đa Kế Thừa Giao Diện) giúp biến một khối việc Cổ Đại (`Runnable`) mang linh hồn Hiện Đại (`Future`). Nắm vững Cỗ Máy Trạng Thái Đáy (State Machine) mà Thằng Cốc Nhựa Này Đảo Điên Bảo Vệ Dữ Liệu Chống Rách OOM Bằng Động Cơ So Sánh Khóa Phẳng (CAS Memory).
+## 1. Learning Objective (Mục tiêu học tập)
+Nếu `Callable` là công việc tạo ra kết quả, `Future` là tham chiếu đến kết quả đó, thì **`FutureTask` chính là lớp cài đặt (implementation) kết hợp cả hai**.
+Chương này sẽ giúp bạn tìm hiểu sâu vào mã nguồn cấp thấp của Java. Giải thích cách `FutureTask` sử dụng đa kế thừa interface để biến một công việc (`Runnable`) thành một tác vụ có thể trả về kết quả (`Future`). Bạn sẽ nắm vững cỗ máy trạng thái (state machine) bên trong `FutureTask` giúp quản lý vòng đời của tác vụ và bảo vệ dữ liệu một cách an toàn bằng cơ chế CAS (Compare-And-Swap).
 
-## 2. Inheritance Hierarchy & Interfaces (Gia Phả Quái Dị Bậc Nhất)
+## 2. Inheritance Hierarchy & Interfaces (Hệ thống kế thừa và Interface)
 
-Vấn Đề Kẹt Thắt Lịch Sử Máy Ảo Java Đặt Ra Ở Bài 168: 
-Máy Hệ Điều Hành `Thread` CHỈ CHẤP NHẬN NUỐT Đối Tượng Loại `Runnable`. Nó Cự Tuyệt Loại `Callable` Và Cự Tuyệt Phiếu `Future`.
-Để Mở Khóa Đút Bơm Lệnh Cầm Chạy Không Cần Viết Lại Nền Tảng C++. Nhóm JDK Đẻ Ra 1 Thằng Đứng Ở Ranh Giới Giao Thoa Sức Mạnh Lai Kép:
+Vấn đề lịch sử đặt ra ở bài 168: 
+Lớp `Thread` của hệ điều hành chỉ chấp nhận thực thi các đối tượng thuộc kiểu `Runnable`. Nó không hỗ trợ trực tiếp `Callable` và `Future`.
+Để giải quyết giới hạn này mà không cần thay đổi kiến trúc cốt lõi, nhóm phát triển JDK đã tạo ra một lớp trung gian:
 
 ```java
-// 1. Giao Diện Chắp Vá Trái Phải
+// 1. Interface kết hợp
 public interface RunnableFuture<V> extends Runnable, Future<V> {
-    void run(); // Thằng Cha Bên Trái Ép Chữ Ký Này
+    void run(); // Phương thức bắt buộc từ giao diện Runnable
 }
 
-// 2. Class Lõi Mép Chắp Vá Sinh Tổ Hợp Chạy Thực Tế
+// 2. Lớp triển khai thực tế
 public class FutureTask<V> implements RunnableFuture<V> {
-    private Callable<V> callable; // Bụng Nuốt Gọn Gọi Mã
-    private Object outcome;       // Mỏ Bọc Dấu Đóng Tiền Chạy Data Xong Lưu Cốc!
+    private Callable<V> callable; // Chứa logic thực thi
+    private Object outcome;       // Lưu trữ kết quả hoặc ngoại lệ
     // ...
 }
 ```
 
-👉 **Tuyệt Phẩm Ngụy Trang Kiến Trúc:** `FutureTask` Đi Nộp Hồ Sơ Tới Sảnh Xin Máy Tính OS `Thread`. Bọn OS Nhìn Nó Ra Là Thằng `Runnable` Bình Thường, Mừng Rỡ Đóng Dấu Cho Phép Sinh Lệnh Tạo Luồng Mới C. 
-Khi Chạy Xong Mã, Nhạc Trưởng Trục Main Ra Quầy Hỏi Phiếu Rút Tiền Hàng Lọc Data Chữ Gọi Hàm Chặn `get()`. Nó Trở Cờ Lật Bài Đóng Vai Quản Gia Cầm Kẹp Giữ Chặt Tờ `Future` Đưa Cất Đồ Xuống Sàn Cho Đợi Rút Sạch Tiền Lên Giỏi Hoàn Hảo Hóa! Mượt Cực Mướt Ngầm (Facade/Adapter Wrapper Pattern Chói Sáng).
+👉 **Mẫu thiết kế (Design Pattern):** `FutureTask` đóng vai trò như một Adapter. Khi truyền `FutureTask` vào `Thread`, hệ điều hành nhận diện nó như một `Runnable` bình thường và tiến hành cấp phát luồng thực thi. 
+Sau khi chạy xong, luồng chính (main thread) có thể gọi phương thức `get()` để lấy kết quả. Đây là một ví dụ xuất sắc của việc sử dụng Adapter/Facade Pattern để kết hợp tính năng của cả hai interface.
 
-## 3. Internal State Machine (7 Trạng Thái Hạt Nhân Đáy Lọc Của Cái Cốc Nhựa)
+## 3. Internal State Machine (7 trạng thái nội bộ của FutureTask)
 
-`FutureTask` Tự Sinh Ra Một Cuộc Chiến Nội Trạng Để Chặn Khóa Báo Thread Hồi Rác (Không Dùng Trạng Thái Của `Thread`).
+`FutureTask` duy trì một cỗ máy trạng thái độc lập để theo dõi vòng đời của tác vụ, thay vì phụ thuộc vào trạng thái của `Thread`.
 
-Mã Nguồn Của Nó Có Sẵn 7 Con Số Ngầm Chạy Gắn Gãy:
+Mã nguồn định nghĩa 7 trạng thái:
 ```java
-private volatile int state; // Biến Xuyên Mạng Chặn Cực Nhạy Khóa Non-Block Bơm Cache Lõi
+private volatile int state; // Biến trạng thái, sử dụng volatile để đảm bảo đồng bộ
 private static final int NEW          = 0;
 private static final int COMPLETING   = 1;
 private static final int NORMAL       = 2;
@@ -55,71 +55,70 @@ private static final int CANCELLED    = 4;
 private static final int INTERRUPTING = 5;
 private static final int INTERRUPTED  = 6;
 ```
-1. **`NEW`:** Trái Bơm Mới Ráp Xong Kẹp Chờ Thả Chạy. (Đợi Nhét Vô Lò Mổ).
-2. **`COMPLETING`:** Lính Đang Hát Gõ Mã Chạy Bụng Hàm Callable Mới Vừa Xong Trút Data, Chuẩn Bị Đóng Gói Nhét Data Vô Cốc Đáy outcome Chặn RAM. Bước Rìa Lưng Chừng.
-3. **`NORMAL`:** Nhét Data Hoàn Mĩ Xong Sạch Đẹp Ngọt Không Lỗi. Phiếu Gọi Main Tự Giật Dậy Ăn Data Cười To!
-4. **`EXCEPTIONAL`:** Lính Bị Rụng Văng Máu Ngoại Lệ Crash. Ném Nguyên Cục Error Trùm Túi Bọc Dục Góc `outcome`.
-5. **`CANCELLED` / `INTERRUPTED`:** Main Đấm Chặn Hủy. Giết Băm Gọi Ánh Sáng Xanh Phụt Xóa Bỏ Sổ.
+1. **`NEW`:** Tác vụ mới được tạo, đang chờ thực thi.
+2. **`COMPLETING`:** Tác vụ đang hoàn tất, kết quả chuẩn bị được lưu vào biến `outcome`. Đây là trạng thái trung gian.
+3. **`NORMAL`:** Tác vụ đã hoàn thành thành công, kết quả đã được lưu an toàn. Có thể gọi `get()` để lấy dữ liệu.
+4. **`EXCEPTIONAL`:** Tác vụ gặp ngoại lệ trong quá trình thực thi. Ngoại lệ được lưu trữ vào biến `outcome`.
+5. **`CANCELLED` / `INTERRUPTING` / `INTERRUPTED`:** Tác vụ bị hủy bỏ thông qua phương thức `cancel()`.
 
 ---
 
-## 4. Execution Flow Analysis (Hành Trình Sinh Chuyển Nội Lệnh Từ Đáy Hàm Run)
+## 4. Execution Flow Analysis (Phân tích luồng thực thi của hàm run)
 
-Bạn có Tò Mò Rằng Thực Chất Cái Phương Thức Cổ Hủ Của `Runnable` (Tức Là Phương Thức `run()`) Bên Trong Chứa Ma Thuật Gì Của Cục FutureTask? Hãy Tách Vỏ!
+Bên trong phương thức `run()` của `FutureTask` chứa logic quan trọng để liên kết `Runnable` với `Callable`:
 
 ```java
-// Mô phỏng Giản Đơn Code Nguồn Lõi Của FutureTask.java (JDK)
+// Mô phỏng mã nguồn cốt lõi của FutureTask.java (JDK)
 public void run() {
-    if (state != NEW) return; // Chặn Ép Không Cho Thằng Luồng Nào Rớ Nhấn Gọi Chạy Khống Lần 2 Kéo Chết Data
+    if (state != NEW) return; // Ngăn chặn việc thực thi tác vụ nhiều lần
     
     try {
-        Callable<V> c = callable; // Bốc Súng Ra
-        V result = c.call(); // 👉 BÓP CÒ! CHẠY GỌI CODE DATA BÊN TRONG! (Thread Lính Bị Nhốt Ơ Đây Mất Vài Giây)
+        Callable<V> c = callable;
+        V result = c.call(); // 👉 Thực thi logic của Callable
         
-        set(result); // Xong Xa Ống Dẫn Ép Ngược Phun Lên outcome (Trạng Thái Xoay Tức NORMAL)
+        set(result); // Lưu kết quả và chuyển trạng thái sang NORMAL
     } catch (Throwable ex) {
-        setException(ex); // Chết Rụng Bắn Lỗi? Cất Móc Thùng Đựng Vào outcome Giấu Nhẹm! (Trạng Thái Tức EXCEPTIONAL)
+        setException(ex); // Bắt ngoại lệ và chuyển trạng thái sang EXCEPTIONAL
     }
 }
 ```
-**Phân Tích Cục Bộ Cực Sốc:**
-Nếu Bạn Để Ý Mắt Kỹ, Mã Ngoại Lệ Thảm Sát Xuyên Trời (Throwable Ném Xóa Kể Cả OOM Hay Sập Class Cứng Khung Không Thể Cản) BỊ GÓI TUYỆT KÍN TRONG BỤNG TRY CATCH Này! Thằng Lính Này Rút Dao Tự Tử Vỡ Trái Tim Trong Đáy Hàm `call()`, Nhưng Cục `FutureTask` Đứng Cười Khẩy Gắp Xác Nhét Kho Đóng Gạch. Không Một Vết Máu Xé Toạc Xuyên Lên Bắn Chết Hệ Điều Hành Nhờ Cú Chặn Thấm Thấu `setException()`. Lỗi Được Cất Giữ Tĩnh Lặng Như Lò Lạnh Xác! Chờ Main Gọi Lệnh Phép Rút Đứng Sát Quan Tài `get()` Mới Trút Ồ Ạt Ra Trán Mặt Main. 
+**Phân tích kỹ thuật:**
+Điểm đáng chú ý là mọi ngoại lệ (`Throwable`) phát sinh trong hàm `call()` đều được bao bọc cẩn thận bên trong khối `try-catch`. Thay vì làm sập luồng hiện tại (thread crash), `FutureTask` lưu trữ ngoại lệ đó thông qua hàm `setException()`. Khi luồng chính gọi `get()`, ngoại lệ này mới được đóng gói thành `ExecutionException` và ném ra ngoài. Cách tiếp cận này giúp bảo vệ các worker thread trong `ThreadPool` không bị chết đột ngột.
 
 ---
 
-## 5. Thread Safety Mechanism (Kho Vũ Khí So Sánh Kẹp Đồng Bộ CAS Lock-Free)
+## 5. Thread Safety Mechanism (Cơ chế an toàn luồng bằng CAS)
 
-Câu Chuyện Đắt Giá: Bể Pool Bắn Cùng 1 Lệnh Job FutureTask Cho 2 Thằng Lính Tranh Chạy Giật (Lỗi Người Gõ API Vô Tình 2 Lần Xin Vô Nhóm). Bọn Chúng Tranh Giành Chấm Gõ Vào Dòng Chạy `run()` Đòi Sửa Data Tường Đáy `outcome`. Bắn Chết Data.
-Làm Sao Khối FutureTask Trống Rỗng Này Bảo Vệ Giữ Yên Toàn Mạng Thread-Safe?
-👉 **Không Hề Xài Lệnh Đồng Bộ `synchronized` Kém Cỏi Khóa OS Màng Nặng Trì!**
-Tác Giả JDK (Bậc Thầy Doug Lea) Đã Dùng 1 Thanh Đao Rút Rời Đáy Tầng Máy Khung Phần Cứng Assembly: Lệnh Khóa Hạt Nhân Nguyên Tử Siêu Khối So Sánh Gắn Xoáy O(1) Đỉnh Lõi **`CAS (Compare-And-Swap)`** Thần Thánh Của Unsafe (Chi Tiết Hẹn Gặp Lại Mổ Rộng CAS Tại Các Chương 19X Low-Level Học Điên Cuồng Nhất Phía Dưới). 
-Thằng Nào Tới Khớp Dấu Mảnh Cờ Đóng Nhất Không Đụng Mảnh Thằng 2, Đánh Bắn Chéo Dòng Trượt Nháy Trùng Rụng Dây Block Gọi Sập Sườn Băng Chữ Bị Hất Đứng Đi Rửa Rác, Không Kẹt Cổ Đè Thread Cướp Core Bóp Ngộp Nghẹt Đẩy CPU Nháy Nhiệt Khủng Hoảng Phí Cổ Cửa Tường Lock Bức Bãi Chặn Rác Ổ! 
+Khi làm việc với các hệ thống đa luồng, có thể xảy ra trường hợp nhiều luồng cố gắng thay đổi trạng thái của `FutureTask` cùng lúc.
+Để đảm bảo an toàn luồng (thread-safety), `FutureTask` **không sử dụng** từ khóa `synchronized` (vì có thể gây giảm hiệu năng do cơ chế khóa của hệ điều hành).
 
----
-
-## 6. Performance & Usage Best Practices
-
-1. **Khuyên Dùng:** Nếu bạn Cố Mò Viết Mã Lớp Cấp Cơ Bản Bằng Tay Đi Bóp Trực Diện Nắn Gọi Lệnh `new FutureTask(call)` Rùi Thả Đút Thread Thì Bạn Đang Sống Lùi Tại Thế Kỷ Trung Cổ (Nó Bị Mắc Bệnh Nặng Của Nhóm Gắn Tự Tạo Cháy Ngập Rác). Trực Bật Đóng `ExecutorService` Nã Pháo Lên Lò. Thằng Nhạc Trưởng Hồ Sẽ Tự Bọc Quả Hộp Nhựa Chuyển `FutureTask` Ngầm Cho Bạn Ở Cấp Máy Và Ném Xuống Mặt Bạn Phôi Khung Interface Mẹ `Future` Giấu Nhẹ Tên Lõi Xấu Này Mờ Mã Xa Nhất Có Thể Góp Sức Code Tinh Sạch Tuyệt Mảng Sống O(1)! 
-2. **Tác Dụng Kéo Lỗ Lọc Khi Mắc Nợ Tự Viết Khung Tranh Đồ Án HĐH Vi Tính Khung Trục Trì Trệ Rìa (Cấu Trúc Tự Code Pool Phân Tích Lỗ Trống OS Engine)**: Bắt Buộc Dùng Trọng Lõi Thằng Này Mới Wrap Code Trực Khớp Luân Chuyển Tốc Nổ!
+Thay vào đó, tác giả Doug Lea đã sử dụng cơ chế **`CAS (Compare-And-Swap)`** không khóa (lock-free). Cơ chế này hoạt động ở cấp độ phần cứng (atomic operations), giúp kiểm tra và cập nhật trạng thái với chi phí tài nguyên cực thấp (O(1)). Bằng cách sử dụng CAS, `FutureTask` loại bỏ hoàn toàn hiện tượng thắt cổ chai hiệu năng thường thấy ở các cơ chế khóa truyền thống.
 
 ---
 
-## 7. Interview Questions
+## 6. Performance & Usage Best Practices (Hiệu năng và thực hành tốt nhất)
 
-**1. [Deep] Bạn Nhìn Mảnh Đáy Lõi `RunnableFuture<V>` Nối Rễ Bám 2 Bố Thằng `Runnable` Và Thằng `Future<V>`. Tại Sao Bố Của Cả JVM Là Cha Đẻ Doug Lea Phải Xây Tạo Lớp Đa Trùng Chéo Mặt `FutureTask` Mày Mò Rắc Rối Lai Nửa Hồn Nửa Dơi Dính Vậy Mới Chạy Xong Mạch? Giải Cứu Dòng Nén Dây Thắt Hẹp Nào Khóa Lưới Rễ Chỗ Đó?**
-- **Mục đích của câu hỏi:** Nguyên lý Kiến trúc Bridge Adapter/Facade Bóp Nghẽn API Không Nối Liền.
-- **Giải thích / Trả lời:** Trái Mìn Gốc Sâu Là Cấu Trúc Máy Tính Thread Cổ Xưa Khởi Tổ OS Bắt Buộc Sống 1 Đời Nuốt Interface Trơn Không Cửa Kín `Runnable` Đâm Nút Không Thay Đổi (Nếu Viết Lại Sập Banh Khung Móng Tòa Nhà JDK Dưới Đít Trái Đất Tương Thích Ngược Bản 1.0 Chết Cháy Các Tập Đoàn Khổng Lồ Sập Mặt). 
-Mà Thằng Callable Cục Trả Dữ Liệu Vàng Rất Mới Mẻ Nổ Đời Phía Sau Lại Không Có Khúc Đuôi Nào Khớp Cái Khóa Kéo Răng Cưa Thread Đó Được. Nên Doug Lọc Khớp Khung Lưới Sinh Hạt Bọc Nhựa Này "Đưa Mặt Cũ Nhờ Nuốt Vô Lỗ OS Đấm Động Cơ (Nó Lên Vai Diễn Runnable)" - Khi Ra Cửa Lấy Gạo Lại Lộ Bụng Giấu Vàng Cho Người Rút Bát Tiền Mới (Nó Hóa Thân Rút Đỉnh Phiếu Chờ Future Gọi Xin Trả Góp Get). Đây Là Kỹ Thuật Bọc Tín Mã Cấp Hệ Xuyên Ánh Độc Nhất Nhịp Gọn Lịch Sử (Adapter Vĩ Đại Lót Dép Vượt Đầm Lầy).
+1. **Khuyến nghị sử dụng:** Bạn không nên khởi tạo và truyền `FutureTask` thủ công vào đối tượng `Thread` (`new Thread(new FutureTask(...)).start()`). Thay vào đó, hãy sử dụng `ExecutorService`. Phương thức `submit()` của `ExecutorService` sẽ tự động đóng gói `Callable` hoặc `Runnable` thành `FutureTask` ngầm định và trả về đối tượng `Future` cho bạn. Việc này giúp mã nguồn rõ ràng và dễ quản lý hơn.
+2. **Khi xây dựng thư viện/framework:** Nếu bạn đang tự xây dựng một hệ thống thread pool hoặc cần quản lý các tác vụ thực thi ngầm ở mức độ thấp, `FutureTask` là công cụ bắt buộc phải sử dụng để bọc các khối mã nhằm tối ưu hiệu suất và quản lý kết quả đầu ra.
 
-**2. [System Design] Bên Trong Cái Khúc Chặn Mắc Nghẹn Thẳng Thớt Hàm Máu `run()` Của Cái Cục `FutureTask` Đó Ẩn Khung Bức Khép Nhốt Try Catch Ép Cụp Chặn Toàn Bọn Exception Ớn Lạnh! Bỏ Cấp Khóa Đóng Sập Đứt Rác Mã Xó Này Ảnh Hưởng Chí Mạng Code Trọng Thần Trạng Sống ThreadPool Nào Không Ngừng Đập? Lệnh Im Lặng Vứt Kho OOM Lặng Kéo Quá Ngâm Ma Hóa Ảo Đâu Sẽ Văng Ra Dữ Lửa Tắt Mặt Nếu Gặp Kẻ Đón Bật `get()` Gấp Kịp Code Cứu Chạy?**
-- **Mục đích của câu hỏi:** Luân Hồi Trả Báo ExecutionException Xé Vỡ Khống Khung Giữ Yên Rác Trôi Sóng Cháy Kín (Silent Crash Hóa Chữa Gãy Ngầm).
-- **Giải thích / Trả lời:** Nếu Lính Thread Đang Lướt Gọi Mã Nổ Xong Nát Sập Exception. NẾU FutureTask Không Dựng Kẽ Tường Chắn Bao Catch Bọc Kín Nhét Vô Hộp Nhựa Giữ Tĩnh Lặng Lại Kín Ở Lỗ `outcome`. Bắn Cứ Kéo Nhảy Đỏ Vụt Ra Sợi Gương Mảnh Trượt Chạy Luồng! ➔ Thread Lính Bơm Hồ Worker Pool Trúng Đạn Trọng Thương Gẫy Đứt Cỗ Chạy, Chết Ngạt Rời Bỏ Bể Cướp Đi Mất Trắng 1 Chiến Binh CPU Bọc Bể Lò Gây Bể Hao Mòn Thợ Bơm Chặn (Thiếu Lính Cày Nghẽn CPU Pool Rớt Dây). 
-Do Đóng Chặn Nên Thợ Bơm Hoàn Toàn Vẫn Lướt Trọn Giấc Nghĩ Xong Task Khạc Nước Miếng An Bình Mạng Rẽ Khung Chạy Nhanh Đi Lấy Job Gói 2! Lỗi Chỉ Phục Kích Mờ Đục Chờ Đúng Thằng Main Phơi Tay Bấm Bật Kéo Dây Sát Dưới `get()`. Lúc Này Cú Trượt Cát Exception Vừa Văng Vụt Thẳng Rớt `ExecutionException` Cản Mắt Thằng Chờ Vừa Ôm Nguyên Hiện Trạng Vết Dấu `.getCause()` Chụp Bão Nổ Rõ Sạch Không Suy Xuyển Băng Rụng (Hoàn Toàn Lưu Sạch Hiện Trường Kẻ Chết). Mọi Nét Bảo Trọng Tốc Hỏa! 
+---
 
-## 8. Exercises
+## 7. Interview Questions (Câu hỏi phỏng vấn)
 
-- **Basic:** Nhào Trực Chế Viết Code Vòng Bao Nhốt Thùng Mới Trực Diện Bọc Nhựa Gọi Nhấn Tay Trái Lệnh Trượt `new FutureTask<>(() -> {System.out.println("Tái Nổi Chóp"); return 99;})`. Xong Chế Kẹp Đầu OS Ảo Nhốt Cục `new Thread(futureTask).start();`. Trải Nháp Nhấn Phím Khóa Góc Đảo Hàm `futureTask.isDone()` Căng Tròn So Kẹp Trước Lúc Nhấn Đứt Gọi `get()` Lấy 99 Khung Chờ Lụm Ngọt Rất Xướng Lớp Xương Bao Khớp Cũ!
-- **Implementation:** Đâm Ngược Tìm Lỗi Bức Bông Mở Mã Nguồn Nút Nổi Code Gốc Chuột Kính Lúp Của Khung `FutureTask.java` Trong JDK. Kéo Dò Mắt Tìm Hàm Khống `run()` Tróc Vạch Coi Kẽ Hở Rõ Mòng Ranh Khúc Cục Đóng Đinh Try Catch Nuốt Mát Nhẹ Không Gợn Sóng Của Doug Lea Kỹ Sư Trùm Soi Cầu Exception Hứng Mịn Đuôi Mã. 
+**1. [Deep] Tại sao FutureTask phải triển khai interface RunnableFuture (kế thừa cả Runnable và Future)? Mục đích của thiết kế này là gì?**
+- **Mục đích của câu hỏi:** Kiểm tra sự am hiểu về kiến trúc và mẫu thiết kế Adapter/Bridge.
+- **Trả lời:** API cốt lõi của Java (`Thread`) chỉ chấp nhận thực thi các tác vụ kiểu `Runnable` và không hỗ trợ trực tiếp việc trả về kết quả hay ném ngoại lệ. Để hỗ trợ `Callable` (có trả về kết quả) mà không làm vỡ tính tương thích ngược với các phiên bản Java cũ, JDK đã tạo ra `FutureTask` như một Adapter. `FutureTask` đóng vai trò là `Runnable` để được `Thread` thực thi, và đồng thời đóng vai trò là `Future` để luồng chính có thể truy xuất kết quả sau khi hoàn thành. Đây là một kỹ thuật bao bọc xuất sắc.
+
+**2. [System Design] Tại sao phương thức `run()` của FutureTask lại bọc toàn bộ mã thực thi trong khối try-catch để bắt Throwable? Điều này ảnh hưởng thế nào đến ThreadPool?**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức về quản lý ngoại lệ trong đa luồng và sự an toàn của worker thread.
+- **Trả lời:** Nếu mã trong tác vụ ném ra ngoại lệ và không bị bắt, worker thread đang chạy tác vụ đó sẽ bị sập và kết thúc đột ngột. Việc này làm hao hụt số lượng thread trong ThreadPool, buộc hệ thống phải khởi tạo lại luồng mới gây tốn kém tài nguyên. Nhờ việc bắt và lưu trữ ngoại lệ âm thầm vào biến `outcome`, `FutureTask` giữ cho worker thread an toàn để tiếp tục nhận các tác vụ khác. Ngoại lệ chỉ được phơi bày (`ExecutionException`) khi luồng chính chủ động gọi `get()`, giúp giữ lại toàn bộ dấu vết (stack trace) của lỗi.
+
+---
+
+## 8. Exercises (Bài tập)
+
+- **Basic:** Khởi tạo một `FutureTask` thủ công bằng cách truyền vào một lambda `Callable` (ví dụ: in ra một thông báo và trả về số 99). Sau đó, đặt `FutureTask` vào một `Thread` và gọi `start()`. Sử dụng vòng lặp kiểm tra `isDone()` và cuối cùng gọi `get()` để lấy kết quả nhằm hiểu rõ cách hoạt động của lớp này.
+- **Implementation:** Mở mã nguồn của lớp `FutureTask` trong JDK, đọc kỹ phương thức `run()`. Phân tích khối `try-catch` và cách thức phương thức `setException()` bẫy và xử lý ngoại lệ một cách an toàn.
 
 ## 9. References & Cross References
 - **See Also:** [172-Executor.md](172-Executor.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md).

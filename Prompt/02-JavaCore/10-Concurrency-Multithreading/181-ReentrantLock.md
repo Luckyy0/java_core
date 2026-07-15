@@ -11,118 +11,123 @@ Java Version:
   - 1.5 (java.util.concurrent.locks)
 ```
 
-# 181 - Khóa Đa Tầng Cấp Cao (ReentrantLock) (Bản Bách Khoa Toàn Thư)
+# 181 - ReentrantLock (Khóa tái nhập)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Ổ khóa `synchronized` là một cái Còng Số 8 của cảnh sát: Rất chặt, dễ xài, nhưng CỨNG NHẮC VÔ CÙNG (Không có nút bấm hẹn giờ rút tay, không thả được bằng mật mã).
-Ở Java 1.5, Kiến trúc sư Doug Lea Đã Tung Ra Bản Nâng Cấp Bằng Công Nghệ Chế Tạo Chìa Khóa Thông Minh: **`ReentrantLock`**. Kết thúc chương này, bạn BẮT BUỘC phải viết thạo khuôn mẫu **Try-Finally Vàng**, làm chủ kỹ thuật Ép Khóa Chờ Giờ (TryLock), Rút Kiếm Cứu Kẹt (Interruptible Lock) Và Phân Biệt Sống Còn Giữa Chế Độ Khóa Công Bằng (Fair) Trắng Gãy Khóa Cướp (Unfair).
+## 1. Learning Objective (Mục tiêu học tập)
+Từ khóa `synchronized` rất an toàn và dễ sử dụng, nhưng lại thiếu tính linh hoạt (ví dụ: không hỗ trợ timeout hoặc ngắt khi đang chờ khóa).
+Trong Java 1.5, `ReentrantLock` được giới thiệu để cung cấp các tính năng khóa nâng cao. Kết thúc chương này, bạn sẽ nắm vững cấu trúc **Try-Finally**, làm chủ kỹ thuật thử lấy khóa (`tryLock`), khóa có thể bị ngắt (`lockInterruptibly`), và phân biệt giữa chế độ khóa công bằng (Fair) và không công bằng (Unfair).
 
-## 2. The Flaws of `synchronized` (4 Gót Chân Achilles Của Còng OS)
+## 2. The Flaws of `synchronized` (4 hạn chế của synchronized)
 
-Tại sao lại phải đẻ ra `ReentrantLock` trong khi `synchronized` đã rất an toàn? Bởi vì `synchronized` mắc 4 căn bệnh ung thư kiến trúc:
-1. **Bệnh Cứng Đầu (No Timeout):** Một khi lính Thread bước tới cửa thấy khóa đóng, nó sẽ Nằm Ngủ Đợi Mãi Mãi (Vô Tận Kéo Dài OS). Không có cách nào báo nó "Đợi 5 giây không được thì về nhà ngủ". (Nguồn cơn lớn nhất gây Treo Chết Server - Deadlock Cứng Cổ).
-2. **Bệnh Trơ Lì (Uninterruptible):** Kẻ Nắm Khóa Lăn Ra Chết Ngủ. Bạn Phóng Tia Chớp Hủy Diệt `Thread.interrupt()` Để Giết Lính Chờ Ở Ngoài... VÔ ÍCH! Nó Đã Ngập Sâu Dưới Đáy Phím Gọi Tĩnh Kéo BLOCKED Của Hệ Điều Hành, Hoàn Toàn Miễn Nhiễm Với Báo Hủy.
-3. **Bệnh Độc Quyền Góc Nhỏ:** Bạn Bắt Buộc Phải Bơm Code Cả Ở Cùng 1 Đoạn Hàm Khung Block (Tức Là Khóa Ở Đầu Hàm, Bắt Buộc Mở Ở Dưới Cuối Lệnh Hàm). Bức Kép Không Cho Phép Code Trái Hàm Rìa "Hàm A Khóa - Hàm B Mở Cửa Áo (Lock Hand-over-Hand)".
-4. **Không Thể Hỏi Thăm (No Polling):** Bạn Không Thể Gọi Nháp Phím Mạng Lưới Hỏi: "Anh Ơi Trong Buồng Có Ai Đang Đi Kéo Khóa Không Để Em Vào Khỏi Đợi?". Bạn Bước Tới Là Bị Ép Trói Cột Kép Chờ Đứng Luôn!
+Tại sao cần `ReentrantLock` khi `synchronized` đã rất an toàn? Bởi vì `synchronized` có 4 điểm hạn chế lớn:
+1. **Không hỗ trợ timeout (No Timeout):** Khi một Thread chờ lấy khóa, nó sẽ bị block vô thời hạn. Không có cách nào để thiết lập thời gian chờ tối đa (đây là nguyên nhân lớn gây ra Deadlock).
+2. **Không thể bị ngắt (Uninterruptible):** Khi một Thread đang bị block để chờ khóa `synchronized`, việc gọi `Thread.interrupt()` sẽ không có tác dụng. Nó hoàn toàn bỏ qua tín hiệu ngắt và ở trạng thái BLOCKED của hệ điều hành (OS).
+3. **Giới hạn phạm vi block:** Bạn bắt buộc phải khóa và mở khóa trong cùng một khối lệnh (scope). Không thể khóa ở một phương thức và mở khóa ở một phương thức khác (Hand-over-Hand locking).
+4. **Không thể thăm dò trạng thái khóa (No Polling):** Bạn không thể kiểm tra xem khóa có đang rảnh hay không trước khi thử lấy khóa. Bất kỳ Thread nào chạm tới block `synchronized` đều ngay lập tức bị block nếu khóa đang bị giữ.
 
 ---
 
 ## 3. The Modern Arsenal: `java.util.concurrent.locks.Lock`
 
-Interface `Lock` đẻ ra để giải bách bệnh. Nó nén Rút Các Nút Bấm Khủng Khiếp Vào:
+Interface `Lock` được thiết kế để giải quyết những hạn chế trên, cung cấp các phương thức linh hoạt:
 
 ```java
 public interface Lock {
-    void lock(); // Còng Số 8 Y Hệt Mạng Cũ Code Tĩnh. Nằm Chờ Chết Tới Cùng.
-    void lockInterruptibly() throws InterruptedException; // Chờ Đợi Khóa, NHƯNG Có Thể Bị Rút Chém Gọi Giết Hủy Dây!
-    boolean tryLock(); // Đỉnh Cao: Bước Tới Gõ Cửa 1 Giây! Nếu Cửa Khóa Cứng ➔ Quay Đít Đi Làm Việc Khác Ngay Khỏi Chờ (Trả False)!
-    boolean tryLock(long time, TimeUnit unit) throws InterruptedException; // Hẹn Đứng Chờ Xin Khóa 5s. Khớp Giây Bỏ Cuộc O(1)!
-    void unlock(); // CHÌA KHÓA VÀNG BẮT BUỘC GÕ TAY CỞI TRÓI (RẤT NGUY HIỂM NẾU QUÊN MỞ LỖI)!
+    void lock(); // Giống synchronized, chờ đợi vô thời hạn cho đến khi lấy được khóa.
+    void lockInterruptibly() throws InterruptedException; // Chờ đợi khóa, nhưng có thể bị ngắt bởi Thread.interrupt().
+    boolean tryLock(); // Thử lấy khóa ngay lập tức. Nếu khóa đang bị giữ, trả về false và không bị block.
+    boolean tryLock(long time, TimeUnit unit) throws InterruptedException; // Thử chờ lấy khóa trong khoảng thời gian nhất định. Quá hạn sẽ trả về false.
+    void unlock(); // BẮT BUỘC PHẢI GỌI THỦ CÔNG ĐỂ GIẢI PHÓNG KHÓA. Rất nguy hiểm nếu quên gọi.
     Condition newCondition();
 }
 ```
 
 ---
 
-## 4. The Golden Pattern (Mẫu Khuôn Sinh Tử Try-Finally Bắt Buộc Javadoc)
+## 4. The Golden Pattern (Khuôn mẫu Try-Finally bắt buộc)
 
 > [!CAUTION]
-> **Tử Huyệt Lỗi Người Cầm Code:** Khác Với Còng `synchronized` Tự Động JVM Dọn Mở Khóa Đáy Khớp OS Cho Dù Bạn Bị Bắn Đứt Máu Exception Gãy Nửa Đường. Bọn Khóa Chế `ReentrantLock` Đỉnh Máy Bơm NÀY ĐÒI HỎI BẠN PHẢI TỰ ĐÚT TAY VÀO GỠ Ổ BẰNG LỆNH `unlock()`. 
-NẾU BẠN CHẠY LỆNH GÃY VĂNG EXCEPTION VÀ QUÊN GỌI UNLOCK ➔ THẢM HỌA DEADLOCK MÃI MÃI TREO CẢ BỘ MÁY TOÀN KHUNG HỆ THỐNG TRỰC TIẾP OOM!
+> **Lưu ý quan trọng:** Khác với `synchronized` (JVM tự động giải phóng khóa ngay cả khi có ngoại lệ xảy ra), với `ReentrantLock`, bạn BẮT BUỘC phải tự giải phóng khóa bằng lệnh `unlock()`. 
+> NẾU XẢY RA EXCEPTION VÀ BẠN QUÊN GỌI UNLOCK ➔ CÁC THREAD KHÁC SẼ CHỜ ĐỢI VÔ THỜI HẠN (DEADLOCK) GÂY TREO HỆ THỐNG!
 
-**Mẫu Code Khép Lõi Mạng Kéo Bắt Buộc Viết Mọi Nơi:**
+**Mẫu code chuẩn bắt buộc phải sử dụng:**
 ```java
 Lock lock = new ReentrantLock();
 
 public void safeMethod() {
-    lock.lock(); // Cấm Để Lệnh Này Trong Khúc Try. Phải Chặn Tường Mốc Đỉnh Để Không Rụng Try Catch Phí Rìa.
+    lock.lock(); // Gọi khóa bên ngoài khối try để tránh lỗi xảy ra trước khi lấy được khóa.
     try {
-        // ... Code Cắt Dữ Nằm Đây Mạng (Có Thể Bắn Lỗi Dọc Phút Nóng Mạng)...
+        // ... Các thao tác với dữ liệu dùng chung (Critical Section) ...
     } finally {
-        lock.unlock(); // SỰ SỐNG CÒN CỦA APP. LUÔN CHẠY BẤT CHẤP LỖI CẤU MẠNG DỘI XÉ VĂNG GÃY O(1)!
+        lock.unlock(); // LUÔN LUÔN được chạy bất chấp exception để đảm bảo khóa được giải phóng.
     }
 }
 ```
 
 ---
 
-## 5. Fairness & Unfairness (Chiến Binh Tranh Cướp vs Xếp Hàng Văn Minh)
+## 5. Fairness & Unfairness (Khóa công bằng và không công bằng)
 
-Đây Là Đặc Quyền Bá Đạo Nhất Khớp Đáy Của ReentrantLock Mở Cho Bạn Chọn. 
+Đây là một tính năng đặc quyền của `ReentrantLock` cho phép bạn chọn thứ tự cấp phát khóa.
 
-**Khóa Bức Chặn Công Bằng (Fair Lock):** `Lock lock = new ReentrantLock(true);`
-- Luật: Ai Tới Xếp Hàng Đợi Đầu Tiên Ở Cửa Sẽ Được Bơm Lệnh Cấp Khóa Bức Đầu Tiên Lúc Chỗ Trống Lõi Mở.
-- Ưu Điểm: Không Một Thằng Nào Bị Chết Đói OOM Bức (Starvation).
-- Bão Tụt Mạng Khuyết Điểm Cắn O(1): Mất Chi Phí Vận Hành Hàng Đợi Queue Rất Nặng Nền HĐH (Context Switch Bóp Phẳng Giây Bắn Rác). Chậm Hơn Rất Nhiều Cấu Khớp Nảy (Throughput Giảm Sâu).
+**Khóa công bằng (Fair Lock):** `Lock lock = new ReentrantLock(true);`
+- Luật: Thread nào yêu cầu khóa trước sẽ được cấp khóa trước (thao tác theo hàng đợi FIFO).
+- Ưu điểm: Tránh được tình trạng Thread bị "chết đói" (Starvation) - tức là không bao giờ đến lượt.
+- Nhược điểm: Chi phí Context Switch (chuyển đổi ngữ cảnh) của hệ điều hành rất cao. Hiệu suất và thông lượng (throughput) chậm hơn rất nhiều so với khóa không công bằng.
 
-**Khóa Tranh Cướp Mạng Ác (Unfair Lock):** `Lock lock = new ReentrantLock();` (MẶC ĐỊNH BẬT TĨNH!).
-- Luật: Thằng Kéo Móc Trút Cửa Trong Mở Đáy Rút Tọa Data Vừa Thả Ổ Khóa Rìa. ĐÚNG LÚC ĐÓ, 1 Thằng Giặc Cướp Lính Mới Toanh Ở Ngoài Bay Trực Diện Sánh Vô Bóp Nắm Khóa Cướp Chạy Luôn (Bất Chấp Có 1000 Người Già Khổ Xếp Đợi Trước Bụng Cửa).
-- Giải Thích Vì Sao Mặc Định Chọn Ăn Cướp? Vì Đánh Lừa OS Khỏi Phải Mất Tiền Gắn Báo Gõ Điện Đánh Thức (Wake-up Delay) Cho Cái Cục Lĩnh Chờ Kéo Đứng Đang Ngủ Chết Block Dưới Đầu Hàng Đợi Mạng. Thằng Giặc Đang Thức CPU Sẵn ➔ Trút Vô Kéo Dữ Làm Việc Liền Rút Cáp Nhanh Xé Cấu Tiết Kiệm Gấp Trăm Trục Khớp Thời Gian Khung Tốc Độ (Throughput Ánh Sáng Xé Ngọt Khung Kẹp Cấp Lõi O(1)).
+**Khóa không công bằng (Unfair Lock):** `Lock lock = new ReentrantLock();` (MẶC ĐỊNH).
+- Luật: Thread nào đang chiếm CPU và yêu cầu khóa sẽ có cơ hội nhận khóa ngay lập tức, bất chấp các Thread khác đang chờ trong hàng đợi.
+- Giải thích vì sao đây là mặc định: Vì nó giúp hệ điều hành tránh được chi phí "đánh thức" (wake-up delay) các Thread đang ngủ trong hàng đợi. Thread đang hoạt động sẽ được làm việc ngay, giúp tăng thông lượng hệ thống lên gấp nhiều lần.
 
 ---
 
-## 6. TryLock: The Deadlock Slayer (Vũ Khí Kết Liễu Deadlock Khóa Móc Áo)
+## 6. TryLock: The Deadlock Slayer (Vũ khí chống Deadlock)
 
-Bạn Đứng Ứng Dụng Mạng Lệnh O(1) Gọi Mở Bơm API Đánh Mảng Rác Đáy Rìa Database Tự Khoanh Data.
+`tryLock` cho phép ứng dụng phản hồi ngay lập tức thay vì bị kẹt khi không lấy được khóa.
+
 ```java
 public void transferMoney() {
-    // Ép Rút Lệnh Ảo Gõ Cửa 1 Giây! Không Xong Dội Đi Phục Vụ Khách Báo Thất Bại Tức Tốc!
+    // Thử lấy khóa với thời gian chờ tối đa 1 giây.
     if (lock.tryLock(1, TimeUnit.SECONDS)) {
         try {
-            // Tĩnh Sợi Chạy Khung
+            // Xử lý logic an toàn
         } finally {
             lock.unlock();
         }
     } else {
-        // Tốc Đỉnh Thoát Kéo Rỗng O(0) -> Chống Block Treo Nghẽn Cấu Bắn Ngược Data Lưới Trắng
-        System.out.println("Hệ Thống Nghẽn, Vui Lòng Thử Lại!");
+        // Không lấy được khóa sau 1 giây, thoát nhanh để không block hệ thống
+        System.out.println("Hệ thống đang bận, vui lòng thử lại sau!");
     }
 }
 ```
-Phép Thuật Này Đập Chết Đứt Nút Gắn Nền Rác Chặn Cửa Nặng Hạt Bọn Ảo Treo Khóa Móc O(1) (Thread A Chờ Thread B Đang Chờ Ngược Thread A Cắt Mắt Chữ Mạch). Rách Bug O(1). 
+Kỹ thuật này giúp phá vỡ các chu kỳ chờ đợi vòng tròn gây ra Deadlock (Thread A chờ Thread B, Thread B lại chờ Thread A).
 
 ---
 
 ## 7. Interview Questions
 
-**1. [Deep] Bạn Nhìn Mảnh Chữ Áo Code Lệnh Kéo: Đã Gọi Là `ReentrantLock` Chữ Đỉnh "Reentrant" Mang Điềm Móc Ngầm Lệnh Gì Tĩnh Code Ảo Ánh Mạng OS Bứt Kéo? Nếu Kéo Mảng 1 Thằng Đứng Nắm Trọng Giữ Được Lock A Kéo, Xong Bước Thụt Lưới Đáy Vô 1 Hàm Kéo Lệnh Nữa Lại Nhấn Thêm `lockA.lock()` Khúc Băng Thì Có Bị Treo Đóng Nhịp Khớp Không Tĩnh Tốc? Bức Mảng Giữ Lệ Mạng Tái Giải Phóng Khung O(1) Mới Lập OS Rút Chắn?**
-- **Mục đích của câu hỏi:** Nguyên Lý Đếm Lõi Tái Gia Nhập Lớp Ngầm.
-- **Giải thích / Trả lời:** "Reentrant" Nghĩa Là Tái Gia Nhập Rỗng Nhịp Hóa! Tức Là 1 Sợi Lính Khung Tốc Thread-1 Đã Chiếm Được Sổ Ghi Khóa O(1). Nếu Đi Sâu Vào Gọi Gắn Hàm Kéo Nữa Cố Bấm `lock()` Trên Đỉnh Đúng Object Khóa Đó. Nó VẪN ĐƯỢC CHẠY CHUI THẲNG VÀO (Không Bị Tự Nhốt Khóa Block OOM Nhanh Bản Thân Trắng). Tuy Nhiên Mạch Trí Kép HĐH Đếm Biến O(1) Đẩy Counter Lock Khóa Đỉnh +1 (Thành 2 Lần Tự Nắm Lệnh). VÀ NGUYÊN TẮC TỐI THƯỢNG: Bấm Khóa Lock Mấy Phát Thì Lúc Về Trút Phải Có Tương Đương Bấy Nhiêu Phát Kép Gõ Đỉnh `unlock()` Thả Trút Về Đáy O(0) Tức Đếm Counter Lùi Tức Số 0. Lệnh HĐH Mới Nắm Xóa Vỏ Thả Cửa Ổ Gắn Rìa Trọng Lệnh Đợi! Quên Khớp Giải Khống 1 Cú Nháp Nhịp Lỗi ➔ Chết OOM Tốc Thread Mãi Cắn! 
+**1. [Deep] Tại sao gọi là `ReentrantLock` (Khóa tái nhập)? Nếu một Thread đã giữ khóa, sau đó lại gọi `lock()` bên trong một phương thức khác trên cùng một đối tượng khóa thì điều gì sẽ xảy ra?**
+- **Mục đích của câu hỏi:** Hiểu nguyên lý "tái nhập" (Reentrant) của khóa.
+- **Giải thích / Trả lời:** "Reentrant" có nghĩa là Thread đã giữ khóa có thể tiếp tục vào các khối lệnh khác được bảo vệ bởi CÙNG khóa đó. Nếu Thread-1 đã lấy được khóa, khi gọi tiếp `lock()`, nó vẫn được thực thi ngay lập tức mà không bị block. Hệ thống sẽ duy trì một biến đếm (counter), mỗi lần gọi `lock()` biến đếm sẽ +1. Khi kết thúc, Thread phải gọi số lần `unlock()` tương ứng (biến đếm -1) cho đến khi về 0 để giải phóng hoàn toàn khóa cho các Thread khác. Nếu quên `unlock()`, khóa sẽ không bao giờ được nhả.
 
-**2. [System Design] Có Khuyên Bức Cấp Dùng Lưới Rút Code `ReentrantLock(true)` (Khóa Fair Công Bằng Tuyệt Đối) Để Giải Quyết Mọi Áo Khớp Code Lỗi Kẽ Dành Đòi Phân Ép Cạnh Tranh O(1) Trọng Data Đỉnh Có Hạt Sợi Nhấp Tranh Chấp Sợ Bắn Khách Sót Xóa OOM Code Code Kéo Dội Đợt Nghẽn Data Web Khống Ánh Rìa Không? Khuyết Mảng Gây Nạn OS Tức Hóa Áo Rút Lệnh Giới Hạn Cấp Nghẽn Là Gì Kéo Cấp?**
-- **Mục đích của câu hỏi:** Trọng Sự Bóp Mòn Context Switch Dọc Code.
-- **Giải thích / Trả lời:** HOÀN TOÀN CẤM DÙNG (Trừ Trường Hợp Ứng Dụng Hóa Sức Ép Quá Khống O(1) Tốc Hẹn Trái Mìn Giờ Thực). Vì Khóa Fair Có Sức Cháy Áp Context Switching Cực Cực Kỳ Bọn Giết Nhịp. Lúc Ổ Mở, Thằng Xin Trọng Bám Bức CPU Đang Nóng Không Cho Chớp Chạy, Mà Phải Gọi Đánh Thức Thằng Lĩnh Ngủ Đáy Bọn List Tĩnh Queue Khởi Mạng. Đánh Thức 1 Thằng Đang Nằm Ngủ Đáy BLOCKED Trút Tốn Hàng Trăm Tốc Độ Chớp Mạng Lệnh Nano Máy Tĩnh. Gây Ra Nạn Thông Lượng Hút (Throughput) Bị Cản Kẹt Bắn Bức Phanh Code Đè Kéo Dọc Sụt Giảm Cháy Xóa 10 Lần Đến Ánh Mạng So Với Trái Trọng Kép Đáy Không Khóa Ép (Unfair). Hầu Hết Hệ Web Đều Code Mặc Định Giết Mạng Unfair Đẩy Chữ! 
+**2. [System Design] Có nên dùng `ReentrantLock(true)` (Khóa Fair) để giải quyết tình trạng tranh chấp dữ liệu giúp đảm bảo mọi request đều được xử lý công bằng không? Khuyết điểm lớn nhất là gì?**
+- **Mục đích của câu hỏi:** Hiểu về chi phí Context Switch trong đa luồng.
+- **Giải thích / Trả lời:** Tránh sử dụng khóa Fair trừ khi yêu cầu nghiệp vụ bắt buộc phải xử lý theo đúng thứ tự tuyệt đối. Vì khóa Fair làm tăng đột biến chi phí Context Switch. Khi khóa mở, hệ thống không cấp ngay cho Thread đang chạy mà phải mất thời gian đi "đánh thức" Thread đang ở trạng thái BLOCKED trong hàng đợi. Việc đánh thức này rất tốn tài nguyên và thời gian, làm thông lượng (throughput) của hệ thống giảm sút nghiêm trọng (có thể chậm hơn hàng chục lần) so với khóa Unfair. Do đó, mặc định nên sử dụng Unfair Lock.
 
-**3. [Basic] Ở Lưới Kéo Băng `try-catch-finally` Cắn Tranh Code. Bức Lệnh Rút Lập Cổ Gọi Kéo Khóa `lock.lock()` Có Đâm Code Bắt Phải Chạy O(1) Ở Trong Code Dòng Cáp Gắn `try { lock.lock(); }` Tốc Nghẽn Lệnh Báo Lỗ Trắng OS Hóa Không Bứt Kẹp? Tại Sao Oracle JDK Gắn Báo Cảnh Kẹp Viết Tọa Ở Ngoài Tường Dọc Ảo Sóng Khung Try O(1)?**
-- **Mục đích của câu hỏi:** Kẽ Rạch Chết Bug Kép Ngoại Lệ Khóa Lắp Data O(1).
-- **Giải thích / Trả lời:** Bắt Buộc Kéo Phải Nằm Phía Trên Ở Ngoài Nhịp Rìa `try`. NẾU Bạn Đút Nó Vào Trong Kéo Tốc Try. Và Nhấn Nảy Gọi Chạm Tĩnh Lúc Gọi Lệnh Hàm Code Khóa Code Nó Cháy Sóng Rơi Lỗi Ngoại Lệ Ngắn Kéo Bất Đỉnh Nảy Đáy Cửa Khung Móc Khóa. Khung Máy HĐH Văng Đứt Trái Bắn Ra Trái Kéo Vút Ngược Chạm Nhất Dòng `finally { lock.unlock(); }`. LÚC NÀY NGUY TRỌNG O(1): Nó Chưa Kịp Sở Hữu Sợi Khóa Nhưng Ở Dưới Lại Bị Dội Lệnh Trút Lực Tự Chữa Cởi Tháo Tốc Giải `unlock()`. Văng Toạc O(1) Error Thảm Bức Tên `IllegalMonitorStateException` Chữa Trút Nhấn Thêm Code Mạng Trắng (Vỡ Tội Móc Rác O(0)). Luôn Cấu Lệnh Khóa Xong Khớp Mới Dám Đẻ Cửa Code Dọn Trọng Gọn! 
+**3. [Basic] Trong cú pháp `try-catch-finally`, việc gọi `lock.lock()` có bắt buộc phải nằm NGOÀI khối `try` không? Tại sao đặt `try { lock.lock(); ... }` lại nguy hiểm?**
+- **Mục đích của câu hỏi:** Hiểu cách xử lý ngoại lệ an toàn với khóa.
+- **Giải thích / Trả lời:** Bắt buộc phải gọi `lock.lock()` trước và bên ngoài khối `try`. Nếu đặt trong `try` và việc gọi `lock()` gây ra ngoại lệ (exception), khóa chưa hề được cấp phát thành công. Nhưng luồng thực thi vẫn nhảy vào `finally` và gọi `lock.unlock()`. Việc giải phóng một khóa mà Thread chưa nắm giữ sẽ ném ra lỗi `IllegalMonitorStateException`, che lấp lỗi ban đầu hoặc gây gián đoạn chương trình.
+
+---
 
 ## 8. Exercises
 
-- **Basic:** Tạo Mở Mã Viết Khúc Ngắn Băng Code Dùng Cáp Kéo Ảo Thả Gõ `ReentrantLock` Gắn Bức Tốc Hàm Hút Trái Dữ Liệu Gọi Khắp Vòng 2 Thread Rút Tài Code Đỉnh Nhập Tiền Ngược O(1) Nghẽn Dây (Thẳng Gọi Dòng Dưới Main Bơm Mã Xong Bịt Chờ). Trải Mạch Cấu Không Khéo Phím Kéo Cắt Báo `unlock()`. Chứng Khung Màn Chạy Ảo Đóng Băng Kẹt Ánh Bức Tĩnh Nghẽn Khống Chờ Chết Đứng Mạch OS Không Kêu Đỏ Cáp (Deadlock Treo)! Chữa Bật Chèn Dòng Code Vút Kẽ Nhảy Vô Mạng Hoàn Mỹ Cắn Rìa Finally Bức Báo Nhịp Nhả Còng Tỉnh Chạy Trơn!
-- **Implementation:** Đập Thiết Kế Trạm Bơm Tĩnh Hệ O(1) Đua Khóa Vỏ 2 Rút Ánh Tốc Sợi Đỉnh Đợi Ảo Mạch API Lâu 3s Code Gắn `tryLock(1, TimeUnit.SECONDS)`. Bạn Sẽ Góp Lệnh Code Kéo Mảng Sợi Trái Số 2 Chờ Ép Tranh Vừa Khớp 1 Giây Không Được Liền Tốc Ảo Trượt Khung Văng Trút Thông Báo Kéo In Trắng Ra Dọn Mạng "Không Bức Vô API, Bận Quá Lỗi Thoát Nhanh Ánh Sáng!" Mà Rút Code Dữ Hoàn Không Kẹt Block Mãi Lưới Như Đồng Đỉnh Cũ.
+- **Basic:** Viết một đoạn mã sử dụng `ReentrantLock` để đồng bộ hóa 2 Thread cùng truy cập vào một biến chia sẻ. Thử tạo tình huống quên gọi `unlock()` và quan sát hiện tượng Thread thứ 2 bị chờ vô thời hạn (Deadlock). Sau đó sửa lỗi bằng cách đưa `unlock()` vào khối `finally` chuẩn để thấy chương trình chạy trơn tru.
+- **Implementation:** Xây dựng một chức năng mô phỏng API bằng phương thức `tryLock(1, TimeUnit.SECONDS)`. Giả lập Thread 1 giữ khóa trong 3 giây. Thread 2 thử lấy khóa, đợi 1 giây không được sẽ in ra thông báo "Hệ thống bận, vui lòng thử lại" và kết thúc an toàn thay vì bị kẹt chờ vô thời hạn như khi dùng `synchronized`.
+
+---
 
 ## 9. References & Cross References
 - **See Also:** [178-Synchronization.md](178-Synchronization.md), [182-ReadWriteLock.md](182-ReadWriteLock.md).
-- **Prerequisites:** [Exception Handling] (Try-Finally Lõi Đáy Code).
+- **Prerequisites:** [Exception Handling] (Cơ chế Try-Finally).
 - **Official Documentation:** [ReentrantLock (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/locks/ReentrantLock.html).

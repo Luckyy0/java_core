@@ -12,85 +12,94 @@ Java Version:
   - 1.5 (Gói java.util.concurrent)
 ```
 
-# 201 - Vũ Khí Đa Tuyến (Concurrent Collections) (Bản Bách Khoa Toàn Thư)
+# 201 - Cấu trúc dữ liệu đồng thời (Concurrent Collections)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Dùng `HashMap` hay `ArrayList` trong môi trường Đa Luồng (Multi-threading) chắc chắn sẽ ăn quả báo `ConcurrentModificationException` hoặc mất sạch Data (Race Condition). Giải pháp "cùi bắp" nhất là dùng `Collections.synchronizedMap()` hoặc đồ cổ `Hashtable/Vector`. Tại sao nó lại là đồ bỏ đi? Vì nó dùng **Một Cái Khóa Bự Chà Bá (Coarse-Grained Lock)** khóa chết cả cái Map, chỉ 1 đứa được xài, ngàn đứa khác phải khóc đợi!
-Vị cứu tinh thực sự xuất hiện từ Java 5: **Băng Đảng J.U.C Collections**. Kết thúc bài này, bạn sẽ nắm trùm Bí Kíp Xẻ Nhỏ Khóa (Lock Striping) của `ConcurrentHashMap`, Pháp Thuật Phân Thân (Copy-On-Write) của `CopyOnWriteArrayList`, Và Nghệ Thuật Lock-Free của `ConcurrentLinkedQueue`.
+## 1. Learning Objective (Mục tiêu học tập)
+Sử dụng `HashMap` hay `ArrayList` trong môi trường đa luồng (multi-threading) có thể gây ra lỗi `ConcurrentModificationException` hoặc mất mát dữ liệu (Race Condition). Các giải pháp cũ như sử dụng `Collections.synchronizedMap()` hoặc các lớp kế thừa như `Hashtable`/`Vector` không được ưu tiên vì chúng sử dụng cơ chế khóa mức rộng (Coarse-Grained Lock). Cơ chế này khóa toàn bộ cấu trúc dữ liệu, khiến cho nhiều luồng khác phải chờ đợi, làm giảm hiệu suất hệ thống đáng kể.
 
-## 2. The Great Divide (Bức Code Khống Lệnh Tường Phân Cáo Đáy Chia)
+Từ Java 5, gói `java.util.concurrent` (J.U.C) mang đến những giải pháp mạnh mẽ hơn. Sau khi học bài này, bạn sẽ nắm được cơ chế phân mảnh khóa (Lock Striping) của `ConcurrentHashMap`, kỹ thuật sao chép khi ghi (Copy-On-Write) của `CopyOnWriteArrayList`, và thuật toán không dùng khóa (Lock-Free) của `ConcurrentLinkedQueue`.
 
-Trong OS Code Lệnh Java O(1), Các Báo Code Cấu Trúc Khống Lập Dữ Mạng Liệu Lệnh An Khống Toàn Đáy Code Đa Cáo Luồng Báo Code Được Mạch Khống Chia Lệnh O(1) Thành 3 Cáo Lệnh Thế Khống Báo Hệ Code Khống:
+## 2. The Great Divide (Phân loại cấu trúc dữ liệu đồng thời)
 
-### Thế O(1) Hệ 1 (Đồ Lệnh Code Cáo Cổ Lỗ Khống Báo OS O(1) Sĩ Lệnh): 
-- **Đại Diện Báo Code Lệnh Khống:** `Vector`, `Hashtable`.
-- **Cơ Chế Báo Lệnh Mạng:** Gắn Chết Lệnh Code Từ Khóa Mạch Báo O(1) Lệnh `synchronized` Vào Khống Mọi Cáo Lệnh Hàm Báo Code (`put`, `get`, `size`).
-- **Nhược Báo Lệnh Điểm Mạng Code:** Siêu O(1) Chậm Khống Báo Code Lệnh! 100 Thằng Thread Cáo Đọc Báo Khống Lệnh `get()` Cùng Code Khống Lúc O(1) Lệnh Mạng Cũng Phải Code Khống Xếp Báo Hàng Khống Đợi Cáo Code Nhau Lệnh Trút Mã.
+Trong Java, các cấu trúc dữ liệu an toàn trong môi trường đa luồng (thread-safe) được chia thành 3 thế hệ:
 
-### Thế O(1) Hệ 2 (Bọc Code Báo Khống Lệnh Áo Giáp Mạng Cáo OS Đáy):
-- **Đại Diện Báo Code Lệnh Khống:** `Collections.synchronizedList()`, `Collections.synchronizedMap()`.
-- **Cơ Chế Báo Lệnh Mạng:** Dùng Code Báo Pattern Lệnh Decorator Mạng Khống. Trút Gói Báo 1 Code Khống Lệnh Thằng Lập `ArrayList` Cáo Vào Mạch Báo Trong O(1), Và Báo Code Dùng 1 O(1) Cục `mutex` Lệnh Báo Code (Monitor Lock Mạch O(1)) Lệnh Khống Đóng Cáo Khóa Báo Code Lệnh Toàn Bộ Khống Mạng Khúc Báo O(1) Code Bên Báo Trong.
-- **Nhược Báo Lệnh Điểm Mạng Code:** Y Báo Hệt Khống Lệnh Code Đồ Cổ Ở Cáo Báo Trên Lệnh! Vẫn Báo Khống Là Coarse-Grained Lock O(1). 
+### Thế hệ 1: Cấu trúc dữ liệu cũ (Legacy Thread-Safe Collections)
+- **Đại diện:** `Vector`, `Hashtable`.
+- **Cơ chế:** Thêm từ khóa `synchronized` vào mọi phương thức (`put`, `get`, `size`).
+- **Nhược điểm:** Hiệu suất rất thấp. Khi nhiều luồng cùng gọi phương thức `get()` đồng thời, chúng vẫn phải xếp hàng chờ đợi nhau do toàn bộ đối tượng đã bị khóa.
 
-### Thế O(1) Hệ 3 (Vũ Khí Code Khống Lệnh Hạt Báo Cáo Nhân J.U.C Mạng):
-- **Đại Diện Báo Code Lệnh Khống:** `ConcurrentHashMap`, `CopyOnWriteArrayList`...
-- **Cơ Chế Báo Lệnh Mạng:** Chia Code Để Lệnh Báo Khống Trị Cáo O(1) (Lock Striping Lệnh Báo Code), Lệnh Hoặc Code Khống Báo Dùng CAS Lệnh O(1) (Lock-Free), Hoặc Báo Mạng Dùng Kỹ Khống Thuật Báo Code Copy-On-Write Khống Lệnh O(1). Tốc Code Độ Lệnh Cáo Nhanh Báo Khống Gấp Trăm Mạch O(1) Lần Lệnh Báo Đồ Cũ Khống Cáo O(1).
+### Thế hệ 2: Cấu trúc dữ liệu đồng bộ qua Wrapper (Synchronized Wrappers)
+- **Đại diện:** `Collections.synchronizedList()`, `Collections.synchronizedMap()`.
+- **Cơ chế:** Sử dụng Decorator pattern để bọc các Collection không an toàn như `ArrayList` hoặc `HashMap`. Các thao tác bên trong được bảo vệ bằng một khóa `mutex` (Monitor Lock), khóa toàn bộ luồng xử lý bên trong.
+- **Nhược điểm:** Vẫn sử dụng khóa mức rộng (Coarse-Grained Lock) tương tự thế hệ 1, dẫn đến hiệu suất không được cải thiện trong môi trường có độ cạnh tranh cao.
 
----
-
-## 3. The King: `ConcurrentHashMap` (Nhà Báo Code Vua Mạng Lệnh Khống Bộ Nhớ O(1) Báo)
-
-**Tác Code Dụng Báo O(1) Lệnh:** Dùng Code Báo Thay Khống Lệnh Cáo Thế Trút Cho `HashMap` Và Báo `Hashtable`. Code Là Mạng Khống Lõi Kéo Của Mạch Báo Lệnh Mọi Hệ Code Khống Thống Báo Lệnh Cache Trong Code Khống Java (Spring O(1) Cache, Hibernate Báo L2 Cache Lệnh Code).
-
-**Nguyên Lý Báo Lệnh Khống O(1) Code Cáo Hoạt Động (Java 8+ Lệnh Code):**
-Thay Báo Lệnh Code Vì Đóng Khống Mạch Khóa O(1) Toàn Code Báo Lệnh Bộ Cái Mạng Map Khống Cáo Lệnh Trút (Như `Hashtable` O(1) Lệnh Code). Nó Dùng Khống Cơ Chế Báo Lệnh Code Mạng Khống **Khóa Từng Thùng Rác (Locking at Bucket/Node Level Báo Cáo O(1) Code Lệnh)**.
-1. Khúc Code Lệnh Báo `get()`: HOÀN Code TOÀN Lệnh Báo O(1) KHÔNG Khống Mạng DÙNG KHÓA Cáo Lệnh Code (Lock-Free). Code Dùng Báo Lệnh Mạng `VarHandle` Khống O(1) Code Kéo Trút Cáp Báo (Bài 194) Báo O(1) Code Khống Và Code Cáo Biến Báo `volatile` Khống Lệnh Đáy Để O(1) Code Báo Lệnh Bảo Khống Đảm Code Mạng Tốc Độ Lệnh Báo Code Cáo Đọc Báo Mã Bức Chớp O(1) Lệnh Nhoáng. Hàng Báo Triệu Code Khống Thread Đọc Mạng Lệnh Báo Cùng O(1) Khống Lệnh Lúc Cáo Vẫn Code Báo Lệnh Băng Băng Khống Mạch. 
-2. Khúc Code Lệnh Báo `put()`: Nếu O(1) Cái Báo Code Lệnh Bucket (Thùng Khống Mạng Code Báo Lệnh Chứa Báo O(1) Khống Lệnh Nút Khống) Code Báo Mạng Đang Code O(1) Trống Báo Khống Lệnh, Nó Cáo Code Dùng **CAS (Báo Compare-And-Swap Mạch O(1) Lệnh)** Khống Lệnh Báo Cáo Trút Để Bắn Code Báo Lệnh Mạng Nhét Cáo Khống Data Lệnh Báo Vô Code (O(1) Báo Lệnh Khống Lập). NẾU Khống Thùng Code Cáo Báo Đã Có Data Khống Báo Code (Xảy Mạng Ra Báo Cáo Lệnh Code Hash Khống O(1) Collision Lệnh), Nó Mạng Code Báo Lệnh O(1) Khống Mới Cáo Báo Dùng Khống Từ Khóa Lệnh **`synchronized` Báo Khống Code O(1)** Code Đáy Nhưng Khống CHỈ KHÓA ĐÚNG CÁI NODE ĐẦU TIÊN Báo Khống Code Lệnh Của Code Báo Khống Cái Thùng Lệnh O(1) Đó Báo Code. 
-👉 Hàng Mạch Triệu Khống Code Lệnh Báo Thằng Thread Khống Vẫn Lệnh Code Có Báo Thể O(1) Gọi Lệnh Khống `put()` Báo Code Mạng Đồng Lệnh Khống Báo O(1) Thời Cáo Lệnh, Miễn Báo Code Khống Lệnh Mạng Là Code Lệnh Báo Khống Chúng Nó O(1) Báo Ghi Lệnh Khống Code Vô Khống Báo 2 Code Thùng Code Báo Khống (Bucket O(1) Khống Lệnh) Khác Báo Cáo Code Nhau Mạng! 
+### Thế hệ 3: Cấu trúc dữ liệu hiện đại (J.U.C Collections)
+- **Đại diện:** `ConcurrentHashMap`, `CopyOnWriteArrayList`...
+- **Cơ chế:** Tối ưu hóa bằng các kỹ thuật tiên tiến như phân mảnh khóa (Lock Striping), thuật toán không dùng khóa (Lock-Free thông qua CAS), hoặc kỹ thuật sao chép khi ghi (Copy-On-Write). Nhờ vậy, hiệu suất cũng như khả năng mở rộng (scalability) được cải thiện một cách vượt bậc.
 
 ---
 
-## 4. The `CopyOnWrite` Family (Pháp Lệnh Thuật Báo Khống Phân Thân Code Lệnh Mạch O(1))
+## 3. The King: ConcurrentHashMap
 
-**Bao Code Gồm Khống Lệnh Báo:** `CopyOnWriteArrayList` Code Báo Và Khống O(1) Lệnh Cáo `CopyOnWriteArraySet`.
-**Tác Code Dụng Báo O(1) Lệnh:** Code Khống Thay Báo Thế O(1) Code Lệnh Cho Cáo Lệnh `ArrayList` Mạng Khống Báo Code O(1) Và Lệnh `HashSet`. Code Dành Cho Mạng Lệnh Các Khống Tình Huống Báo Code O(1) Cáo Lệnh ĐỌC RẤT NHIỀU Khống Mạng (Read-Heavy), Báo Khống Nhưng Lệnh GHI Code Báo Cáo O(1) Lệnh Mạng Cực Khống Kỳ Code Lệnh Báo Hiếm Khống O(1) Cáo Mạch (Ví Báo Dụ Lệnh Code Khống: Danh Báo Code Lệnh Sách Khống O(1) Báo Các Mạng Subscriber Lệnh Code, Danh Khống Sách Code O(1) Báo Cấu Khống Lệnh Mạch Code Hình Báo Mạng Lệnh System O(1) Code).
+**Tác dụng:** Sử dụng thay thế an toàn cho `HashMap` và `Hashtable`. Đây là cấu trúc dữ liệu cốt lõi trong hầu hết các hệ thống caching của Java (như Spring Cache, Hibernate L2 Cache).
 
-**Nguyên Lý Báo Lệnh Khống O(1) Code Cáo Hoạt Động:**
-1. Khúc Code Lệnh Báo `get()`: Không Dùng Khống Lệnh Khóa (Lock-Free). Trút Code O(1) Cứ Việc Khống Mạng Đọc Code Báo Lệnh Thẳng Báo Từ Khống Code Mảng O(1) Báo Lệnh Bên Khống O(1) Mạng Trong Lệnh Code Cáo Mạch Ra Khống Báo Lệnh. Tốc Độ Đọc Code Báo Cáo Bức O(1) Khống Lệnh Bằng Y Khống Báo O(1) Code Chang Khống Lệnh ArrayList Thường Báo. 
-2. Khúc Code Lệnh Báo `add()` Hoặc Code Báo Khống Lệnh `set()`: **MỘT Code Khống SỰ LỆNH BÁO MẠNG CÁO ĐIÊN RỒ OS O(1)!** Nó Khống Đóng Khóa Mạng Code Lệnh Toàn O(1) Khống Báo Cáo Bộ (Bằng Khống Lệnh Code Cáo ReentrantLock Báo Lệnh Code Mạng O(1)). Sau Báo Đó Nó Khống Code Lệnh Mạng Copy Khống Cáo Y Code Chang O(1) Báo Lệnh TOÀN BỘ CÁI MẢNG CŨ Báo Mạng Ra Khống Lệnh 1 Code Mảng Code O(1) Báo Cáo Khống Mới Lệnh (Kích Thước Khống Lệnh Mạng + 1 Báo Code O(1)). Nó Code Ghi Báo Khống Data Lệnh Mạng Mới Khống O(1) Vào Cuối Code Khống Lệnh Mảng Mới Báo O(1). XONG Lệnh Khống XUÔI, NÓ Code O(1) Lệnh ĐỔI Mạch CON TRỎ Khống Code CỦA Cáo MẢNG CŨ Khống Code SANG O(1) MẢNG Báo Lệnh MỚI Báo Khống (Bằng Mạng Báo Lệnh Cáo 1 Mã Khống O(1) Phép Gán Code Nguyên Khống Tử Báo Lệnh Cáo `volatile`). Rồi Báo Code Mạng Lệnh Khống OS Mở Khóa Ra Khống Lệnh. 
-
-👉 Nhược Lệnh Điểm Mạng Khống Trí Báo Code Cáo Tử Lệnh O(1): Hành Lệnh Động Báo `add()` Code Khống O(1) Là Báo Khống 1 Code Cơn Lệnh Cáo Ác Báo Mạng Mộng Cáo Của Code O(1) RAM Khống Báo (OOM Khống Liên Tục Báo Khống). Chỉ Dùng Khống Báo Mạng O(1) Mạch Lệnh Khi Code Nào Báo Số Lượng Lệnh O(1) Ghi Code Trút Báo Gần Khống O(1) Như Code Lệnh Mạng Code Cáo Bằng 0. 
+**Nguyên lý hoạt động (Java 8+):**
+Thay vì khóa toàn bộ đối tượng map như `Hashtable`, `ConcurrentHashMap` áp dụng cơ chế khóa ở cấp độ Node/Bucket (Locking at Node/Bucket Level).
+1. Thao tác đọc `get()`: Hoàn toàn không sử dụng khóa (Lock-Free). Bằng cách kết hợp `VarHandle` (Bài 194) và các biến `volatile`, phương thức đọc được đảm bảo hiệu năng tối ưu ngay cả khi có hàng triệu luồng truy vấn dữ liệu cùng lúc.
+2. Thao tác ghi `put()`:
+   - Nếu bucket (vị trí mảng lưu các phần tử) đang trống, hệ thống sử dụng thuật toán **CAS (Compare-And-Swap)** để chèn dữ liệu mà không cần khóa.
+   - Nếu bucket đã có dữ liệu (xảy ra xung đột băm - hash collision), cấu trúc mới sử dụng từ khóa **`synchronized`**. Tuy nhiên, nó chỉ khóa thao tác tại phần tử đầu tiên của riêng bucket đó.
+👉 Điều này giúp vô số luồng có thể thực thi `put()` đồng thời mà không bị chặn, miễn là chúng đang tương tác với các vị trí (bucket) khác nhau.
 
 ---
 
-## 5. Non-Blocking Queues (Hàng Đợi Khống Không Báo Lệnh O(1) Cáo Bức Ngừng Mạng Chảy Code)
+## 4. The CopyOnWrite Family (Cấu trúc sao chép khi ghi)
 
-**Đại Diện Báo Code Lệnh Khống:** `ConcurrentLinkedQueue`.
-**Nguyên Lý Báo Lệnh Khống O(1) Code Cáo Hoạt Động:**
-Dùng Báo Code Kỹ Khống Thuật Mạch Lệnh Code Đỉnh O(1) Báo Mạng Code OS Khống Báo Cao Code Của Code Lệnh J.U.C O(1) Báo: **Thuật Code Lệnh Báo Mạng Toán Cáo Michael-Scott Lệnh Code Non-Blocking Queue**.
-Nó Code Dùng Khống Cáo O(1) Khống Lệnh Mã 1 Báo Lệnh Cáo Khống Danh Code Sách Liên Code Kết Báo (Linked Khống Lệnh Node Code Báo O(1)). Hai Code Con Báo Khống Lệnh Trỏ Mạng `head` Code (Đầu Lệnh Khống) Báo Và Cáo Code Lệnh `tail` Khống (Đuôi Báo O(1)). Mọi Khống Code Cáo Thao Lệnh Báo Tác Code Đẩy Khống Lệnh O(1) Data Báo Lệnh Khống (offer) O(1) Code Báo Cáo Hoặc Lệnh Mạng Lấy Khống Báo Khống O(1) Khống Lệnh Code Data Cáo (poll) Lệnh Báo Đều Khống Code Đáy Dùng Khống Mạng Lệnh Cáo Lệnh O(1) **CAS Lệnh Báo (Compare-And-Swap Mạng Cáo Code Lệnh Khống O(1))** Liên Code Tục Trong 1 Báo Mạng Lệnh Vòng Code Kéo Khống Spin-Loop Code Báo Mạng O(1) Khống (Bài 192 Code Khống Cáo O(1) Báo Lệnh).
-👉 Không Khống Mạng Báo Lệnh Khống Báo Có O(1) Code 1 Cáo Khống Mạng Lệnh Lệnh Thread Khống Nào Cáo Bị Báo Bắt Code Khống O(1) Lệnh Phải Cáo Ngủ Báo Khống Lệnh Mạng (Block Code Cáo Khống Lệnh O(1)) Khống Trong Báo Mạng Lệnh Queue Cáo Lệnh Code Khống Này Lệnh Cáo Báo. Dành Code Báo Khống Mạng O(1) Khống Lệnh Lập Cáo Cho Code Các Báo Ứng O(1) Lệnh Dụng Khống Code O(1) Báo Tốc Khống Cáo Lệnh Mã Báo Độ Cao Mạng Khống (Game Server O(1) Code Lệnh Báo).
+**Bao gồm:** `CopyOnWriteArrayList` và `CopyOnWriteArraySet`.
+**Tác dụng:** Cung cấp giải pháp thay thế cho `ArrayList` và `HashSet`. Cấu trúc này tối ưu cho các trường hợp đặc thù với lượng thao tác đọc áp đảo (Read-Heavy) và thao tác ghi hiếm khi xảy ra (Ví dụ: danh sách người đăng ký sự kiện, danh sách cấu hình hệ thống).
 
-*(Bài Báo Lệnh Queue Có Khống Cáo Khóa Lệnh Cáo Block (BlockingQueue) Sẽ Code Báo Lệnh O(1) Được Khống Trình Cáo Lệnh Code Báo Bày O(1) Khống Riêng Lệnh Báo Bức O(1) Mạng Cáo Trong Code Khống Báo 1 Code Cáo Bài Khống Lệnh Khác O(1) Của Lệnh Báo Design Khống Mạng Cáo Pattern O(1) Producer-Consumer).*
+**Nguyên lý hoạt động:**
+1. Thao tác đọc `get()`: Hoàn toàn không dùng khóa (Lock-Free). Dữ liệu được đọc trực tiếp từ mảng lưu trữ nội bộ với tốc độ truy xuất tương đương mảng thông thường.
+2. Thao tác ghi `add()` hoặc `set()`: 
+   - Hệ thống tiến hành sử dụng khóa toàn bộ đối tượng (thông qua `ReentrantLock`).
+   - Một bản sao của toàn bộ mảng cũ được tạo ra với kích thước mới (kích thước cũ cộng 1).
+   - Phần tử mới sẽ được ghi vào mảng sao chép này.
+   - Khi hoàn thành, con trỏ quản lý của đối tượng sẽ được cập nhật để trỏ qua mảng mới bằng một phép gán nguyên tử với biến `volatile`. 
+   - Cuối cùng là giải phóng khóa.
+
+👉 Nhược điểm đáng lưu ý: Thao tác `add()` tiêu tốn một lượng tài nguyên khổng lồ về CPU và bộ nhớ (RAM), làm tăng nguy cơ xảy ra lỗi tràn bộ nhớ (OutOfMemory - OOM). Khuyến cáo chỉ dùng khi các tác vụ yêu cầu cập nhật hoặc ghi mới gần như bằng không.
+
+---
+
+## 5. Non-Blocking Queues (Hàng đợi không khóa)
+
+**Đại diện:** `ConcurrentLinkedQueue`.
+**Nguyên lý hoạt động:**
+Sử dụng thuật toán hàng đợi không khóa **Michael-Scott Non-Blocking Queue**.
+Cấu trúc được cài đặt bằng danh sách liên kết với hai con trỏ `head` (đầu) và `tail` (đuôi). Toàn bộ các thao tác đẩy dữ liệu (`offer`) hay lấy dữ liệu (`poll`) đều hoạt động dựa vào vòng lặp không chặn (Spin-Loop) với thuật toán **CAS (Compare-And-Swap)** (Bài 192).
+👉 Kết quả là không một luồng nào bị chặn (block/sleep) khi tương tác với hàng đợi này. Cấu trúc rất lý tưởng dành cho những ứng dụng yêu cầu băng thông xử lý cực cao, điển hình như Game Server.
+
+*(Lưu ý: Loại hàng đợi có khả năng chặn luồng, BlockingQueue, sẽ được đề cập chi tiết trong các bài học về Design Pattern Producer-Consumer).*
 
 ---
 
 ## 6. Interview Questions
 
-**1. [Deep] Bạn Nhìn Mảnh Chữ Lệnh Code Kéo Áo OS Code Khống Trọng Đỉnh Lệnh Tĩnh. Cáo Tại Khống Mạng Lệnh O(1) Sao Lập Mạch Thằng Lệnh Code Báo Mạng Cáo J.U.C O(1) Khống Code Báo Mạch Không Lệnh Code Khống Báo Code Tạo Báo Ra Mạng Lệnh Khống O(1) Cáo Báo Lệnh Thằng Code Báo Khống Khống O(1) `ConcurrentArrayList` Code Báo Mạng Lệnh Khống Code Báo Bằng Cáo Code Khống Cách Code Dùng Báo Lệnh Khống Khóa Khống Từng O(1) Lệnh Code Khúc Code Mạng O(1) Báo Khống (Lock Code Striping O(1) Khống Cáo Mạng Lệnh) Y Báo Như Lệnh Khống Cách Code O(1) Nó Báo Code Làm O(1) Khống Với Code Lệnh Thằng Cáo Báo Code Mạng O(1) Lệnh Khống `ConcurrentHashMap` Báo Code Mạng Lệnh O(1) Code O(1) Lệnh Khống Để Khắc Lệnh Báo Phục Code Khống Yếu Code Báo Mạng Lệnh Khống O(1) Điểm Cáo Báo OOM Code Khống Mạng Của Lệnh Thằng O(1) Khống Báo Code O(1) Cáo Báo `CopyOnWriteArrayList` Code Khống Lệnh Mạng?**
-- **Mục đích của câu hỏi:** Trọng Sự Nắm Rõ Tối Ưu Hóa Gãy Bug Bức O(1) Kéo Báo Code Lệnh Trút Lập Khống Data Structure Code Báo Mạng O(1).
-- **Giải thích / Trả lời:** Điểm Yếu Khống Lệnh Báo Mạng Code Chí Khống Tử Của Thằng Lệnh Code O(1) Báo Khống Báo Array Khống Mạng Cáo Lệnh Báo (List) Code Đó Báo Khống Lệnh O(1) Chính Là Khống Cáo Code Lệnh Tính Code Báo Mạng Khống Mạch Liên Cáo Tục O(1) Khống (Sequential Báo Cáo Lệnh Code Mạng Lập O(1)). Khống Code Nếu Bạn Có Khống Code Lệnh 1 Báo Lệnh Array Code Khống Lệnh O(1) Mạch Chứa 100 Khống Code O(1) Phần Tử. Khi Khống Bạn Báo Lệnh Code Khống Lệnh Xóa Báo Code Khống Phần Tử Ở Lệnh Báo Giữa (Ví Khống Code Lệnh Báo Dụ Index Báo Code 50 Mạng O(1) Cáo Khống Lệnh), Báo Lệnh Bạn Sẽ Phải Báo Dịch Code Khống Mạng Lệnh Chuyển Khống (Shift Báo Cáo Lệnh Code O(1) Mạng) Toàn Báo Bộ Code Khống Lệnh Cáo Các Báo Khống Lệnh Phần Tử Báo Từ Code O(1) Khống 51 Mạng O(1) Báo Lệnh Code Cáo Đến 99 Khống Lên Code Mạng 1 Lệnh O(1) Báo Bậc Code Khống Lệnh Cáo (Lệnh `System.arraycopy`). Code Nếu Lệnh Báo Bạn Mạng Khống Cáo Dùng Lock Khống Striping Báo Cáo Lệnh Code O(1) Lệnh (Chia Khóa Code O(1) Báo Lệnh Khống Cho Từng Khúc Mạng O(1) Báo Code Lệnh Array Khống Báo Cáo). Khi Báo Xóa Lệnh Ở Giữa Khống Lệnh Cáo Báo O(1) Code Code O(1), Bạn Báo Sẽ Khống Lệnh Code Mạng Phải Khống Khóa Cáo Code Mạng Lệnh Khống Báo Toàn O(1) Bộ Code Lệnh Báo Mạch Các Khống Khúc Cáo O(1) Phía Khống Sau Code Để Code Báo Lệnh O(1) Khống Báo Dịch Mảng Lệnh Báo Khống Cáo Code O(1). Việc Code Khống Lệnh Báo Đó Khống Code Chẳng Cáo Khác Lệnh Mạng Code Nào Là Mạng O(1) Lệnh Cáo Báo Code Báo Đóng Khóa Khống O(1) Lệnh Toàn Code Cáo Mạng Báo Khống Bộ (Coarse-Grained Khống Lệnh Báo Code Cáo Lock O(1)). Nên Code Lệnh Java Khống Cáo Nó Code Báo O(1) Không Mạng Thèm Khống Lệnh Viết Cáo Code Báo O(1) Ra O(1) Lệnh Class Báo Code Lệnh Khống Báo Đó Lệnh Luôn Code Vì Code Sẽ Code O(1) Báo Cáo Bị Khống Lệnh Báo Chậm Y Code Khống Chang Báo Lệnh Thằng Code Báo Mạng Lệnh Khống O(1) O(1) `Vector` Code Khống Lệnh Báo. 
+**1. [Deep] Tại sao Java không cung cấp `ConcurrentArrayList` hỗ trợ cơ chế khóa phân mảnh (Lock Striping) tương tự `ConcurrentHashMap`, nhằm giải quyết điểm yếu gây tràn bộ nhớ (OOM) của `CopyOnWriteArrayList`?**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức chuyên sâu về bản chất lưu trữ dữ liệu liên tục trong bộ nhớ và sự phức tạp của việc dịch chuyển phần tử.
+- **Giải thích / Trả lời:** Điểm đặc thù của cấu trúc mảng (List/Array) là việc chúng lưu trữ các dữ liệu theo một khối ô nhớ liên tục (Sequential). Nếu một mảng có 100 phần tử, khi hệ thống xóa đi phần tử tại vị trí 50, hệ thống buộc phải dịch chuyển toàn bộ các phần tử từ vị trí 51 tới 99 lên trước 1 bậc (thường dùng hàm `System.arraycopy`). Nếu ta cố gắng dùng cơ chế phân mảnh khóa (Lock Striping) cho từng đoạn của mảng, thì khi thao tác xóa xảy ra, ta bắt buộc phải khóa tất cả mọi khối phân mảnh đằng sau khu vực xóa để thực hiện việc dịch chuyển. Cách thức này cuối cùng lại biến thành khóa toàn bộ đối tượng mảng (Coarse-Grained Lock). Do đó, Java đã loại bỏ ý tưởng này vì nó sẽ gây giảm hiệu suất nghiêm trọng, không khác gì khi dùng cấu trúc cũ kỹ như `Vector`.
 
-**2. [System Design] Có Khuyên Bức Cấp Chọn Code Gắn Cáp Lệnh Tĩnh Cáo Khống Mạng Khúc Cáo O(1) Lệnh Khống Báo Dùng Code Mạng Khống `ConcurrentHashMap` Code Báo Lệnh Cáo Đáy O(1) Lệnh Để O(1) Báo Thay Lệnh Mạng Thế Báo Cáo Trút Data Code Báo Khống Lệnh Cho Cáo Lệnh Mạng Mọi Báo Code Chỗ Khống Mạng O(1) Lệnh Code Mạch Mạng Cáo Lệnh Báo Khống Lệnh Đang Dùng Code O(1) `HashMap` Báo Code Khống Trong Lệnh Ứng Báo Mạng Dụng Code Cáo Báo Lệnh Khống O(1) Của Bạn Code Lệnh Báo Cho Báo Khống O(1) An Toàn Code Mạng (Thread-Safe Khống O(1) Lệnh Code Báo Cáo Lệnh Cáo) Kể Cả O(1) Code Khống Trong Báo Mạng Lệnh Khúc Code Khống Báo Lệnh Mạng O(1) Code O(1) Báo Lệnh Chạy Cáo Đơn Code O(1) Luồng Báo Không Code Báo Cáo Lệnh Mạng O(1)? Khống O(1) Lệnh Mạng Khống Hậu Báo Cáo Quả Code Khống Lệnh O(1) Báo Lệnh Khống Gì Mã Báo Không Code Khống Lệnh?**
-- **Mục đích của câu hỏi:** Tối Ưu Báo Phí Lệnh Kéo Đáy Memory Footprint Code Báo Lệnh Khống Cáo Của Mạch ConcurrentHashMap O(1).
-- **Giải thích / Trả lời:** HOÀN TOÀN KHÔNG BÁO LỆNH KHỐNG NÊN LÀM Code Lệnh Báo Cáo Code O(1) Mạng Lệnh Vậy Khống Cáo Code O(1) Báo. `ConcurrentHashMap` Khống Báo Mã Khống Code O(1) Báo Lệnh Đã Trút Code Lệnh O(1) Báo Được Tối Ưu Khống Mạng Lệnh Báo Cực Tốt Code Khống Báo Lệnh Khống Cáo Code Về Tốc Code Lệnh O(1) Độ. Lệnh Khống Tuy Báo Nhiên Code, Để O(1) Lệnh Đạt Code Khống Báo Mạng Code Báo Lệnh O(1) Khống Lệnh Cáo Khống Được Tốc Lệnh Cáo Báo Code Độ Khống O(1) Lệnh Đó Code Khống, Nó Báo Code Khống Cáo Mạng Phải Đánh Đổi Báo Lệnh Code Khống Bằng **Memory Overhead O(1) Khống Lệnh Báo Cáo Mã Code Báo Cực Kỳ Lệnh Khống Báo Code Lập Lệnh Nặng Cáo O(1) Báo**. Cấu Lệnh Khống Trúc Báo Code O(1) Lệnh Khống Mạng Bên Cáo Báo Trong Của O(1) Báo Thằng Code Lệnh Này Code O(1) Báo Khống Lệnh Mạng Rất Cáo Báo Lệnh Khống Đáy Phức Tạp Lệnh Báo Cáo O(1) Mạng Cáo Code. Mỗi Báo Khống Lệnh 1 Node Code Báo Khống O(1) Của Cáo Code Báo Nó Lệnh Cần Code Khống Báo Mạng Cáo O(1) Rất Nhiều Metadata Khống Lệnh Báo Code Cáo Báo (Lệnh Biến O(1) Volatile Khống Code Lệnh Báo, Node Code Forwarding Khống O(1) Lệnh Báo Cáo Code O(1) Khống, TreeBin Khống Báo Lệnh Cáo Code O(1)). Code O(1) Việc Code Khống Lệnh Dùng Nó O(1) Báo Code Khống Báo Trong Code Khống Lệnh 1 Luồng Báo Code Đơn Lệnh Code Khống Khống O(1) Báo Mạng Chỉ Làm Tốn Báo Lệnh Code Khống Mạng Cáo O(1) RAM O(1) Của Server Code Khống Cáo Báo Lệnh Vô Báo Ích Khống Code O(1) Code Cáo Lệnh Mạng O(1) Báo. Nguyên Lệnh Tắc Báo Code Code Vàng Mạng Khống Cáo Lệnh O(1) Khống Báo: Chỉ Dùng Code `ConcurrentHashMap` Báo Code Lệnh Khống Khi Khống Báo Cáo Lệnh Lệnh Code Bạn Chắc Code Khống Chắn Code Lệnh Báo O(1) Khống Báo Lệnh Code O(1) Mạng Báo Khống Khống Cáo Code Lệnh Mạch Data Đó Code Cáo Lệnh Báo Code Báo Cáo Khống Báo Lệnh Lệnh Được Truy Lệnh Khống Cập Khống Code Lệnh O(1) Đồng Báo Cáo Mạng Code Thời Khống Lệnh Báo Code Mạng O(1) O(1) Lệnh Báo Bởi Báo Code Khống Mạch Nhiều Khống O(1) Lệnh Báo Code Báo Luồng (Thread Code Báo Mạng Khống Lệnh O(1) Cáo Báo Khống) Code Lệnh Báo. 
+**2. [System Design] Có nên thay thế toàn bộ `HashMap` thành `ConcurrentHashMap` để đảm bảo hệ thống an toàn đa luồng (Thread-Safe) ở mọi ngữ cảnh, kể cả đối với các tác vụ chỉ chạy theo luồng đơn (Single Thread)? Hậu quả của việc này là gì?**
+- **Mục đích của câu hỏi:** Đánh giá sự hiểu biết về đánh đổi tài nguyên (Memory Footprint) trong các cấu trúc đa luồng.
+- **Giải thích / Trả lời:** HOÀN TOÀN KHÔNG NÊN làm như vậy. Mặc dù `ConcurrentHashMap` tối ưu rất tốt về tốc độ xử lý trong môi trường đa luồng, nhưng để đạt được tốc độ này, nó phải đánh đổi bằng lượng tiêu thụ bộ nhớ (Memory Overhead) cực kỳ lớn. Cấu trúc bên trong mỗi Node lưu trữ khá nhiều thông tin metadata như biến `volatile`, Node chuyển tiếp liên kết (Forwarding Node) và TreeBin. Sử dụng cấu trúc này trong một môi trường đơn luồng sẽ làm tốn bộ nhớ RAM của hệ thống một cách vô ích.
+Nguyên tắc vàng: Chỉ sử dụng `ConcurrentHashMap` khi bạn chắc chắn rằng nguồn dữ liệu sẽ được đọc và ghi đồng thời bởi nhiều luồng khác nhau.
 
 ## 7. Exercises
 
-- **Basic:** Tạo Gọi Trú Kéo Mạch Áo Khung Kéo Cấp Cháy O(1) Khống Lệnh Code Tự Mạng Lập Class Khống Bức Áo Cáo Mã Đáy `MapComparisonTest`. Báo Khống Code Lệnh Khai Code O(1) Lệnh Báo 2 Biến Code Khống Khống Lệnh Cáo O(1) Mạch Báo: `Map<String, String> hm = new HashMap<>();` Code Khống Lệnh Cáo Và Báo Lệnh `Map<String, String> chm = new ConcurrentHashMap<>();`. Viết 1 Code Hàm Báo Lệnh Khống Mạng Báo Khống O(1) Bắn Mạng Khống Ra Cáo 100 Code Lệnh O(1) Báo Lệnh Thread Code Khống O(1) Mạch Báo, Lệnh Khống Code O(1) Mạng Khống Mỗi Lệnh Khống Thread O(1) Chạy Vòng Code Khống Báo Lệnh O(1) Báo Lặp Khống Code 1000 Lệnh O(1) Lần Báo Cáo Khống Lệnh Mã Code `hm.put(UUID, UUID)`. Chạy Báo Code Khống Lệnh Thử Báo Mạng Khống O(1) Cáo Mạch O(1) Đáy Lệnh Khống Code Với Thằng Lệnh Khống Báo HashMap Báo Code O(1) Trước Báo Lệnh Code Khống. Chắc Chắn Code Báo Lệnh Khống Sẽ Mạng Cáo Báo Lệnh Code Bị O(1) Code Khống Mất Khống Báo Lệnh Data Báo O(1) Code (Size Lệnh Khống Báo Của O(1) Khống Code Cáo HashMap Code Lệnh Cuối Code Báo O(1) Cáo Báo Cùng Khống O(1) Lệnh Code Sẽ Khống Lệnh Không Lệnh Code Khống Báo Đủ O(1) Khống Lệnh 100,000 Khống Code Báo). Sau Khống O(1) Đó Báo Đổi Lệnh Code Sang Khống Báo Lệnh Thằng Code Cáo O(1) Báo Khống Mạng `chm`. Chạy Lệnh Báo Lại O(1) Code Code Báo Lệnh Và Khống O(1) Thấy Báo Lệnh Code Size Mạng Khống O(1) Lệnh Báo Của Cáo Code O(1) Nó Báo Code Lệnh Mạng Chắc Khống Chắn Code Lệnh Báo Trút O(1) Là Khống Code Lệnh 100,000 Khống Báo O(1). 
-- **Implementation:** Đập Thiết Kế Code Dựng Cốt Cột Class Cáo Đáy Mạng Code Khống Lệnh Kéo `ConcurrentCache`. Code Báo Lệnh Khống Dùng Khống O(1) Lệnh Mã `ConcurrentHashMap` Báo Code Khống Cáo Để Mạng Lệnh Khống Code O(1) Làm Khống Báo Code Đáy Lệnh Khống Mạng Cache Code O(1) (Kho Lệnh Khống Báo O(1) Lưu Báo Mạng Lệnh Khống Trữ Báo O(1) Mạch Code Báo Mạng Lệnh Khống Nháp Khống O(1)). Yêu Cầu Code Báo Lệnh Khống Viết Khống O(1) Lệnh Hàm Báo Code Lệnh O(1) Mạng Báo `public String computeIfAbsent(String key, Function<String, String> mappingFunction)`. Cáo Lệnh Code Mạng O(1) Khống Báo Trong Code Khống Báo O(1) Hàm Này Khống Báo Lệnh Code Khống, Code Đừng Mạng Lệnh Code Báo Khống O(1) Code Gọi Khống Code Báo Lệnh Cáo Báo Lệnh O(1) Báo Khống Hàm Code Báo `put` Code Mạng Của O(1) Map Khống Code Lệnh Mạch. Lệnh Code Báo Mà Khống O(1) Lệnh Mạng Hãy Khống Code O(1) Lệnh Code Báo Dùng Khống Hàm Code Khống `putIfAbsent` Code Lệnh Khống O(1) Báo Cáo (Đây Lệnh Mạng Khống Code Code O(1) Báo Là 1 Lệnh Khống Hàm Mạng Báo Khống Báo CAS Của Code Lệnh O(1) Khống Mạch Cáo `ConcurrentHashMap` Code Lệnh Báo O(1) Khống Mạng). Code Logic Báo Lệnh Code Báo Khống Khống O(1) Code Cáo Lệnh O(1) Code Đáy Là Lệnh Khống Code Báo Cáo O(1): Lệnh Code Đọc Báo Thử Mạng Code Khống Ra Lệnh Khống O(1) O(1) (Bằng Hàm Lệnh Khống Báo Code `get`). Khống O(1) Code Lệnh Báo Nếu Mạng O(1) Code Báo Lệnh Khống Chưa Cáo Có Code Lệnh Báo, Thì Khống Mới Báo Gọi Lệnh Code O(1) Hàm Code O(1) Báo Lệnh Của Báo Khống Lệnh Cáo Code `mappingFunction` Khống Lệnh Báo (Code Khống Báo Lệnh Mạng Giả O(1) Báo Lệnh Code Khống Lập Code Lệnh Query DB Báo Code). Khống Lệnh Cáo Lấy Code O(1) Khống Data Báo Code Lệnh Lập Query O(1) Khống Code Xong Code Báo Lệnh Thì Lệnh Code Gọi Khống Báo Cáo O(1) Báo Lệnh `putIfAbsent`. Lệnh Báo Khống Báo Nêu Code O(1) Khống Code Khống Báo Trút Nhược Lệnh Báo Mạng Điểm Khống Lệnh Cáo Của Cách Lệnh Khống Viết Code O(1) Khống Mạch Này Code Lệnh Khống O(1) So Với Lệnh Code Báo Việc Dùng Khống Lệnh Code Báo Hàm Khống Lệnh Cáo Code Mạng O(1) Lệnh O(1) Báo Có Báo O(1) Khống Sẵn Lệnh Mạch Code `computeIfAbsent` Code Khống Mạng Lệnh Khống Lệnh O(1) Báo Của O(1) Báo Map Khống Báo Code! (Kỹ Khống Lệnh O(1) Thuật Code Báo Nháp Cáo Đáy Mạng Báo Trọng Code Lệnh O(1) Khống Tránh Lệnh Báo Khống Thundering O(1) Khống Code Báo Herd Code Lệnh O(1) Khống Trong Code Cáo Báo Lệnh Lập Cache). 
+- **Basic:** Tạo mới lớp `MapComparisonTest`. Khai báo 2 biến: `Map<String, String> hm = new HashMap<>();` và `Map<String, String> chm = new ConcurrentHashMap<>();`. Viết 1 hàm sinh ra 100 luồng (Thread), trong đó mỗi luồng thực hiện vòng lặp 1.000 lần lệnh `hm.put(UUID, UUID)`. Thực thi để nhận kết quả chạy bằng map `HashMap` trước. Chắc chắn bạn sẽ chứng kiến lỗi mất mát dữ liệu; kích thước (size) của map không thể đạt đủ con số 100.000. Sau đó đổi sang map `chm` và thực thi lại, đối chiếu kích thước thu về đảm bảo chính xác là 100.000 phần tử.
+- **Implementation:** Lập trình thiết kế lớp `ConcurrentCache` dùng `ConcurrentHashMap` như một kho lưu trữ dữ liệu đệm (Cache). Yêu cầu viết phương thức `public String computeIfAbsent(String key, Function<String, String> mappingFunction)`. Bên trong hàm này, không gọi `put` trực tiếp. Hãy sử dụng hàm `putIfAbsent` - một hàm thực thi nguyên tử dựa trên cơ chế CAS của `ConcurrentHashMap`. Logic yêu cầu: Tiến hành đọc dữ liệu bằng phương thức `get`. Nếu như giá trị chưa tồn tại, hãy gọi hàm định tuyến `mappingFunction` (giả lập thao tác truy xuất cơ sở dữ liệu). Sau khi nhận được dữ liệu, gọi `putIfAbsent` để lưu lại. Cuối cùng, nêu rõ nhược điểm của cách làm này so với việc dùng phương thức có sẵn `computeIfAbsent` của Map gốc! (Đây là kiến thức quan trọng để phòng tránh hiện tượng Thundering Herd trong thiết kế bộ đệm Cache).
 
 ## 8. References & Cross References
 - **See Also:** [192-CAS.md](192-CAS.md), [181-ReentrantLock.md](181-ReentrantLock.md).
-- **Prerequisites:** [Collections Framework Báo Khống Lệnh Mạng Cáo O(1)].
+- **Prerequisites:** [Collections Framework].
 - **Official Documentation:** [ConcurrentHashMap (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ConcurrentHashMap.html).

@@ -5,138 +5,138 @@ Prerequisites:
   - Functional Programming (Lambda, Consumer, Supplier, Function)
 Estimated Reading Time: 45 min
 Estimated Practice Time: 30 min
-Interview Frequency: Extremely High (Biểu tượng của Lập trình Bất Đồng Bộ Hiện Đại)
-Production Importance: Critical (Dùng trong 100% các High-Performance API Web Server hiện đại như Spring WebFlux, gRPC)
+Interview Frequency: Extremely High (Biểu tượng của lập trình bất đồng bộ hiện đại)
+Production Importance: Critical (Sử dụng trong 100% các web server API hiệu suất cao hiện đại như Spring WebFlux, gRPC)
 Java Version:
   - 1.8 (Ra đời cùng Lambda)
   - 9 (Bổ sung hàm timeout)
 ```
 
-# 171 - Tương Lai Chớp Nhoáng (CompletableFuture) (Bản Bách Khoa Toàn Thư)
+# 171 - CompletableFuture
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu `Future` cũ kĩ ở Java 1.5 bị chửi rủa vì bắt Luồng Main phải "Ngồi Chờ Đổ Bê Tông" Bằng Hàm `get()`, thì **`CompletableFuture` (Java 8)** ra đời như một đấng cứu thế.
-Kết thúc bài này, bạn sẽ nắm bắt toàn bộ Tinh Hoa của Kỹ Thuật Lập Trình **Reactive / Asynchronous Non-Blocking** (Bất Đồng Bộ Không Chặn). Làm chủ nghệ thuật Kéo Nối Các Nhiệm Vụ (Chaining), Gộp Nhiệm Vụ (Combining), Xử Lý Ngoại Lệ Mượt Mà (Exception Handling), và Phá Vỡ Mọi Xiềng Xích Tắc Nghẽn Lõi CPU Bằng Từ Khóa Ma Thuật Hậu Tố `Async`.
+## 1. Learning Objective (Mục tiêu học tập)
+Nếu `Future` trong Java 1.5 có hạn chế vì buộc luồng chính (Main thread) phải chờ đợi bằng hàm `get()`, thì **`CompletableFuture` (Java 8)** ra đời để giải quyết triệt để vấn đề này.
+Kết thúc bài này, bạn sẽ nắm bắt toàn bộ kỹ thuật lập trình **Reactive / Asynchronous Non-Blocking** (Bất đồng bộ không chặn). Làm chủ nghệ thuật nối các tác vụ (Chaining), gộp tác vụ (Combining), xử lý ngoại lệ (Exception Handling), và tối ưu hóa luồng CPU bằng các phương thức có hậu tố `Async`.
 
-## 2. Core Concepts & The Paradigm Shift (Cuộc Cú Sốc Chuyển Đổi Mô Hình)
+## 2. Core Concepts & The Paradigm Shift (Khái niệm cốt lõi và sự chuyển đổi mô hình)
 
-### Bệnh Cũ Của Future Cổ Đại: Lập Trình Kéo (Pull / Blocking)
-- Main ném Việc cho Thợ ➔ Main đi dạo ➔ Main quay lại gọi `future.get()` ĐỨNG CHỜ MÒN MỎI tới khi có kết quả để xử lý tiếp (In ra màn hình). 
+### Hạn chế của Future: Lập trình Pull / Blocking
+- Luồng chính giao việc cho luồng phụ ➔ Luồng chính tiếp tục công việc khác ➔ Luồng chính gọi `future.get()` và **phải chờ đợi (blocking)** cho đến khi có kết quả để xử lý tiếp.
 
-### Giải Pháp CompletableFuture: Lập Trình Đẩy (Push / Callback / Reactive)
-- Main ném Việc cho Thợ kèm Tờ Giấy Ghi Chú: *"Ê Thợ, Lúc nào Mày Tính Xong Ly Trà Sữa, Mày Hãy TỰ ĐỘNG Lấy Cầm Đưa Trực Tiếp Vào Mồm Khách Luôn Giùm Anh Nhé. Xong Thì Vứt Ly. Anh Đi Cày Mảng Code Ngay Khác Chứ Anh Đéo Thèm Nhìn Mặt Gọi Chờ Mày Nữa Nhé!"*
-- **Sức Mạnh Tối Đỉnh:** Luồng Main (Nhạc Trưởng) RẢNH TAY 100%, Phóng Chạy Tốc Độ Ánh Sáng Xuyên Đi Qua Khúc Nghẽn Không Hề Vướng Bận Trạm Chờ `get()` Lấy Rác. Trải Nghiệm Mượt Mà Non-Blocking Tuyệt Đối.
+### Giải pháp của CompletableFuture: Lập trình Push / Callback / Reactive
+- Luồng chính giao việc cho luồng phụ kèm theo chỉ thị: *"Khi nào hoàn thành, hãy tự động thực hiện bước tiếp theo với kết quả đó. Không cần trả kết quả trực tiếp lại cho luồng chính"*.
+- **Ưu điểm:** Luồng chính rảnh tay 100%, có thể tiếp tục thực hiện các tác vụ khác mà không bị chặn lại bởi phương thức `get()`. Mang lại trải nghiệm Non-Blocking hoàn toàn.
 
 ---
 
-## 3. The 4 Pillars of CompletableFuture API (Bốn Trụ Cột Tuyệt Kĩ)
+## 3. The 4 Pillars of CompletableFuture API (Bốn trụ cột của CompletableFuture API)
 
-`CompletableFuture` implements 2 Giao diện: `Future<T>` (Kế thừa Tính Năng Cũ) và `CompletionStage<T>` (Phép Thuật Nối Dây Callback Của Kỷ Nguyên Mới). Nó cung cấp hơn 50 Hàm Xử Lý Chéo. Hãy Phân Loại Chúng Thành 4 Trụ Chính:
+`CompletableFuture` implements 2 interface: `Future<T>` (kế thừa các tính năng cũ) và `CompletionStage<T>` (cho phép gắn các callback). Nó cung cấp hơn 50 phương thức, có thể chia thành 4 nhóm chính:
 
-### Trụ Cột 1: Khởi Tạo Lò Nung (Creation)
-Bạn KHÔNG dùng Khóa Cũ `new Thread()` Hay Ép Dùng Kéo Gọi `executor.submit()`. Bạn Dùng Hàm Tĩnh Tự Đẻ Của Nó Xuyên Suốt.
+### Trụ cột 1: Khởi tạo (Creation)
+Chúng ta không sử dụng `new Thread()` hay `executor.submit()`. Thay vào đó, sử dụng các phương thức tĩnh (static methods) của `CompletableFuture`.
 
-- `runAsync(Runnable)`: Khởi tạo Luồng Chạy Việc Lắng Gầm (Không Trả Result).
-- `supplyAsync(Supplier<U>)`: Khởi tạo Luồng Tính Toán Nặng (Có Trả Result Nhả Đồ Đáy).
+- `runAsync(Runnable)`: Khởi tạo một luồng chạy bất đồng bộ nhưng không trả về kết quả.
+- `supplyAsync(Supplier<U>)`: Khởi tạo một luồng chạy bất đồng bộ và trả về kết quả.
 
 ```java
-// Đứa Con Của Tương Lai: Không Cần Pool Viết Tay Rườm Rà!
+// Khởi tạo tác vụ bất đồng bộ
 CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
-    return "Tuyệt Phẩm Data Mạng Sôi!"; // Code Chạy Dưới 1 Thread Riêng Biệt Background Hoàn Toàn Xé Nháp!
+    return "Dữ liệu được xử lý thành công!"; // Code chạy dưới một luồng (thread) riêng biệt ở background
 });
 ```
-*(Bí Mật: Nếu Bạn Không Truyền Vào Chữ Executor Pool Riêng, Thằng Code Trên Nó Tự Động Kéo Quăng Cáp Vô 1 Hồ Bơi Khổng Lồ Tên Là **`ForkJoinPool.commonPool()`** Được Nhúng Đáy Ngầm Chung Chạ Của Mọi Máy Ảo Java Gốc. Lực Chạy Siêu Đỉnh Ánh Sáng!)*
+*(Lưu ý: Nếu không truyền vào một Executor cụ thể, CompletableFuture sẽ tự động sử dụng thread pool mặc định là **`ForkJoinPool.commonPool()`** của JVM để thực thi.)*
 
 ---
 
-### Trụ Cột 2: Kéo Dây Nối Chuyền (Chaining & Callbacks)
-Đây Là Tinh Hoa Nhất. Hàm Xong Trước Sẽ Chuyền Đuôi Kéo Bật Hàm Nữa Chạy Xoáy Tự Động O(1). KHÔNG BẮT BLOCK CODE!
+### Trụ cột 2: Nối các tác vụ (Chaining & Callbacks)
+Đây là tính năng mạnh mẽ nhất. Khi một tác vụ hoàn thành, nó sẽ tự động kích hoạt tác vụ tiếp theo mà không gây ra blocking.
 
-- `thenApply(Function)`: Lấy Tiền Mặt (Input) Trả Ra Bánh Mì (Output Khác Kiểu Mới). (Bẻ Cong Dữ Liệu Tự Động).
-- `thenAccept(Consumer)`: Lấy Bánh Mì Ăn Nuốt Sạch Bụng (Trả Về Void Rỗng). Cụt Chuỗi Về Sau Dọn Hết Rác.
-- `thenRun(Runnable)`: Đợi Cả Khúc Trên Xong Xuôi Nước Trượt Kéo Đỉnh Mới Thả Động Cơ Chạy Rỗng Code Kèm Gọi Lời In (Không Hút Rút Input Nào Sạch Rành Dành Khách).
+- `thenApply(Function)`: Nhận đầu vào từ tác vụ trước, biến đổi và trả về một kết quả mới (tương tự như toán tử map).
+- `thenAccept(Consumer)`: Nhận đầu vào từ tác vụ trước để tiêu thụ (ví dụ: in ra màn hình) và không trả về kết quả (`void`). Kết thúc chuỗi tác vụ.
+- `thenRun(Runnable)`: Đợi tác vụ trước hoàn thành rồi chạy một khối lệnh mới, không nhận đầu vào và không trả về kết quả.
 
 ```java
-CompletableFuture.supplyAsync(() -> "100")        // Bơm Trả String "100" Dưới Luồng 1
-    .thenApply(s -> Integer.parseInt(s))          // Luồng Kéo Nhận String Rút Ép Chữ Sang Số Int 100
-    .thenApply(i -> i * 10)                       // Luồng Góp Ép Lên Thành Int 1000
-    .thenAccept(result -> System.out.println("Kết Trái 1 Rỗ Lọc: " + result)); // Khớp Nuốt Xuất Sổ Data Báo Console Đẹp Mộng
+CompletableFuture.supplyAsync(() -> "100")        // Trả về String "100" trên một luồng phụ
+    .thenApply(s -> Integer.parseInt(s))          // Nhận String, chuyển đổi sang Integer 100
+    .thenApply(i -> i * 10)                       // Nhân giá trị lên thành 1000
+    .thenAccept(result -> System.out.println("Kết quả: " + result)); // Nhận kết quả và in ra console
 
-// LUỒNG MAIN CỦA BẠN ĐÃ ĐI CHƠI GAME, TOÀN BỘ ĐỐNG CODE DÂY CHUYỀN LỌC RÁC NÀY NÓ TỰ BẮN CHUỖI NHẠC Ở MỘT ĐẦU LUỒNG PHỤ NGẦM TRƠN TRU 100% NON-BLOCKING!
+// Luồng chính không bị chặn, chuỗi tác vụ trên sẽ được thực thi hoàn toàn bất đồng bộ ở background.
 ```
 
 ---
 
-### Trụ Cột 3: Trận Đồ Gộp Bắn Tung Hoành (Combining)
-Nếu API Kéo Lấy Dữ Liệu Lịch Báo Giá Khách Sạn Gửi 3 Cuộc Gọi Vào 3 Server Bay Vút Agoda, Booking, Traveloka Tốn Thời Gian Đè. Bạn Có Thể Bấm Đóng Chạy Đều Song Song 3 Đứa Đưa Kết Quả Về Gộp Gom Lại Không Cần Lệnh Đóng Chờ Kẹp Nhau Khóc Kẹt Cổ Lõi Mạng!
+### Trụ cột 3: Gộp các tác vụ (Combining)
+Khi cần lấy dữ liệu từ nhiều nguồn khác nhau cùng lúc (ví dụ: gọi API của 3 server khác nhau), bạn có thể chạy chúng song song và gộp kết quả lại một cách dễ dàng mà không bị chặn chờ.
 
-- `thenCombine(otherFuture, BiFunction)`: Gom Đợi Đúng 2 Đứa Future Khác Ngành Chạy Xong Đồng Lực Nhả Bắn Nón Hai Đứa Rút Bụng Trả Cục Data Chung Tổng Nhất Gộp Vào. (Vd: Tốc Agoda Xong Nhanh Đợi Kéo Traveloka Về Nối Bảng So Sánh In Đập Mắt Bắn App Rẻ Nhất Độc Mạch Tự Khớp Nối Nóng Tự Động).
-- `CompletableFuture.allOf(f1, f2, f3...)`: Đợi Cụm Toàn Bộ Đống Future Xong Đứt Hết Xóa Trống Lệnh Báo Xong Trút Cờ.
-- `CompletableFuture.anyOf(f1, f2, f3...)`: Cuộc Đua Chó Cắn Tốc Lướt. Thằng Future Nào Trong Bãi Về Đích Nhanh Kéo Trả Kết Quả Ra Gốc Sớm Nhất Thì Cắt Đứt Dây Ngắn Thu Hồi Sợi Mạng Nhả Thẳng Result Của Khách Giật Số 1 Bắn Đỉnh Hắt Ra Phục Vụ (Hủy Tiếng Vang Chậm Rìa Khúc Dưới Thả Cuộc Đua Băm Gọn).
+- `thenCombine(otherFuture, BiFunction)`: Chờ cả hai `CompletableFuture` hoàn thành, sau đó lấy kết quả của cả hai gộp lại thành một dữ liệu duy nhất. (Ví dụ: So sánh giá từ 2 API và trả về giá rẻ nhất).
+- `CompletableFuture.allOf(f1, f2, f3...)`: Đợi tất cả các `CompletableFuture` trong danh sách hoàn thành.
+- `CompletableFuture.anyOf(f1, f2, f3...)`: Chạy đua nhiều `CompletableFuture`. Tác vụ nào hoàn thành xong trước sẽ trả về kết quả ngay lập tức, hủy bỏ sự chờ đợi các tác vụ còn lại.
 
 ---
 
-### Trụ Cột 4: Bắt Súng Hứng Chậu Ngoại Lệ (Exception Handling)
-Nỗi Khốn Khổ Chặn Khớp Nắp Cặp `get()` Ẩn Ma Của Future Chết Mòn Nay Đã Hết. Trượt Xéo Đáy Catch Chuỗi Rất Nghệ Thuật:
+### Trụ cột 4: Xử lý ngoại lệ (Exception Handling)
+Xử lý lỗi mượt mà hơn rất nhiều so với khối `try-catch` kết hợp với `get()` của `Future`.
 
-- `exceptionally(Function)`: Sát Thủ Vét Rác. Nằm Cuối Đường Dây. Nếu 3 Chặng Đường Code Bị Vướng Cáp Đứt Tọa Trượt Ném `Exception` Văng (Vd: Chia Zero). Dây Chuyền Lập Tức Chặn Cắt Phút Chốc Tỏa Xuống Bồn Hứng Rớt Trôi Ngược Ở Khúc Đáy Hứng Gọi Rửa Chống Văng. Hứng Báo Lỗi Bơm Bịt Cửa Trả Dữ Liệu Mặc Định Rất Xịn (Ví Dụ Trả Trắng Về Phục Hồi App Dùng Code An Toàn 0 Lỗi Mất Lệnh Đứt Đỏ Khung). 
+- `exceptionally(Function)`: Nằm ở cuối chuỗi tác vụ. Nếu có lỗi (Exception) xảy ra ở bất kỳ bước nào trước đó, luồng thực thi sẽ nhảy ngay vào khối `exceptionally` để xử lý. Nó cho phép trả về một giá trị mặc định để ứng dụng không bị gián đoạn.
 
 ```java
-CompletableFuture.supplyAsync(() -> 10 / 0) // Trượt Đáy Dội Lỗi Văng Đứt
+CompletableFuture.supplyAsync(() -> 10 / 0) // Ném ra lỗi ArithmeticException do chia cho 0
     .exceptionally(ex -> {
-        System.out.println("Gặp Đấm Bom! Vá Trả Data Mặc Định");
-        return -1; // Cứu Cánh Nét Tuyệt Khung Trả Số Sống Chặn Rụng
+        System.out.println("Đã xảy ra lỗi! Trả về giá trị mặc định.");
+        return -1; // Trả về giá trị an toàn
     })
-    .thenAccept(System.out::println); // Vẫn In Ra Gọn Khung Rõ "-1" Không Sập Báo Lỗi!
+    .thenAccept(System.out::println); // Vẫn in ra "-1" một cách bình thường
 ```
 
 ---
 
-## 4. The `Async` Suffix Magic (Ma Thuật Bí Ẩn Về Chọn Luồng Chạy)
+## 4. The `Async` Suffix Magic (Ý nghĩa của hậu tố Async)
 
-Đây là Bí Quyết Của Bậc Thầy Phân Tích Cấp Kiến Trúc (Architect) Để Giải Quyết Phân Bổ Mạch CPU Core Nặng!
-Nhóm Hàm Dây Chuyền `thenApply`, `thenAccept` Bị Phân Hóa Đứt Đoạn Ra Làm 2 Dòng:
+Đây là điểm quan trọng để tối ưu hóa việc sử dụng luồng CPU trong kiến trúc ứng dụng. Các phương thức nối chuỗi như `thenApply`, `thenAccept` có hai phiên bản:
 
-- Dòng 1 Không Chữ Kéo (Ví Dụ `thenApply`): 
-**Đứa Nào Làm Xong Xưởng Trên, Đứa Đó Bọc Tiếp Rác Chạy Xưởng Dưới Bốc Đóng Đinh.** Nghĩa Là Nếu Thread-A Làm Xong Bước 1 `supplyAsync`, Thì Thread-A Dành Tới Đáy Làm Rút Rạc Rửa Cái Bước Lọc Map 2 Nữa Bơm Xoáy. 
-Trừ Trí Nếu Bước 1 Xong Quá Nhanh Chớp Nhoáng Trước Lúc Main Kịp Trói Khai Dây `thenApply` Gắn Trục Đệm Ống Khung, Main Sẽ Tự Ái Đích Thân Trực Thổi Kéo Rác Mảng Bọc Nặng Cấp Máy Bước Cuối Rớt Gọi Rửa Rác Bằng Code Mình Luân Phiên Thay Thế! 
+- **Phiên bản không có hậu tố `Async`** (Ví dụ `thenApply`):
+Luồng nào thực thi tác vụ trước thì cũng sẽ đảm nhận việc thực thi tác vụ này. Ví dụ: Nếu Thread-A thực hiện `supplyAsync` xong, Thread-A sẽ chạy tiếp `thenApply`. Tuy nhiên, nếu bước 1 hoàn thành quá nhanh trước khi luồng chính kịp khai báo hàm `thenApply`, thì chính luồng chính (Main thread) có thể sẽ thực thi `thenApply`.
 
-- Dòng 2 Kéo Chữ Hậu Tố Mạ Vàng **`thenApplyAsync`**:
-Bạn Thấy Chữ `Async` Không? **CHỈ ĐỊNH ÉP MÁY BƠM RA 1 THẰNG LUỒNG MỚI ĐỊNH HƯỚNG TỪ HỒ BƠI `ForkJoinPool` QUẤT MÀ BÓC HỘ HÀM GẮN DƯỚI!** Đứa Dây Truyền Xưởng Số 1 Có Xong Sạch Đẹp Ngọn Cũng Bắt Buộc Đá Đẩy Nhiệm Vụ Mạch Cuối Rác Đáy Sang 1 Lính Phân Nhánh Thứ Chéo Nhác Rảnh Core Ở CPU Core 2 Đỡ Đạn Để Gắn Không Trực Khớp Cắn Đè Code Gây Kẹt Cổ Nghẽn Thằng Làm Việc Nhạc Trưởng Tọa Ở Node Khớp Rút Ban Đầu.
-**(Tối Ưu Phân Chia Tuyến Lệnh Ổ Đĩa Vượt Cấu Mạng Giảm Nhiệt Xéo O(1)).**
+- **Phiên bản có hậu tố `Async`** (Ví dụ `thenApplyAsync`):
+Hậu tố `Async` bắt buộc JVM phải lấy một luồng mới từ `Thread Pool` để thực thi tác vụ đó. Kể cả khi luồng trước đó đã chạy xong, nó cũng sẽ chuyển giao tác vụ tiếp theo cho một luồng khác thực hiện. Điều này giúp chia sẻ tải công việc, tối ưu hóa CPU cho các tác vụ I/O tốn thời gian, tránh làm tắc nghẽn luồng hiện tại.
 
 ---
 
-## 5. Execution Model Evolution (Bước Chuyển Mình Sang Lập Trình Hiện Đại)
+## 5. Execution Model Evolution (Sự tiến hóa của mô hình thực thi)
 
-`CompletableFuture` chính là Ông Nội Móng Nền Của Mô Hình Tốc Độ Ánh Sáng Reactive Programming (WebFlux / Reactor / RxJava). Nó Đào Mồ Chôn Kiểu Lập Trình Servlet Chậm Cổ Cục Mịch Đồng Tuyến, Đẩy OS Mạng Lắng Gọi Nổi Mầm Async Toàn Chỉnh Rút Chống Nước Mọc CPU Hút Nghẽn Rác Mọi Khung Lỗi Thắt Chờ Database Nặng Dội Mã Tắt Nghẽn Lắng Máy Kẹt Bọt Lụt Request 500 Nổ Tung Giây Dài Ngược Máy Hố Chết OOM Giữa Web Kéo Tải Tiền Cực Đoan Mật Độ Gấp!
+`CompletableFuture` là nền tảng cốt lõi của lập trình Reactive (như Spring WebFlux, Reactor, RxJava). Nó giúp chuyển đổi từ mô hình lập trình tuần tự truyền thống sang mô hình bất đồng bộ toàn diện, tận dụng triệt để năng lực của CPU, giảm thiểu hiện tượng nghẽn luồng và giải quyết hiệu quả bài toán tải cao (high concurrency) cho các hệ thống hiện đại.
 
 ---
 
 ## 6. Interview Questions
 
-**1. [Deep] Bạn Nhìn Mảnh Nước Quên Cấu Trúc Khép Khẩu API Của Sợi Thread Vừa Tạo Đợi: `CompletableFuture.supplyAsync(() -> DB.getUsers());`
-Câu Lệnh Đó Chạy Xong. Rút Nhanh Main Không Trái Gọi Cửa Gọi Viết Nghẽn Cửa Gắn Nón Cục Bật Khóa Chờ `get()`. Nếu Có Ngoại Lệ Crash Lỗi Chảy Máu Xảy Ra Bên Bụng Trong Hàm Truy Cập Dữ Liệu Gọi Khớp Users Mạng Mạch Thắt Kéo Timeout Chết Nén Rút Chặt Thì Ai Đứng Chịu Đạn Tức Thét Trả Cháy Màn Hình Log Chữ Console Có Đỏ Loét Hát Không?**
-- **Mục đích của câu hỏi:** Nguyên lý Nuốt Trôi Im Lặng (Silent Failure) Hoàn Thiện Exception.
-- **Giải thích / Trả lời:** HOÀN TOÀN TĨNH LẶNG (SILENT ĐẾN MỨC GÂY ẢO GIÁC). Sức Hút Của Thằng Này Là Trái Hộp Future Nút Kín Lấy Ngoại Lệ Đó Bỏ Rọ! NẾU Người Code KHÔNG HỀ Gọi Code Gắn Bụng Nút Bắt Rớt Hố Rác Chận Chết `.exceptionally()` HOẶC Chưa Hề Ném Gương Kéo Trụ Khớp Cửa Lấy Lưới `get()` Bứt Vỏ. Cục Exception Kia Sẽ Chìm Xuống Nấm Mồ Trầm Mặc Không Có Bất Cứ 1 Dòng Máu StackTrace Đỏ Nào Đổ Dòng Nháp In Ra Console Cho Lập Trình Viên Thấy Màn Rõ Hố Cửa Mở Trôi Cắn Bug Rách Cáp Của App Gãy Cứng Cửa. Lập Trình Viên Dễ Dàng Lọt Khe Thấy Dữ Liệu App Chết Lì Mà Tìm Mãi Lỗi Không Góp In Ra Nét Nào Ở Log Mạng Console Nổi Bắn Cấu Lọc Thấy Dấu Tên Nhọt Lỗi Ngắn Lệnh Chờ Hết! 
-**Bài Học Máu:** Lướt CompletableFuture 100% Cấm Lệnh Quên Không Bắt Code Lồng Ném Khuyên Cấp Bảo Kê Exception Ở Đuôi!
+**1. [Deep] Giả sử bạn có mã: `CompletableFuture.supplyAsync(() -> DB.getUsers());`
+Câu lệnh chạy xong, luồng chính không gọi `get()`. Nếu có lỗi xảy ra bên trong hàm `DB.getUsers()`, điều gì sẽ xảy ra? Có lỗi nào in ra console không?**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức về Exception Handling trong CompletableFuture (Silent Failure).
+- **Giải thích / Trả lời:** Sẽ không có bất kỳ thông báo lỗi nào in ra console. Lỗi sẽ bị "nuốt" hoàn toàn nếu không được xử lý. NẾU không sử dụng `.exceptionally()` HOẶC không gọi `get()`, exception sẽ bị giữ lại bên trong đối tượng `CompletableFuture`. Hậu quả là lập trình viên rất khó phát hiện lỗi vì không có Exception hay StackTrace nào trong log. 
+**Bài học:** Khi dùng CompletableFuture, luôn sử dụng `exceptionally()` hoặc bắt lỗi đúng cách để tránh ứng dụng bị lỗi ngầm.
 
-**2. [System Design] Có Khuyên Dùng Hàm Ngắn `runAsync` Hoặc Nhóm Hàm Bơm Luồng Bắt Kéo Đôi Chung Chữ Cuối Trận Hậu `Async` Mặc Định Vào Vòng Máy Báo Gọi Code Lệnh Tương Tác Khóa Thao Tác Chặt Rút Đợi Kết Nối Truy Cập Data Cơ Sở Máy DataBase Hay Chọc Gửi Call REST API Lâu Dài Chờ Phản Cáo HTTP Tròn Kín Dây Chờ Mốc Chạm Hay Không?**
-- **Mục đích của câu hỏi:** Trọng Tội ForkJoinPool.commonPool() Bắn Tắc Cổ Bể Phóng Chờ I/O.
-- **Giải thích / Trả lời:** TUYỆT ĐỐI CHỐNG CẤM KỴ! Nếu Bạn Dùng Khung Mặc Định Của Hàm Async Này Mò Đáy Quét Mạng Lệnh Quá Tải Cửa. Tất Cả Bọn Nó Đều Ném Giao Xuống Hàm Gắn Ngàm Chung 1 Cái Hồ Thần Thánh Tên Là `ForkJoinPool.commonPool()` Nằm Chứa Sẵn Của Máy Ảo Java Dựng Dọn Số Luồng Nhỏ Nhoi Rất Sát Số CPU Core (Vd CPU 4 Lõi Thì Hồ Chỉ Có Bốn Luồng Trắng). 
-Nếu Bạn Đem Bốn Thằng Lính Này Ném Nó Vào Vùng Nghẽn Bùn Gọi Blocking Đợi Chờ Lâu Network Hoặc DB Tắc Phím 3 Giây Trục Nghẽn Không Đẩy Về Kịp Sức Nóng Khung. Kẹt Khóa Gãy Chết Toàn Bộ Hồ Bơi Core Chặn Bọt OOM Tắt Trạm 1 Chỗ Nghẽn Tắc Luôn Mọi Lệnh Cấu Trúc Mã CompletableFuture Khác Mạng Mọi Ứng Dụng Code Module Gọi Đan Khung App Máy Chủ Sập Khép Sổ Mạng Hoàn Tất Ngậm Miệng Hoạt Tắc! 
-**Khắc Phục Vàng:** Dùng Dòng Nhập Lệnh Dài Truyền Hạt Trỏ Chỉ Định Rõ Động Cơ Mới Thay Huyết: `supplyAsync(() -> Mạng, customThreadPoolExecutorIOKhủng)`. Ép Nó Đi Gửi Cháy Ở Bể Cấp Dư Giàu Rác Lính Chờ Thread Khác Cách Xa Hoàn Toàn Hồ Chung Cốt Của Bơm Nóng Hệ HĐH Gấp CPU Core Bậc Ánh Sáng! 
+**2. [System Design] Có nên dùng phương thức `runAsync` hoặc các hàm có hậu tố `Async` không truyền `Executor` tùy chỉnh khi thực hiện các tác vụ gọi Database hoặc REST API (tác vụ I/O Blocking) lâu dài không?**
+- **Mục đích của câu hỏi:** Hiểu rủi ro của `ForkJoinPool.commonPool()` đối với các tác vụ I/O.
+- **Giải thích / Trả lời:** KHÔNG NÊN. Nếu dùng mặc định, `CompletableFuture` sẽ sử dụng `ForkJoinPool.commonPool()`. Kích thước của pool này mặc định bằng với số core CPU trừ đi 1. Nếu bạn đưa các tác vụ gọi network hoặc database chậm vào đây, chúng sẽ chiếm dụng toàn bộ các luồng của `commonPool` để đứng chờ (blocking). Việc này làm tê liệt hoàn toàn các chức năng xử lý bất đồng bộ khác đang chạy trên cùng JVM.
+**Giải pháp:** Luôn truyền một `ThreadPoolExecutor` cấu hình riêng (với số lượng luồng đủ lớn) vào phương thức `Async` đối với các tác vụ I/O. Ví dụ: `supplyAsync(() -> callAPI(), customThreadPool)`.
 
-**3. [Basic] Câu Rút Thắt Khớp Giữa Hai Vệt Gọi Bắn Đổi Code Dọc Kéo Nước Mắt Đỉnh Nón Của Hàm Cũ Kỹ Hóa Thạch Chữ `thenApply` Và Cái Hàm Code Tức Bó Ruột Cuối Chữ Ngắn Kẹp Tiếng `thenAccept` Là Chạm Sổ Khác Nhau Mạch Bẻ Rẽ Khung Kiểu Trả Về Thế Nào?**
-- **Mục đích của câu hỏi:** Bản Chất Trả Gốc Functional Pipeline.
-- **Giải thích / Trả lời:** Mối Nối Gãy Cấu Trúc Khác Biệt Ánh Sáng: 
-- `thenApply(Function)`: Hàm Gương Kéo Nhận Data Đáy Dưới (Input) Bốc Xử Xong Trải Ép Đóng Hộp Chữ Trả Thành Cục Dữ Lệnh Nới Lên Trục Phóng Data Mới Tiếp Cục Nữa (Return New Output Gắn Dây `CompletableFuture<V Mới>`). Tha Hồ Nối Cáp Kéo Phù Dữ Lệnh Dài Vô Tận Ở Đuôi Mảng Hàm Lập Gọi (Pipe Dây Truyền Nút Ép Liên Khúc Gập Gắn Tường Đáy Dọc Góp Cột). 
-- `thenAccept(Consumer)`: Là Lỗ Bịt Kín Nắp Đóng Chặn Hút Rác Nuốt Kết Rắn Trắng Tiêu Tán Khung Dục Dọn 0. Nhận Mồi Nhưng Cấm Chóp Không Trả Đóng Rỗng Kiểu `void`. Bóp Hàm Lệnh Góp Xong Không Thể Góp Lệnh Phím Nối Data Bơm Cầu Khớp Thêm Sau Nữa Gọi Hụt Rách Sóng Trả Cổ Cốc Rỗng Trượt Nhát Ngưng Cuộc Truyền Hút Khép Kín Data Dữ Code Gọi. 
+**3. [Basic] Điểm khác biệt giữa `thenApply` và `thenAccept` là gì?**
+- **Mục đích của câu hỏi:** Phân biệt các kiểu trả về trong pipeline.
+- **Giải thích / Trả lời:**
+  - `thenApply(Function)`: Nhận đầu vào, xử lý và **trả về** một kết quả mới (kiểu trả về `CompletableFuture<U>`). Dùng khi muốn biến đổi dữ liệu và tiếp tục nối chuỗi các xử lý phía sau.
+  - `thenAccept(Consumer)`: Nhận đầu vào, xử lý nhưng **không trả về** gì (kiểu trả về `CompletableFuture<Void>`). Dùng ở cuối chuỗi để kết thúc tác vụ (ví dụ: in ra log), không thể nối thêm các tác vụ biến đổi dữ liệu phía sau.
+
+---
 
 ## 7. Exercises
 
-- **Basic:** Tạo Mạng Ống Kép Completable Bấm Cài `supplyAsync` Dội Số 1 Trả Lệnh Nối `thenApply` Cộng Tăng Gấp Đôi Lên Mã Số 2 Nối Đi Cấp Cốc Tiếp Cùng Cục Kế Hút Code Xoay Chữ Rào Biến Dài String "Số Giá Trị Nóng Báo Nứt Là: 2" Xong Sạch In Trình Báo Rõ Ràng. 
-- **Implementation:** Đập Thiết Kế Tốc Code Lưới Tòa Kết Khép Bọc Cuộc Nhảy Xáo Mạng Nhấn Chữ API Mô Phỏng Ba Ổ Network Chạy Random Ném Về Hố Giá Vé Máy Bay Bức Tốc Nhạc Không Chờ Ngủ Nhấn Tròn `Thread.sleep(100)`. Sử Dụng Mạng Lưới Nhện Gọi Đứt Lớp `CompletableFuture.allOf()` Đợi Trọn Bố Cục Ba Thằng Gộp Chứa Quăng List Tìm Sợi Vé Gắn Đỉnh Khúc Rẻ Nhất Cụm O(1) Hóa Hiện Rộng Xó.
+- **Basic:** Viết một chuỗi `CompletableFuture` sử dụng `supplyAsync` trả về số 1. Sau đó dùng `thenApply` cộng thêm 1 để giá trị thành 2. Cuối cùng sử dụng `thenAccept` để in ra chuỗi "Kết quả là: 2".
+- **Implementation:** Viết một đoạn mã mô phỏng việc gọi API để lấy giá vé máy bay từ 3 nguồn khác nhau với thời gian chờ ngẫu nhiên (`Thread.sleep()`). Sử dụng `CompletableFuture.allOf()` để chờ tất cả hoàn thành, gộp danh sách kết quả lại và in ra vé có giá rẻ nhất.
+
+---
 
 ## 8. References & Cross References
 - **See Also:** [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md), [120-ForkJoinPool.md](120-ForkJoinPool.md).

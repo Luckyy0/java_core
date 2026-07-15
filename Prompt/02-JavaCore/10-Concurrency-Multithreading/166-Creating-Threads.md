@@ -12,143 +12,147 @@ Java Version:
   - 1.8 (Lambda Expression)
 ```
 
-# 166 - Tạo Lập Luồng (Creating Threads) (Bản Bách Khoa Toàn Thư)
+# 166 - Tạo lập luồng (Creating Threads)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Để một đoạn code chạy song song (hoặc đồng thời) với luồng chính (`main`), bạn phải bọc nó vào một Hạt Nhân Luồng.
-Bài viết này mổ xẻ tận gốc 2 cách tạo Luồng Cổ Điển nhất trong Java: **Kế thừa Class `Thread`** và **Thực thi Interface `Runnable`**. Qua đó, làm rõ tại sao giới Coder chuyên nghiệp Khinh Bỉ cách Kế thừa Class và Tôn Sùng cách dùng Interface (Nguyên lý Composition over Inheritance). Đồng thời giải thích Bug kinh điển nhất lịch sử Đa luồng: Sự nhầm lẫn giữa gọi lệnh `run()` và `start()`.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Core Concepts & Syntax (Cú Pháp Và Khái Niệm Lõi)
+Để một đoạn mã chạy song song (hoặc đồng thời) với luồng chính (`main`), bạn phải đặt nó vào một luồng (thread).
+Bài viết này phân tích 2 cách cơ bản nhất để tạo luồng trong Java: **Kế thừa lớp `Thread`** và **Thực thi giao diện `Runnable`**. Qua đó, chúng ta sẽ làm rõ tại sao trong thực tế, phương pháp thực thi giao diện lại được ưu tiên hơn phương pháp kế thừa lớp (dựa trên nguyên lý Composition over Inheritance). Đồng thời, bài viết cũng giải thích một lỗi phổ biến trong lập trình đa luồng: sự nhầm lẫn giữa việc gọi phương thức `run()` và `start()`.
 
-### 2.1. Cách 1: Kế Thừa Lớp `java.lang.Thread` (Cách Tồi Tệ)
-Trực tiếp nhận Cha Con với Cỗ Máy Luồng của Java.
+## 2. Core Concepts & Syntax (Cú pháp và khái niệm cốt lõi)
+
+### 2.1. Cách 1: Kế thừa lớp `java.lang.Thread`
+
+Cách này liên quan đến việc tạo một lớp con kế thừa trực tiếp từ lớp `Thread` của Java.
 
 ```java
-// 1. Tạo Class Con Kế Thừa Thread
+// 1. Tạo lớp con kế thừa Thread
 class MyWorker extends Thread {
     @Override
     public void run() {
-        System.out.println("Luồng 1 đang chạy Rửa Chén: " + Thread.currentThread().getName());
+        System.out.println("Luồng 1 đang chạy: " + Thread.currentThread().getName());
     }
 }
 
-// 2. Chạy nó ở Main
+// 2. Chạy luồng ở hàm main
 public class Main {
     public static void main(String[] args) {
         MyWorker t1 = new MyWorker();
-        t1.start(); // BẤM NÚT START ĐỂ BẮT ĐẦU VÒNG LUÂN HỒI
+        t1.start(); // Gọi start() để bắt đầu luồng mới
     }
 }
 ```
-**Khuyết điểm Chí Mạng:** Ngôn ngữ Java CẤM Đa Kế Thừa Class (Không Thể Có 2 Bố). Nếu `MyWorker` đã lỡ kế thừa `Thread`, nó CẢ ĐỜI KHÔNG THỂ KẾ THỪA class nào khác (Vd: `class MyWorker extends Employee, Thread` ➔ Báo Lỗi Compile). 
+**Khuyết điểm:** Ngôn ngữ Java không hỗ trợ đa kế thừa đối với lớp (không thể kế thừa từ nhiều lớp cùng lúc). Nếu `MyWorker` đã kế thừa lớp `Thread`, nó không thể kế thừa bất kỳ lớp nào khác (Ví dụ: `class MyWorker extends Employee, Thread` sẽ gây lỗi biên dịch).
 
-### 2.2. Cách 2: Bọc Cốt Giao Diện `java.lang.Runnable` (Cách Chuẩn Mực Vàng)
-Tách rời Cỗ Máy Động Cơ (Thread) và Khối Lượng Hành Lý Cần Chở (Runnable Task).
+### 2.2. Cách 2: Thực thi giao diện `java.lang.Runnable` (Cách tiêu chuẩn)
+
+Cách này tách biệt giữa luồng (Thread) và tác vụ cần thực thi (Runnable task).
 
 ```java
-// 1. Gắn Huy Hiệu Công Việc Runnable
+// 1. Thực thi giao diện Runnable
 class MyTask implements Runnable {
     @Override
     public void run() {
-        System.out.println("Công Việc 2 Quét Nhà: " + Thread.currentThread().getName());
+        System.out.println("Công việc 2 đang chạy: " + Thread.currentThread().getName());
     }
 }
 
-// 2. Chạy nó ở Main
+// 2. Chạy luồng ở hàm main
 public class Main {
     public static void main(String[] args) {
-        MyTask task = new MyTask(); // Khối Hành Lý
-        Thread t2 = new Thread(task); // Quăng Hành Lý Vào Thùng Của Động Cơ
-        t2.start(); // Khởi Động Động Cơ Mới!
+        MyTask task = new MyTask(); // Tác vụ cần thực thi
+        Thread t2 = new Thread(task); // Truyền tác vụ vào luồng
+        t2.start(); // Khởi động luồng mới
     }
 }
 ```
-**Ưu Điểm Vĩ Đại:**
-- Vì Java Cho Phép Implement Hàng Vạn Interface Cùng Lúc. Class `MyTask` có thể Tha Hồ Kế Thừa Bố `Employee` và Implement Thêm Interface `Serializable`, Cực Kỳ Linh Hoạt (Mở Đường Kiến Trúc).
-- Tách Biệt Nhiệm Vụ Rõ Ràng. Đối Tượng Bọc Code Làm Việc (Task) Không Dính Dáng Chết Vào Cỗ Máy Phân Luồng (Thread Engine). Đây Là Tiền Đề Cực Lớn Để Đẩy Code Này Vào Lõi **ThreadPool** Hiện Đại Phân Phát Rác.
+**Ưu điểm:**
+- Do Java cho phép một lớp thực thi (implement) nhiều giao diện cùng lúc, lớp `MyTask` có thể kế thừa từ một lớp khác (như `Employee`) và đồng thời thực thi thêm các giao diện khác (như `Serializable`). Điều này mang lại sự linh hoạt cao trong thiết kế kiến trúc phần mềm.
+- Tách biệt nhiệm vụ rõ ràng. Đối tượng chứa logic thực thi (tác vụ) được tách biệt khỏi cơ chế quản lý luồng (lớp Thread). Đây là tiền đề quan trọng để sử dụng các công cụ quản lý luồng hiện đại như **ThreadPool**.
 
-### 2.3. Cách 3: Kỷ Nguyên Lambda (Java 8+)
-Vì `Runnable` là 1 Functional Interface (Chỉ Có 1 Hàm Duy Nhất Mồ Côi `run()`). Mọi Dòng Code Cồng Kềnh Khai Báo Ở Trên Được Tiêu Diệt Thành 1 Dòng Tuyệt Cú:
+### 2.3. Cách 3: Sử dụng biểu thức Lambda (Java 8+)
+
+Vì `Runnable` là một Functional Interface (chỉ có một phương thức trừu tượng duy nhất là `run()`), ta có thể sử dụng biểu thức Lambda để viết mã ngắn gọn hơn:
 
 ```java
 Thread t3 = new Thread(() -> {
-    System.out.println("Lambda Chém Gió Tốc Độ: " + Thread.currentThread().getName());
+    System.out.println("Chạy luồng với Lambda: " + Thread.currentThread().getName());
 });
 t3.start();
 ```
 
 ---
 
-## 3. Internal Mechanism (Bí Mật Tầng Ngầm Móng Lệnh `start()`)
+## 3. Internal Mechanism (Cơ chế hoạt động bên trong lệnh `start()`)
 
-Đây là Trọng Tâm Đắt Giá Nhất Bài Này!
-**CẤU TRÚC KINH ĐIỂN CỦA ĐẠI CHIẾN `start()` VS `run()`**.
+Đây là điểm quan trọng nhất của bài viết:
+**Sự khác biệt giữa `start()` và `run()`**.
 
-Giả Sử Thằng Thực Tập Gõ Bậy Bạ Code Này Vào Hệ Thống Trọng Yếu:
+Giả sử bạn có đoạn mã sau:
 ```java
 Thread t = new Thread(() -> {
-    System.out.println("Ta Làm Vua Tên Là: " + Thread.currentThread().getName());
+    System.out.println("Đang chạy trong luồng: " + Thread.currentThread().getName());
 });
-t.run(); // LẬP TRÌNH VIÊN THỰC TẬP GÕ HÀM run() THAY VÌ start()!!!
+t.run(); // Gọi phương thức run() thay vì start()
 ```
-Máy Tính Có Chạy Không? **CÓ! ĐOẠN CODE BÊN TRONG VẪN IN RA BÌNH THƯỜNG KHÔNG VĂNG 1 EXCEPTION NÀO HẾT.**
-Vậy Lỗi Ở Đâu? Lỗi Nằm Ở Chỗ **NÓ CHẠY BẰNG LUỒNG MAIN CŨ (LUỒNG GỐC), CHỨ KHÔNG ĐẺ RA LUỒNG MỚI!** Kết Cục: Mọi Thứ Bị Nghẽn Nối Đuôi Chặn Đứng Nhau, Mọi Lỗ Nỗ Lực Thiết Kế Code Đa Luồng Đổ Sông Đổ Biển Thành Đơn Luồng (Chậm Tắc Ngộp Hệ Thống).
+Đoạn mã này có chạy không? **Có, mã bên trong vẫn thực thi bình thường mà không gây ra bất kỳ ngoại lệ nào.**
+Vậy vấn đề nằm ở đâu? Vấn đề là **nó sẽ được thực thi trên luồng hiện tại (luồng gọi, thường là luồng `main`), chứ không tạo ra một luồng mới!** Kết quả là, mọi thao tác sẽ diễn ra tuần tự thay vì đồng thời, làm mất đi mục đích của lập trình đa luồng và có thể gây tắc nghẽn hệ thống.
 
-### Bí Mật Mã Cấp Nhân (C Code) Móc Lưng Java Thread
-Khi Gọi Lệnh `start()`. Mã Nguồn Mở Hotspot JVM (JDK 8) Có Viết Gì?
+### Cơ chế mã gốc (Native code) của Java Thread
+
+Khi gọi phương thức `start()`, mã nguồn của Hotspot JVM (JDK 8) có cấu trúc như sau:
 ```java
 public synchronized void start() {
     if (threadStatus != 0) throw new IllegalThreadStateException();
     // ...
-    start0(); // GỌI LỆNH JNI (Native Method)
+    start0(); // Gọi phương thức native (JNI)
 }
 
 private native void start0(); 
 ```
-Lệnh `start0()` Kêu Réo Thẳng Xuống Phía Ngôn Ngữ C / C++ Nằm Dưới Đáy Máy Ảo JVM. Ở Dưới Đó Nó Viết Code Gọi Hàm Phân Thân Luồng Của Hệ Điều Hành Windows/Linux (Vd Hàm `pthread_create()` Hoặc `CreateThread()`). 
-Chỉ Khi Lệnh C Này Chạy Xong. HĐH Mới Cắt Cấp Cho Java Một Lãnh Địa Khung Cắt Chạy Chéo Nhau Cấp OS. Rồi Thằng HĐH Mới Ngầm Chọt Tay Bấm Gọi Ngược Lại Cái Hàm `run()` Nằm Trơ Trọi Ở Phía Trên Java Bạn Cung Cấp Để Thả Dữ Liệu Chạy Xoáy. 
-👉 ĐÓ LÀ LÝ DO Bạn KHÔNG THỂ Bấm Nút Hàm Tĩnh Chết Gốc Mảng Trắng Trơn Bằng Tay Được. 
+Phương thức `start0()` sẽ gọi xuống tầng mã C/C++ của máy ảo JVM. Tại đây, nó sẽ sử dụng các hàm của hệ điều hành (như `pthread_create()` trên Linux hoặc `CreateThread()` trên Windows) để yêu cầu cấp phát và tạo một luồng cấp hệ điều hành (OS thread). 
+Chỉ khi hệ điều hành hoàn tất việc tạo luồng mới, JVM mới gọi lại phương thức `run()` của đối tượng Java trên chính luồng mới được tạo ra.
+👉 Đó là lý do bạn **không được gọi trực tiếp phương thức `run()`** nếu muốn thực thi mã trên một luồng mới.
 
 ---
 
-## 4. Performance Analysis (Cơn Bão Overhead Bố Rác)
+## 4. Performance Analysis (Phân tích hiệu suất và chi phí tạo luồng)
 
-Tạo Thread Khổ Sở Tới Mức Nào Về Mặt Cắt Giấy Tờ OS?
-1. **Memory Cấp Phát Khủng:** Vừa Khởi Động `new Thread()`. Chỗ Này Mất 1MB RAM Trống Cắm Xuống Bãi Stack Chờ (Để Nhỡ Nó Gọi Hàm Đệ Quy Sâu). 
-2. **Chi Phí Syscall Bò Chậm:** Gọi Hàm Xuống C OS Mất Vài Mili Giây Ép Treo Lệnh. Nếu Bạn Bắn Vào 10,000 Request Mới Tạo 10,000 Luồng, Việc Xin Phép Giấy HĐH Tốn CPU Khủng Khiếp, Đè Bẹp Hoàn Toàn Tốc Độ Của Thằng Request. 
-3. Hậu Quả Áp Dụng: Ngày Nay KHÔNG AI Đi Gọi Hàm Tạo Cổ Hủ Này Trực Tiếp Bằng Tay Ở Mảng App Sản Xuất Production Rộng Rãi. Mọi Bước Đi Bắt Buộc Đổi Về Hệ Thống Lò Bơm **ExecutorService (ThreadPool)** Chuẩn Bị Sẵn Lính Bơm Vào. (Khái niệm Phân Tích Bài Sau).
+Việc khởi tạo một luồng mới tiêu tốn nhiều tài nguyên của hệ điều hành:
+1. **Chi phí bộ nhớ:** Khi khởi tạo `new Thread()`, hệ điều hành cần cấp phát một lượng bộ nhớ (thường khoảng 1MB) cho không gian stack của luồng.
+2. **Chi phí gọi hệ thống (System call):** Việc giao tiếp với hệ điều hành thông qua native call sẽ tiêu tốn thời gian. Nếu bạn tạo một luồng mới cho mỗi yêu cầu xử lý (ví dụ: tạo 10,000 luồng cho 10,000 requests), chi phí chuyển đổi ngữ cảnh (context switching) và quản lý tài nguyên của hệ điều hành sẽ làm giảm hiệu năng hệ thống một cách đáng kể.
+3. **Thực tiễn áp dụng:** Trong các ứng dụng thực tế trên môi trường production, người ta hiếm khi tạo luồng trực tiếp bằng cách gọi `new Thread()`. Thay vào đó, lập trình viên sử dụng **ExecutorService (ThreadPool)** để tái sử dụng luồng và quản lý tài nguyên hiệu quả hơn (khái niệm này sẽ được phân tích trong các bài sau).
 
 ---
 
-## 5. Comparison Table (Đấu Trường So Sánh Cách Tạo Luồng)
+## 5. Comparison Table (Bảng so sánh các cách tạo luồng)
 
-| Tiêu chí | Kế thừa lớp `Thread` (Extend) | Đóng bọc `Runnable` (Implement) |
+| Tiêu chí | Kế thừa lớp `Thread` (Extend) | Thực thi `Runnable` (Implement) |
 |----------|-------------------------------|---------------------------------|
-| Thiết kế Cấu trúc | Cứng ngắc. Khóa chết đường Cưới Cha Khác do Java Cấm Đa Kế Thừa. | Siêu Uyển Chuyển (Composition). Thoải Mái Cưới Ai Tùy Thích. |
-| Phân mảnh Rác Sinh Chế | Dính Chết Chặt Nhiệm Vụ Vào Động Cơ Chạy Luồng (Coupling Nặng). | Hành Lý Công Việc Tách Rời Hẳn Động Cơ Đu Đẩy Mượt Cáp (Loosely Coupled). |
-| Trọng Lực Bơm Xoáy ThreadPool | Chết Dính Tịt. Lò Đúc Không Nhận Thùng Có Máy Tự Động. | Lò Đúc ThreadPool Bơm Nát Hàng Ngàn Gói Chờ Mượt Mà. Mọi Hàm API Của Java Phải Đút Hộp Runnable Này Trơn Láng. |
+| Thiết kế kiến trúc | Kém linh hoạt do Java không hỗ trợ đa kế thừa đối với lớp. | Linh hoạt cao (Composition). Cho phép lớp thực thi kế thừa từ lớp khác. |
+| Mức độ liên kết | Tác vụ bị gắn chặt vào cơ chế quản lý luồng (Coupling cao). | Tác vụ và cơ chế thực thi luồng được tách biệt (Loosely coupled). |
+| Khả năng sử dụng ThreadPool | Khó áp dụng trực tiếp vào ThreadPool. | Tương thích tốt. Các hàm API của Java (như ExecutorService) đều nhận tham số là các đối tượng Runnable. |
 
 ---
 
-## 6. Interview Questions
+## 6. Interview Questions (Câu hỏi phỏng vấn)
 
-**1. [Deep] Bạn Nhìn Thấy Đoạn Code Này Chạy Báo Bug OOM Treo Màn Hình. Bạn Khóc Giải Cứu Thế Nào Khi Bạn Hiểu Thread 1 Lệnh Và Gọi Main? Đoạn Lệnh `t.run()` Ngang Hàm Main Đó Nếu Nó Lặp `while(true)` Thì Đoạn Code B Bên Dưới `t.run()` Có Bao Giờ Được Chạy Không?**
-- **Mục đích của câu hỏi:** Sai Lầm Run Và Start Cực Độc Sóng Bẫy Treo Code Main Ẩn.
-- **Giải thích / Trả lời:** Nếu Lập Trình Viên Đánh Trượt Khớp Tay Bấm Nút Gọi Nhầm Hàm Cùi Trơn Đuột Bụng Bỏ Khóa `t.run()` Vào Lõi. Nó Trực Tính KHÔNG HỀ Tạo Luồng Mới Nào Cả. Luồng Mẹ MAIN Chạy Tới Dòng Đó Bị Bơm Xoáy Đổ Rác Lao Chìm Hẳn Vào Vòng Lặp Vô Cực Nằm Trọn Ở Trong Hàm Run Đó Mãi Mãi Vĩnh Viễn Treo Không Lối Thoát Lộ Điện. Code Mọi Đoạn Dòng Logic Hệ Thống Ở Ngay Dưới Dòng Chặn Đó Vĩnh Viễn Cúp Điện Tịt Đen Cấm Bước Vào Cửa Lên Kế Hoạch.
-Cách Cứu Cực Dễ: Mở Máy Sửa Rõ Lệnh `t.run()` Biến Hóa Phép Về Đúng Quy Chế Của OS Khai Trận Cờ Hiệu Phân Nhanh Bằng Lệnh Dốc Đỉnh Mã Đóng Tự Động Đảo Nhịp Nén Cắt Lớp Phôi OS: `t.start()`. Lúc Này Luồng Mới Rẻ Cây Chạy Nhánh Của Nó. Luồng Main Mẹ Đi Qua Bước Phăng Phăng Gõ Vào Lõi Cụm Chạy Phía Dưới Xuyên Suốt Hệ Dây.
+**1. [Deep] Nếu bạn nhầm lẫn và gọi `t.run()` thay vì `t.start()`, và đoạn mã bên trong phương thức `run()` là một vòng lặp vô hạn `while(true)`, điều gì sẽ xảy ra với luồng chính (main thread) và các đoạn mã bên dưới?**
+- **Mục đích của câu hỏi:** Kiểm tra sự hiểu biết về rủi ro khi gọi sai phương thức `run()` thay vì `start()`.
+- **Giải thích / Trả lời:** Nếu bạn gọi `t.run()`, Java không tạo luồng mới mà sẽ chạy phương thức này trực tiếp trên luồng hiện tại (luồng `main`). Vì phương thức `run()` chứa vòng lặp vô hạn, luồng `main` sẽ bị mắc kẹt tại đó vĩnh viễn (blocking). Bất kỳ đoạn mã logic nào bên dưới lời gọi `t.run()` sẽ không bao giờ được thực thi. Cách giải quyết là sửa đổi lời gọi thành `t.start()`, khi đó hệ điều hành sẽ tạo luồng mới xử lý vòng lặp, và luồng `main` sẽ tiếp tục chạy bình thường xuống các dòng mã phía dưới.
 
-**2. [System Design] Tại Sao Thiết Kế Của Mọi Cuốn Sách Giáo Khoa Lịch Sử Cao Cấp Nhất Cuộc Đời Clean Code OOP Nhấn Trọng Điểm Đi Dập Khóa `Runnable` Tuyên Chiến Hạ Lệnh Tiêu Hủy Việc Gắn Cắm Code Trược Kế Thừa Kéo Đuôi Lớp Luồng Thread Vào Đít Lớp Hiện Trạng Của Ứng Dụng Khách Hàng Mình Viết (Ví Dụ Thằng Chuyển Phân Tích Tính Tiền Nợ Hóa Đơn Lương `class SalaryCalculator extends Thread`)?**
-- **Mục đích của câu hỏi:** Nguyên Tắc Clean Architecture Kép Gắn (Composition over Inheritance).
-- **Giải thích / Trả lời:** Thẩm mỹ Kiến Trúc: Lớp `SalaryCalculator` Bản Ngã Là Kẻ Tính Tiền Kế Toán Toán Học Logic Nghiệp Vụ Chứ Nó Không Có Sinh Ra Hình Trái Cây Luồng Thread Của Máy Tính Ảo Hệ Điều Hành Nhúng Mạng Điện. Bắt Ép Ép Trái Nợ Kế Toán Của Kế Toán Trở Thành Đứa Con Trực Tiếp Của Dòng Máu Mẹ Máy Xúc Phân Luồng Thread Hệ Cứng Là Vi Phạm Cốt Lõi Tách Trách Nhiệm SRO (Single Responsibility Principle) Đấm Thẳng Phá Bỏ Sức Mạnh Tách Rời. Đóng `Runnable` Ép Code Nhiệm Vụ Vô Đúng Quy Chế Trách Nhiệm. Về Sau Nhạc Trưởng Quẳng Nắm Gói Này Vô Pool Khác Dễ Dàng Không Bị Khóa Thắt Tròng Cổ.
+**2. [System Design] Tại sao các nguyên tắc thiết kế phần mềm sạch (Clean Code/OOP) lại khuyến khích sử dụng `Runnable` thay vì kế thừa lớp `Thread` (ví dụ, không nên viết `class SalaryCalculator extends Thread`)?**
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về nguyên tắc thiết kế Composition over Inheritance và Single Responsibility Principle (SRP).
+- **Giải thích / Trả lời:** Lớp `SalaryCalculator` có bản chất là xử lý logic nghiệp vụ, nó không phải là một luồng (thread). Việc ép một lớp nghiệp vụ kế thừa trực tiếp từ cơ chế quản lý luồng `Thread` của hệ thống là vi phạm nguyên tắc Đơn trách nhiệm (Single Responsibility Principle). Thay vào đó, thực thi `Runnable` cho phép đóng gói logic nghiệp vụ vào một tác vụ độc lập, giúp tách biệt trách nhiệm rõ ràng. Về sau, ta có thể dễ dàng chuyển giao các tác vụ này cho một ThreadPool quản lý mà không bị giới hạn về mặt kiến trúc.
 
-**3. [Basic] Tạo Thread Bằng Lambda Rất Đẹp Vòng Chữ Gắn Khớp. Nhưng Có Thể Bấm Gọi 2 Lần Hàm Khởi Rung Chạy Nhảy `start()` Ở Đúng 1 Thread Lambda Đẹp Trắng Ấy Mở Rộng 2 Luồng Không Bắn Nhau Bug Gãy Hay Rụng Exceptions Gì Xảy Bơm Lên Cảnh?**
-- **Mục đích của câu hỏi:** Trạng Thái Vòng Lặp Cuộc Đời.
-- **Giải thích / Trả lời:** KHÔNG. Ăn Trọn Máy Ném Vỡ Kính Rụng Dây Phanh `IllegalThreadStateException`. Mỗi Trái Object Thread Tạo Dù Rụng Hay Lambda Bơm Bọc Thì Chỉ Mang Đúng Trọng Số Mệnh Bấm `start()` 1 Lần Duy Nhất Đi Thẳng Theo Sợi Đời Nó. Cố Xoáy 2 Lần Máy Chặn Vỡ Mặt! 
+**3. [Basic] Có thể gọi phương thức `start()` hai lần trên cùng một đối tượng luồng (Thread) để tạo ra hai luồng không? Điều gì sẽ xảy ra?**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức về trạng thái và vòng đời của luồng.
+- **Giải thích / Trả lời:** Không thể. Việc gọi `start()` hai lần trên cùng một đối tượng Thread sẽ ném ra ngoại lệ `IllegalThreadStateException`. Mỗi đối tượng Thread chỉ đại diện cho một luồng hệ thống duy nhất và chỉ có thể được khởi động một lần. Nếu muốn chạy lại luồng hoặc tạo một luồng mới, bạn phải khởi tạo một đối tượng Thread mới hoàn toàn.
 
-## 7. Exercises
+## 7. Exercises (Bài tập)
 
-- **Basic:** Tạo Dòng Class Code Kế Thừa Trực Tiếp Bố Thread Chạy Vòng 3 Lần Ghi Ra Chuỗi In. Tạo Khối Thứ 2 Bằng Áo Bọc Giao Diện Lambda Tròn Vuông Chạy Vòng Đan Chéo Nhau Dưới Code Thằng Main Thả Xuất Bấm Nút Lệnh Hàm Còi Khởi Tạo `start()`. In Cùng Khúc Gộp Thread.currentThread().getName() Để Xem Tốc Độ Thằng Nào Chạy Mượt Móng Chéo Rối Loạn Mắt.
-- **Implementation:** Chọc Quấy Lệnh Xóa Bấm Rỗng Kẻ Đuôi Gọi Run Trống Chạy Đè Xem Số Đếm Bằng Đôi Mắt Rõ Sự Kẹt Hàng Cứng Chết Hóc Của Kẻ Kẹt Phím Hàm Rỗng Cửa Mẹ Của Nó Bị Block Không Quát Tháo Báo Hại Lỗi Cả. 
+- **Cơ bản:** Tạo một lớp kế thừa trực tiếp từ `Thread` và một lớp sử dụng biểu thức Lambda với `Runnable`. Cả hai luồng sẽ in ra tên luồng hiện tại bằng `Thread.currentThread().getName()` ba lần. Khởi động cả hai luồng bằng lệnh `start()` trong hàm `main` và quan sát thứ tự xuất dữ liệu để hiểu về tính đồng thời.
+- **Thực hành kiểm chứng lỗi:** Viết một chương trình trong đó gọi hàm `run()` của một đối tượng Thread (chứa vòng lặp lớn) từ luồng `main`, và đặt một lệnh in thông báo (ví dụ `System.out.println("Kết thúc")`) ngay bên dưới. Quan sát việc thông báo không bao giờ được in ra để hiểu cách luồng `main` bị kẹt. Sau đó sửa lại thành lệnh `start()` để thấy sự khác biệt.
 
 ## 8. References & Cross References
 - **See Also:** [165-Thread-Lifecycle.md](165-Thread-Lifecycle.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md).

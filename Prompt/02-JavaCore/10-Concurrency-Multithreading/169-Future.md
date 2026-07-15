@@ -11,111 +11,111 @@ Java Version:
   - 1.5 (Concurrency API)
 ```
 
-# 169 - Vé Chờ Kết Quả Tương Lai (Future Interface) (Bản Bách Khoa Toàn Thư)
+# 169 - Future Interface
 
 ## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu bạn bước vào Tiệm Trà Sữa (ThreadPool) đông nghịt khách, đặt 1 ly Trà Cầu Vồng (1 Tác vụ `Callable`). Thu ngân không thể bắt bạn Đứng Chôn Chân Cứng Ngắc Ở Quầy để chờ nhận ly trà, vì như thế những người phía sau sẽ bị Kẹt (Nghẽn CPU). Thu ngân sẽ in cho bạn **1 Tờ Biên Lai In Số Thứ Tự (Future)**. Cầm Tờ Biên Lai Này, Bạn Có Thể Tự Do Ra Bàn Chơi Game, Khi Nào Xong Bạn Đem Tờ Biên Lai Đến Đổi Lấy Ly Trà Sữa.
-Đó chính xác là sứ mệnh của `java.util.concurrent.Future<V>`. Kết thúc chương này, bạn BẮT BUỘC phải làm chủ cách dùng Tờ Biên Lai Kì Diệu Này: Cách lấy đồ `get()`, cách Hủy Lệnh Giữa Chừng `cancel()`, và Những Khuyết Điểm Lịch Sử Kinh Hoàng Của Nó (Lý do `CompletableFuture` ra đời sau đó).
+Hãy tưởng tượng khi bạn đặt hàng tại một quán nước đông khách (tương đương với việc submit một tác vụ `Callable` vào `ThreadPool`). Thu ngân sẽ không yêu cầu bạn phải đứng chờ tại quầy cho đến khi thức uống hoàn thành, vì điều đó sẽ gây tắc nghẽn hàng đợi (tương tự như nghẽn luồng CPU). Thay vào đó, thu ngân cung cấp cho bạn một **biên lai có số thứ tự (đại diện cho `Future`)**. Bạn có thể làm việc khác trong lúc chờ, và khi tác vụ hoàn tất, bạn mang biên lai đến để nhận kết quả.
 
-## 2. Interface Hierarchy & API Lõi (Mổ Xẻ Đỉnh Băng)
+Đây chính là mục đích ra đời của `java.util.concurrent.Future<V>`. Trong chương này, bạn sẽ học cách sử dụng `Future` để: truy xuất kết quả với `get()`, hủy bỏ tác vụ đang thực thi với `cancel()`, cũng như hiểu rõ những hạn chế của nó (lý do dẫn đến sự ra đời của `CompletableFuture`).
 
-`Future` là một Interface Cực Kì Cô Đọng Chứa ĐÚNG 5 Phương Thức Vàng:
+## 2. Interface Hierarchy & API Lõi (Cấu trúc và API cốt lõi)
+
+`Future` là một interface ngắn gọn bao gồm 5 phương thức chính:
 
 ```java
 public interface Future<V> {
-    // 1. Phép Thuật Rút Đồ (Chặn Đứng Băng)
+    // 1. Lấy kết quả (Blocking)
     V get() throws InterruptedException, ExecutionException;
     V get(long timeout, TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException;
 
-    // 2. Phép Thuật Hủy Lệnh Trảm Bỏ
+    // 2. Hủy tác vụ
     boolean cancel(boolean mayInterruptIfRunning);
 
-    // 3. Phép Thuật Thăm Dò
+    // 3. Kiểm tra trạng thái
     boolean isCancelled();
     boolean isDone();
 }
 ```
 
-## 3. Deep Dive into Methods (Mổ Xẻ Các Chiêu Thức Tác Chiến)
+## 3. Deep Dive into Methods (Chi tiết các phương thức)
 
-### 3.1. Kẻ Hút Sinh Mạng `get()`
-Đây Là Lệnh Cực Kỳ Đáng Sợ. Khi Sợi Luồng Main Của Bạn Trút Lời Gọi `future.get()`. 
-**Hậu quả:** 
-- Nếu Ly Trà Sữa (`Callable`) Ở Dưới Đáy Xưởng Đã Làm Xong ➔ Trả Kết Quả Về Ngay Tức Khắc. Không Mất Gì.
-- Nếu Ly Trà Sữa **CHƯA LÀM XONG**: Luồng Main Bị Tắt Nhấp Nháy Hô Hấp, Rớt Thẳng Xuống Vực Trạng Thái Chờ Hóa Thạch **`WAITING`**. Hệ Điều Hành Cắt Hoàn Toàn Điện Năng Xử Lý Khỏi Luồng Main. Cho Đến Khi Máy Đúc Xưởng Thả Data Lên Xong Nhấn Chốt Thì Nó Mới Được Bật Điện Đánh Thức Dậy Rút Dữ Liệu Chạy Khúc Dưới Mạch Code Mới. 
-👉 Dùng Bừa Bãi Ở Nhầm Chỗ, Bạn Sẽ Biến Thiết Kế Đa Luồng Của Mình Quay Ngược Lại Thành Thiết Kế Đơn Luồng (Chặn Đứng Nhau Chết Cứng).
+### 3.1. Phương thức get() (Chờ đợi đồng bộ)
+Phương thức này sẽ chặn (block) luồng đang gọi nó. Khi luồng chính (Main Thread) gọi `future.get()`:
+**Kết quả thực thi:**
+- Nếu tác vụ (`Callable`) đã hoàn thành: Kết quả được trả về ngay lập tức.
+- Nếu tác vụ **chưa hoàn thành**: Luồng chính sẽ bị đưa vào trạng thái **`WAITING`**. Hệ điều hành sẽ tạm ngưng cấp phát CPU cho luồng này cho đến khi tác vụ nền hoàn thành, lúc đó luồng chính mới được đánh thức để nhận kết quả và tiếp tục thực thi.
+👉 Nếu sử dụng `get()` không hợp lý, bạn có thể vô tình biến chương trình đa luồng của mình thành đơn luồng vì các luồng sẽ liên tục phải chờ đợi lẫn nhau (blocking).
 
-### 3.2. Cây Cầu Rút Cứu Rỗi `get(timeout, TimeUnit)`
-Để tránh thảm họa Hệ Thống Sập Chết Đứng Chờ 10 Năm Lúc DataBase Cháy Mạng Lủng. Lệnh Này Là Bắt Buộc. 
-Gọi `future.get(5, TimeUnit.SECONDS)`. Nếu Qua 5 Giây Nhạc Trưởng Không Bưng Data Về Được Bàn. Máy Chặn Hất Hủy Bom Lỗi Ném Khét `TimeoutException` Chặt Đứt Kết Nối Trở Mạng Để Main Chạy Bắn Qua Phân Nhánh Xử Lý Lỗi Khẩn Cấp Báo Lên Màn Hình Dọc "Vui Lòng Tải Lại Lâu!". 
+### 3.2. Phương thức get(timeout, TimeUnit) (Chờ có giới hạn thời gian)
+Để tránh tình trạng hệ thống bị treo vô thời hạn (ví dụ khi có lỗi mạng hoặc cơ sở dữ liệu không phản hồi), bạn nên sử dụng phương thức `get` có giới hạn thời gian.
+Ví dụ: `future.get(5, TimeUnit.SECONDS)`. Nếu sau 5 giây tác vụ chưa hoàn tất, một ngoại lệ `TimeoutException` sẽ được ném ra. Điều này giúp luồng chính thoát khỏi trạng thái chờ đợi, qua đó có thể xử lý lỗi hoặc thông báo cho người dùng thay vì treo toàn bộ hệ thống.
 
-### 3.3. Quyền Chém Chết Nửa Đời Lính Bằng `cancel()`
-Nếu Bạn Chờ Lâu Quá Mà Khách Chửi. Bạn Tới Bấm Gọi `future.cancel(true)`. 
-Tham Số Khốc Liệt:
-- `cancel(false)`: Nếu Thằng Pha Chế Đã Rót Dở Ly Trà (Đang Trong CPU Cày Hàm Call Giữa Code), Bạn Sẽ Không Bắn Đạn Giết Nó Lửa Máu Gãy Dòng. Mà Bạn Cứ Cắn Răng Chờ Lặng Nó Pha Hết Ly. Phiếu Biên Lai Coi Như Bạn Đã Hủy Không Nhận (Sẽ Tự Thải Bỏ Khi Xong Sọt Rác Đựng Bọt). Chống Phá Banh Cấu Trúc Hệ Máy Đang Ghi Dữ Liệu Bank. 
-- `cancel(true)`: Rút Dao Chém Đứt Cổ Thằng Sợi Cày Xoáy (`mayInterruptIfRunning`). Nếu Nó Đang Đợi Tín Hiệu Chặn Ngủ Sleep Chờ Tệp Gốc Nhanh Chặn Mạng, Bắn Tia Rét Đánh Trảm Bứt Ngang Sinh Ra Thể `InterruptedException` Ở Giữa Sọt Code Call Của Hắn Lệnh Ép Hắn Bỏ Giỏ Ly Trà Bay Khỏi Sợi Kết Thúc Tức Tốc 1 Mili Giây Cứu Hệ Thống Bỏ Cuộc Gọi Quá Tải Chống Kẹt Băng OOM Toàn Thể Web Cấm Truy Cập Ám Ngầm Hốc RAM Trực Vụt Khởi Trào Mốc! (Ngoại Trừ Nó Cố Đấm Không Bắt Chờ Mà Gõ Bảng Dòng Vòng Quét Liên Hồi Tốc Băm Bit Vỏ Thì Tia Interrupt Nháy Chỉ Vạch 1 Dòng Cờ Flag Đỏ Trên Não Nó - Đòi Nó Tự Kiểm Tra Mà Nhả Động Cơ Ra. Còn Không Nó Sẽ Trâu Bò Chạy Tiếp Cướp CPU Lì Lợm!). 
+### 3.3. Hủy tác vụ với cancel(boolean)
+Khi cần hủy một tác vụ đang chờ hoặc đang chạy, ta gọi `future.cancel()`.
+Ý nghĩa của tham số `mayInterruptIfRunning`:
+- `cancel(false)`: Nếu tác vụ đã bắt đầu chạy, nó sẽ không bị ngắt ngang mà vẫn tiếp tục thực thi cho đến khi hoàn thành. Tuy nhiên, `Future` sẽ được đánh dấu là đã hủy và kết quả của nó sẽ bị bỏ qua. Việc này giúp đảm bảo an toàn cho các thao tác không thể bị gián đoạn (ví dụ: ghi dữ liệu vào cơ sở dữ liệu).
+- `cancel(true)`: Hệ thống sẽ cố gắng ngắt tác vụ ngay lập tức bằng cách gửi tín hiệu ngắt (`Thread.interrupt()`) đến luồng đang thực thi. Nếu tác vụ đang ở trạng thái chờ (ví dụ: `Thread.sleep()` hoặc chờ I/O), nó sẽ lập tức ném ra `InterruptedException` và kết thúc. Nếu tác vụ đang thực hiện các tính toán nặng (CPU-bound) mà không tự kiểm tra trạng thái ngắt (thông qua `Thread.currentThread().isInterrupted()`), nó vẫn có thể tiếp tục chạy cho đến khi hoàn thành, mặc dù `Future` đã đánh dấu là bị hủy.
 
 ---
 
-## 4. Internal Execution Flow (Bí Mật Đáy Túi Của Lò Sinh)
+## 4. Internal Execution Flow (Luồng thực thi bên trong)
 
-Ai Đã Gắn Trả Túi Rỗng Lên Phiếu Này?
-Mọi Câu Viết Đều Điển Hình Chặn Rõ Từ Hệ Thống **ThreadPoolExecutor**:
+Khi bạn submit một tác vụ vào `ThreadPoolExecutor`, quá trình diễn ra như sau:
 ```java
-// Main Cầm Lệnh:
-Future<String> receipt = pool.submit(myCallableTask);
+// Từ luồng Main:
+Future<String> future = pool.submit(myCallableTask);
 
-// Trong Bụng Thằng Bể Lội Kỹ Sư Già Pool:
+// Bên trong ThreadPoolExecutor:
 protected <T> RunnableFuture<T> newTaskFor(Callable<T> callable) {
-    return new FutureTask<T>(callable); // Bọc Callable Thành 1 Quả Vỏ Phiếu Rỗng Gắn Liền Máu
+    return new FutureTask<T>(callable); // Đóng gói Callable vào trong một đối tượng FutureTask
 }
 ```
-Lúc Nhiệm Vụ Bỏ Vào Dòng Xếp Hàng Chờ Lính Nhận Chạy. Cái Bạn Bắt Được Về Liền Vài Cấp Microsecond Trả Tức Tốc Là 1 Khối Vỏ Kẹp Tên Lõi Nhánh Mầm Rỗng Gắn. Đến Lúc Thằng Bể Worker Lính Hát Code Xong Chữ Trả Kết Quả Ra Đáy Của Vùng Return Call Kép. Lính Thả Result Đó Ập Xuống Lưu Vào Cái Biến Cất Dữ Nội Trong Trái Bụng Của Future. Từ Đó Nó Mới Bấm Hú Tiếng Còi Bắn Nhạc Kéo Main Dậy Húp `get()`.
+Khi tác vụ được đưa vào hàng đợi chờ thực thi, hàm `submit` sẽ trả về ngay lập tức một đối tượng `FutureTask` đại diện cho kết quả tương lai. Tại thời điểm này, đối tượng `Future` chưa có kết quả. Khi Worker Thread hoàn thành việc xử lý `Callable`, nó sẽ lưu kết quả vào bên trong đối tượng `FutureTask`. Lúc này, bất kỳ luồng nào đang bị chặn bởi hàm `get()` sẽ được đánh dấu là có thể thức dậy và nhận được kết quả.
 
 ---
 
-## 5. Memory Analysis (Bản Đồ Ném Lỗi Qua Kẽ Khe Hở Sập)
+## 5. Memory Analysis (Xử lý ngoại lệ)
 
-Hãy tưởng tượng 1 Nhiệm Vụ Thảm Họa Của Trái `Callable` Gây Tràn Rớt Đứt Lõi Mã Lỗi Bể Chia Tức `NullPointerException`. 
-- Giao Tranh Chết Lặng: Luồng Worker Lính Mất Xác Trượt Rách Lõi. 
-- Khối `Future` Hoạt Động Lọc Thu Trọn Mảnh Quái Thú Chết Rớt Khớp Đứt Răng Lỗi Exception Này Gói Kín Bỏ Xốp Bọc Vô Gói Quà Để Cất Góc Kho RAM Sống Lặng Im Mù Tịch (Im Lặng Như Ma). 
-- Bức Họa Main Kéo Nón: Chỉ Khi Main Nhạc Trưởng Trở Về Bàn Giật Dây Nón Mở Lấy Trà Sữa `receipt.get()`. Nắp Hộp Bung Ra Không Phải Trà Nhựa Mà Bắn Thẳng Đạn Bom Máu Chọc Họng Chôn Chặt Vô Tay Hàm Khởi Lôi Nhét Gọi Nhầm Main Ngay Lập Tức (`ExecutionException`). Đòi Trọn Mạng Khung Cổ Tượng Lỗi Lại Nhồi Try Catch. Thuyết Lý Tách Bãi Quét Mìn Tới Nhà Chờ Đợi Không Bắn Ngay Bàn Khách Là Chìa Khóa Cốt Tủy Phân Cấp Hoàn Hảo!
+Hãy tưởng tượng một tác vụ `Callable` trong quá trình thực thi ném ra một ngoại lệ (ví dụ: `NullPointerException`).
+- Khi Worker Thread gặp lỗi, nó sẽ không làm sập (crash) toàn bộ chương trình.
+- Thay vào đó, đối tượng `Future` sẽ bắt lấy ngoại lệ này và lưu nó trữ nội bộ. Trạng thái của tác vụ được đánh dấu là hoàn tất (bị lỗi).
+- Ngoại lệ này sẽ không được phát ra cho đến khi luồng chính gọi `future.get()`. Khi đó, phương thức `get()` sẽ ném ra `ExecutionException` bọc lấy nguyên nhân gốc (`getCause()`) của ngoại lệ ban đầu. Điều này giúp tách biệt rủi ro lỗi ra khỏi luồng Worker và yêu cầu luồng gọi (caller) phải sử dụng khối try-catch để chủ động xử lý kết quả trả về một cách an toàn.
 
 ---
 
-## 6. The 4 Fatal Flaws (Bốn Yếu Điểm Của Kỷ Nguyên Chờ)
+## 6. The 4 Fatal Flaws (Bốn nhược điểm của Future)
 
-`Future` Rất Tiên Tiến. Nhưng Tới Đời Sau Này Nó Bị Ruồng Bỏ Vì Nhóm 4 Yếu Điểm Thảm Khốc:
-1. **Không Thể Gắn Gọi Lệnh Nối Tiếp (Chaining Cấm)**: Bạn Không Thể Viết Code Cụm Nối: "Lấy Số Data Từ Bảng A Xong Nhét Nhất Vào Future Nhập Kéo Tới Bảng C Rồi Trình Diện Tổng Rằng Lúc Nào Kết Thúc". Future Cô Độc Rút 1 Vòng Trống Không Bóc Gọi Quá Tự Động Rẽ Nhánh Lùi Gọi Lại Nối Khúc (Asynchronous Callback Trắng Điểm Mù).
-2. **Khóa Đợi Không Né Lướt Băng Nghẽn Đứng Bàn**: Bắt Bạn Phải Phạt Hàm Kéo Hàm Code `get()` Khóc Hướng Block Chặn Chế Bắn Trôi Không Tranh Lội Đi Tìm. (Bắt Khách Ngồi Nhòm Ly Trà Mãi Mãi Mù Loa Thay Vì Khách Đi Rẽ Vườn Lấy Nhạc Nhịp Báo Thức Run Trả Chén Bánh Báo Về Zalo Tự Chạy Lên Nhận "Ly Số Mười Nước Của Khách Xong Nóng!").
-3. **Không Thể Gom Nhóm 10 Trái Future Gom Sổ Nhận (Combine Rỗng)**: Code Main Phải Tự Bắn Lồng Viết Trói `for` Kéo Chờ Chữ Đứt Khớp Đơ Block Đợi Trái Trẻ Gãy.
-4. **Không Có Thể Thao Túng Nóng Hỗ Trợ Đập Lệnh Chạy Báo Hủy Bẻ Hoàn Cầu Bằng Tay Vượt Tầm Chèn Trực (Manual Completion Cấm)**.
+Giao diện `Future` trong những phiên bản Java đầu có những điểm hạn chế lớn:
+1. **Không hỗ trợ nối chuỗi (Chaining)**: Bạn không thể cấu hình luồng công việc phức tạp như "lấy dữ liệu từ dịch vụ A, sau đó truyền vào dịch vụ B". `Future` không hỗ trợ callback bất đồng bộ để tự động kích hoạt tác vụ tiếp theo.
+2. **Thiếu cơ chế lắng nghe sự kiện (Non-blocking)**: Để lấy được kết quả, bạn buộc phải dùng phương thức `get()`, vốn sẽ làm chặn luồng gọi (blocking) cho đến khi tác vụ kết thúc. Nó không có cơ chế "báo cáo khi xong" (listeners).
+3. **Không hỗ trợ gom nhóm (Combining)**: Rất khó để chạy và gộp kết quả của nhiều đối tượng `Future` lại với nhau một cách dễ dàng. Bạn thường phải dùng vòng lặp và chờ từng `Future` kết thúc một cách tuần tự.
+4. **Không thể tự hoàn thành kết quả bằng tay (Manual Completion)**: Nếu có lỗi hệ thống hoặc bạn muốn chủ động hoàn tất một `Future` bằng một giá trị mặc định (fallback), API này không hỗ trợ.
 
-👉 Bốn Vết Hở Máu Mắt Bụng Này Tới Tận Cấp Máy **Java 8 `CompletableFuture`** Mới Chỉnh Nắn Giết Gốc Chữa Được Khỏe Mượt Trọn Đời Thành Đỉnh Cấp Vô Địch Web Server Phẳng Băng Tuyến Hút Xuyên Thấu Hoàn Hảo Hết Bệnh Rối! (Sẽ Trọng Tâm Cực Độ Phần Sau Bài Kế Cận Đó). 
+👉 Những thiếu sót này đã được khắc phục triệt để trong Java 8 với sự ra đời của **`CompletableFuture`**, một công cụ mạnh mẽ và toàn diện hơn cho lập trình bất đồng bộ.
 
 ---
 
 ## 7. Interview Questions
 
-**1. [Deep] Một Gói Job Bơm Vô Hồ Sôi Lính Đang Hát Gõ Mã Hấp Tấp Trải Chạy Call Bên Trong Quét Chữ For Trục Băm. Chợt Main Đấm Cấp Chữ Nút Khẩn Bóp Đứt Gãy Rỗng Kẹt Chạy Lệnh Hủy Dội Sóng `future.cancel(true)`. Thread Lính Chạy Rìa Xoáy Đáy Bụng Bể Worker Pool Sẽ Hủy Chặt Bỏ Chạy Chấm Dứt Giữa Đoạn Hay Không Bất Chấp? Giải Mật Hốc Nghẹn Cột Trụ Đỏ Khóa Nhớ Trục Lính Pool Là Tại Sao Không Rớt Ra Liền Mất Xác Nguội Kéo Sợi OOM Cháy Vẫn Hát Đứt Tai?**
-- **Mục đích của câu hỏi:** Hiểu Sự Phá Hủy Bất Bạo Lực Gọi Mềm (Interrupt Cooperative Mechanism).
-- **Giải thích / Trả lời:** `cancel(true)` Bắn Cờ Lệnh Báo Rung Ác Tính Tên Phép Chú Hệ `Thread.interrupt()` Nhảy Vút Trực Diện Vào Khung OS Của Thằng Lính Thread. 
-NẾU Bụng Lính Đang Rơi Kẹt Ở Ngã Chờ Đợi Phím Blocking (Đợi Nhập Xót Read Mạng Hoặc Đợi Nằm Ngủ Sleep). Lập Tức Bị Giết Chặt Nhát Cổ Chết Gãy Trào Máu Exception Đánh Nứt Chặn Hồi Kết. Sợi Ngắt Ngay Chữ. Ném Đi Xóa Thùng Rác Hoàn Dục Đất Lính Sống Gọi Ngược Bể Xong Viết Trả 
-NHƯNG NẾU Lính Đang Bận Mải Cuốc Rạc Cày Mảng Bit Quét While Tính Toán Cực Nặng Tốc 100% Core CPU Vòng Ngựa! Gió `Interrupt` Chỉ Gắn Đánh Dấu Sổ Sừng Trán Đỏ Flag Cho Nó Thôi! CPU Lõi Code Nó VẪN NGÔNG CUỒNG CUỐC CHẠY CHẶT TÍP Cho Tới Đáo Bờ Chạm Tường Hết Code Kéo Return Chết Tốc Vừa Gọi Chữ Rỗng Xóa Nghẽn Rác Block Sợi Code Mới Tức Chịu Quay Nghe. ĐÓ LÀ KIẾN TRÚC THÁNH VẬT: Ép Coder Phải Chủ Động Nhòm Cờ Xét Nhắc Dọn Chỗ (`Thread.interrupted()`) Chứ Đừng Mong Mỏi OS Rút Dao Găm Đập Rách Băng Máy Ghi Vỡ Data Không Kịp Đóng Ngàm Khung File Log! 
+**1. [Deep] Khi một tác vụ đang thực thi vòng lặp tính toán liên tục và luồng chính gọi `future.cancel(true)`, liệu tác vụ đó có bị dừng ngay lập tức không? Tại sao cơ chế hủy tác vụ lại được thiết kế như vậy?**
+- **Mục đích của câu hỏi:** Hiểu cơ chế gián đoạn hợp tác (Cooperative Interruption Mechanism) trong Java.
+- **Giải thích / Trả lời:** Gọi `cancel(true)` sẽ kích hoạt phương thức `Thread.interrupt()` trên luồng đang thực thi tác vụ.
+Nếu luồng đang ở trạng thái chờ (ví dụ: đang gọi `Thread.sleep()` hoặc chờ đọc I/O chặn), nó sẽ lập tức ném ra ngoại lệ `InterruptedException` và ngừng thực thi.
+Tuy nhiên, nếu luồng đang thực hiện các tính toán liên tục bằng CPU (trong vòng lặp `while/for` không chứa các thao tác blocking), tín hiệu `interrupt` chỉ làm nhiệm vụ thiết lập cờ ngắt (interrupt flag) là `true`. Luồng sẽ không tự động dừng lại. Lập trình viên phải tự chịu trách nhiệm kiểm tra trạng thái cờ bằng cách gọi `Thread.currentThread().isInterrupted()` trong vòng lặp để thoát sớm nếu tác vụ bị hủy. Thiết kế này dựa trên nguyên lý "gián đoạn hợp tác" để luồng có cơ hội dọn dẹp tài nguyên và lưu trạng thái trước khi kết thúc một cách an toàn, tránh việc dữ liệu bị hỏng nếu luồng bị ngắt đột ngột.
 
-**2. [System Design] Có Đôi Kẽ Nào Khung Xương Xây Web Cấu Trúc Khách Ném Đợi Data Xuyên Gọi Phân Dọc Chia Kênh Gộp Giới Nhận Về Trả Về Khách Không Dùng Future Được Lợi Mà Bắt Buộc Đổi Mã Mạng Gọi Nút Thắt Đứng Main Bấm `get()` Ngu Mò Cho Trọng Khung Web Băng Cháy Chết?**
-- **Mục đích của câu hỏi:** Phê phán Bẫy Get Chặn Luồng Cửa.
-- **Giải thích / Trả lời:** Gọi Chữ `get()` Phá Banh Hoàn Toàn Mục Đích Kiến Trúc Tạo Async Song Tuyến. Tưởng Tượng Bạn Gửi 1 Lệnh Tính Lãi Vô Thread Khác Tốn Mất 10 Giây Khớp. Xong Quay Đít Nhấn Ngay `get()` Đứng Mù Thẳng Mắt Đợi Ép Cái 10 Giây Đó Trả Cục Ảo Tiền Để Trả Về API Web Tặng Nét Màn Chờ. Vậy Khác Quái Gì Bắt Trực Tốc Xử Trơn Cùng 1 Chữ Tuyến Khúc Luồng Web Ban Đầu Ở Hàm Lõi 1 Phay Từ Rễ Khúc Không Hút Rác Gọi Khởi Chuyển Hướng! Vô Nghĩa Lực 100%!
-Nên Chấm Bỏ Rìa Đợi Cuối Hoặc Trượt Hẳn Sang Bản Đỉnh Núi Hiện Rút Kể Khúc Báo Gọi Lại Dội Callback `CompletableFuture`. Sợi Cửa Cáp Future Chỉ Dùng Ngon Nhất Gọi Chạy Thả Song Song Gọi Thêm Chạy 5 Việc Nữa Cháy Tuyến Rễ Góc Xong Bơm Hết Quay Lại Nhặt Các Phiếu `get()` Hốt Nhận Trúng Túi Băm Chung. 
+**2. [System Design] Vấn đề gì sẽ xảy ra nếu bạn gọi `future.get()` ngay sau khi submit một tác vụ trong kiến trúc xử lý yêu cầu (web request) của máy chủ?**
+- **Mục đích của câu hỏi:** Hiểu về rủi ro của việc gọi phương thức chặn (blocking) trong kiến trúc bất đồng bộ.
+- **Giải thích / Trả lời:** Gọi `get()` ngay sau khi tạo `Future` sẽ chặn luồng xử lý chính. Điều này hoàn toàn phá vỡ lợi ích của việc chạy bất đồng bộ, vì thực chất bạn đang biến mô hình đa luồng thành mô hình thực thi tuần tự chặn lẫn nhau. Thời gian thực thi vẫn không thay đổi nhưng lại tiêu tốn chi phí đổi ngữ cảnh (context switch).
+Cách dùng tốt nhất của `Future` là submit hàng loạt các tác vụ song song, tiếp tục thực hiện công việc độc lập ở luồng chính, và chỉ gọi `get()` khi thực sự cần thu thập tất cả các kết quả ở bước cuối cùng. Trong kiến trúc hiện đại, bạn nên ưu tiên sử dụng `CompletableFuture` với các callback (hàm gọi lại) để hoàn toàn không bị chặn.
 
-**3. [Basic] Vứt Phiếu Màn Nặng Băng Gọi Kêu Chén Đắng Lệnh Hủy Bỏ Xong Cắt Dứt `cancel(true)`. Quay Hàm Nóng Bấm Chết Đứng Bức Chấm Gọi Bắt Kẹt Kéo Lần Hai Data Ở Phiếu Bằng Hàm Phím Rút Chặn Mắt Gọi `get()`. Tiếng Gọi Thét Màn Rụng Máy Khóa Tiếng Gì Rớt Lập Tức Mặt Ảo Hóa?**
-- **Mục đích của câu hỏi:** Trạng Thái Đứt Gãy. 
-- **Giải thích / Trả lời:** Bay Vút Thổi Xéo Khung Kính Rách Bắn `CancellationException`. Future Đã Báo Hủy. Nắm Phiếu Khống Trắng Xin Rút Đồ Thì Lĩnh Đạn Vào Đầu Báo Đứt Không Cho Quẹt Gọi Xin Mã Ảo Gãy Mảng Rách Chữ Lỗi Nóng Sốt Nghẽn!
+**3. [Basic] Điều gì sẽ xảy ra nếu bạn gọi phương thức `get()` sau khi đã hủy tác vụ bằng `cancel(true)`?**
+- **Mục đích của câu hỏi:** Hiểu trạng thái hủy bỏ và xử lý ngoại lệ của `Future`.
+- **Giải thích / Trả lời:** Khi gọi `get()` trên một `Future` đã bị hủy bỏ, hệ thống sẽ ném ra ngoại lệ `CancellationException`. Điều này là hợp lý do tác vụ đại diện cho kết quả đó đã không được phép thực thi trọn vẹn, không có giá trị trả về hợp lệ để cung cấp.
 
 ## 8. Exercises
 
-- **Basic:** Trúc Tạo Lệnh Viết Pool Cổ Bơm Hút Data Lên Góp Callable Báo Vòng Loop Giây Xoáy In Trải 1 2 3 Tốc In. Tóm Future Xong Gắn Đứng Hàm Sleep Main Chờ Đợi Nằm Mạng 2 Giây Góc Khép Bấm `cancel(true)` Giết Trảm Hút Chốt Rẽ Khung Lỗi Xóng Ngàm Kẹt Khớp Hướng Chữ "Luồng Cày Giật Đứt Điện Interrupted Máu Lọt Kẹt!". Chờ Bấm Kêu Hỏi Thăm `isCancelled()` Góp Gọi Tiếng `true` Khai Tử!
-- **Implementation:** Ép Nhóm Trọng Xương Thả Nhấn Lệnh Bố Gõ Callable Rắc Rối Tung Không Chặn Exception Lên Hàm Cáp Thủng Nóc Nhanh Vỡ Chữ Trắng Bụng Nhốt Mã Trôi Chặn. Quay Main Viết Phóng Try Lõm Đụng Sợ Phá Get Cắt Ống Thấm Vỏ Đấm Kéo Mở Ngược Catch Tốc Khóa `ExecutionException` Soi Gương Gọi Kéo Tìm Trực Trạng Ruột Mẹ Bắn Ra Bằng `.getCause()`. 
+- **Basic:** Tạo một `ThreadPool` và submit một `Callable` có chứa một vòng lặp in ra các số từ 1 đến 5, mỗi lần ngủ 1 giây. Lưu lại đối tượng `Future`. Luồng main sẽ chờ 2 giây, sau đó gọi `future.cancel(true)` để ngắt luồng. Xử lý ngoại lệ `InterruptedException` bên trong `Callable` để in ra thông báo "Tác vụ đã bị ngắt!". Luồng main sau đó gọi `future.isCancelled()` và in ra kết quả kiểm tra trạng thái hủy.
+- **Implementation:** Viết một chương trình submit một tác vụ `Callable` cố ý phát sinh lỗi `NullPointerException` trong quá trình thực thi. Trong luồng chính, gọi `future.get()` bên trong khối `try-catch`, bắt ngoại lệ `ExecutionException` và sử dụng `.getCause()` để in ra loại và thông điệp thực sự của ngoại lệ ban đầu.
 
 ## 9. References & Cross References
 - **See Also:** [170-FutureTask.md](170-FutureTask.md), [171-CompletableFuture.md](171-CompletableFuture.md).

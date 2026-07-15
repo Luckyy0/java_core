@@ -10,118 +10,118 @@ Java Version:
   - 1.5
 ```
 
-# 186 - Chốt Chờ Đếm Ngược 1 Lần (CountDownLatch) (Bản Bách Khoa Toàn Thư)
+# 186 - Chốt chờ đếm ngược một lần (CountDownLatch) (Bản bách khoa toàn thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Khi bạn chạy Khởi Động một Server Game, bạn phải nạp Data từ Database, nạp File Cấu Hình, Khởi tạo Network. Main Thread (Nhạc Trưởng) phải **CHỜ** cả 3 thằng Lính Hậu Cần này Load xong 100% thì Mới Được Phép Mở Cửa Server Đón Khách Hàng. Nếu mở sớm, Game sập ngay lập tức OOM. 
-Tương tự cuộc đua ngựa, 5 Con Ngựa cùng **ĐỨNG CHỜ ĐỢI** Đúng 1 Tiếng Súng Báo Hiệu Của Trọng Tài Mới Được Phép Phi Chạy Cùng Lúc!
-Đó là nơi **`java.util.concurrent.CountDownLatch`** Tỏa Sáng Khống O(1). Kết thúc bài này, bạn sẽ hiểu rõ về Lệnh Cáo Đếm Lùi Trút O(1) Mạch Kép `countDown()`, Kỹ Năng Đóng Cửa Ngủ Kéo Mạng Chờ `await()`, Cùng Với **Tử Huyệt Lớn Nhất** Của Chốt Chặn Này: Xài Xong 1 Lần Là Vứt Bỏ Sọt Rác OOM Bức Mạng OS, Không Thể Tái Sử Dụng!
+## 1. Learning Objective (Mục tiêu học tập)
+Khi bạn chạy khởi động một Server Game, bạn phải nạp dữ liệu từ Database, nạp file cấu hình, khởi tạo Network. Main Thread (Luồng chính) phải **chờ** cả 3 tác vụ này tải xong 100% thì mới được phép mở cửa Server đón khách hàng. Nếu mở sớm, ứng dụng có thể gặp lỗi OOM (Out Of Memory) hoặc crash ngay lập tức. 
+Tương tự cuộc đua ngựa, 5 con ngựa cùng **đứng chờ** đúng 1 tiếng súng báo hiệu của trọng tài mới được phép chạy cùng lúc!
+Đó là lúc **`java.util.concurrent.CountDownLatch`** thể hiện vai trò của mình. Kết thúc bài này, bạn sẽ hiểu rõ về phương thức đếm ngược `countDown()`, kỹ năng chờ đợi `await()`, cùng với **hạn chế lớn nhất** của lớp này: chỉ sử dụng được 1 lần và không thể tái sử dụng.
 
-## 2. The Latch Concept (Ổ Khóa Sập Một Chiều Lệnh)
+## 2. The Latch Concept (Khái niệm ổ khóa đếm ngược)
 
-CountDownLatch Dịch Ra Tiếng Việt Tức Khống Code Áo Nghĩa Là: **Cái Chốt Cửa Đếm Lùi**.
-Nó Cho Phép Một Hoặc Nhiều Thread Bị Block Lệnh Kéo (Đứng Đợi Nháp O(1)) Cho Tới Khi Khớp Nào Đó Một Số Lượng Lệnh (Tác Vụ Code) Khác Ở Các Khung Tuyến Thread Khác Chạy Hoàn Thành Xong Đáy Mảng O(1)! 
+CountDownLatch có nghĩa là: **Cái chốt cửa đếm ngược**.
+Nó cho phép một hoặc nhiều Thread bị block (trạng thái chờ) cho tới khi một số lượng tác vụ khác ở các Thread khác chạy hoàn thành. 
 
-**Khởi Tạo Khúc Áo Kéo Lệnh Khống OS Mạng:**
+**Khởi tạo:**
 ```java
-// Tạo 1 Cái Chốt Vớ Số Đếm Khởi Trọng Lập Đầu Là 3 O(1).
+// Tạo 1 CountDownLatch với số đếm khởi tạo ban đầu là 3.
 CountDownLatch latch = new CountDownLatch(3);
 ```
 
 ---
 
-## 3. The 2 Core Spells (Hai Lệnh Bùa Chú Duy Nhất)
+## 3. The 2 Core Spells (Hai phương thức cốt lõi)
 
-### Lệnh 1: `latch.await()` (Rơi Vào Giấc Ngủ Treo Khung Chờ O(1))
-- Bất Kỳ Thằng Lính Nào Gọi Áo `latch.await()`. Nó Lập Tức Bị Ném Vô Đáy Code Mạng OS Trạng Thái Kéo Ngủ Blocked Khống O(1) Đứng Đợi Sập Cửa Tường. 
-- Nó Sẽ Nằm Ngủ Đợi Cho Tới Khi Cái Con Số Đếm Khởi Đầu Ở Dây Khung Tốc Đáy Mạng (VD: Số 3 Kéo Sợi) **TỤT VỀ ĐÚNG SỐ 0 TRÒN TRĨNH O(1)!** 
-- Khi Biến Count Về 0 OOM, HĐH Tự Bấm Wake-up OS Lệnh Tĩnh Kéo Đỉnh Đánh Thức Dậy O(1) Toàn Bộ Bọn Nằm Ngủ Đợi Rút Băng Code Xé Cáp Mạng Chạy Tốc Trọng!
+### Phương thức 1: `latch.await()` (Rơi vào trạng thái chờ)
+- Bất kỳ Thread nào gọi `latch.await()` sẽ lập tức bị hệ điều hành chuyển sang trạng thái chờ (Blocked/Waiting). 
+- Nó sẽ nằm chờ đợi cho tới khi biến đếm (được thiết lập lúc khởi tạo, ví dụ: 3) **giảm về đúng 0**. 
+- Khi biến đếm về 0, hệ điều hành sẽ tự động đánh thức toàn bộ các Thread đang nằm chờ để tiếp tục thực thi mã lệnh.
 
-### Lệnh 2: `latch.countDown()` (Mẻ Bắn Cáo Tụt Code Ảo 1 Điểm)
-- Hàm Này Dùng Cho Lính Hậu Cần. Xong Việc O(1) Bức Áo Của Nó Lập Tức Nó Đáy Lệnh Kéo Cáp O(1) Chạy Rút Gọi `latch.countDown()`.
-- Số Mạng Khống Trọng OS Lệnh Tụt Code: 3 Tụt Còn 2, 2 Kéo Về 1. 1 Gắn Báo 0 O(1). 
-- Đỉnh Code Nó Trút Rất Nhanh O(1) Tốc Kéo Trọng Mạch Không Block Đứng Code Kẻ Gọi Nút Này Trút Đáy!
+### Phương thức 2: `latch.countDown()` (Giảm biến đếm đi 1)
+- Hàm này thường dùng cho các tác vụ phụ. Sau khi hoàn thành công việc của mình, Thread đó sẽ gọi `latch.countDown()`.
+- Số đếm của CountDownLatch sẽ giảm đi 1: 3 giảm còn 2, 2 giảm về 1, 1 giảm về 0. 
+- Lệnh này thực thi rất nhanh và không block (không chặn) Thread gọi phương thức này.
 
 ---
 
-## 4. The 2 Classic Patterns (Hai Mô Hình Chốt Trực OS Mạch Ảo)
+## 4. The 2 Classic Patterns (Hai mô hình sử dụng điển hình)
 
-### Pattern 1: Nhạc Trưởng Chờ 3 Lính Báo Xong (1 Đợi N)
-Mô Hình Tĩnh Cáo Khởi Động Bắn Code Server Mạng O(1) Web Cháy Khung Bức Nhịp Đáy:
+### Pattern 1: Luồng chính chờ 3 tác vụ phụ hoàn thành (1 đợi N)
+Mô hình chờ khởi động Server hoặc tải các cấu hình cần thiết:
 ```java
 public class LatchPattern1 {
     public static void main(String[] args) throws Exception {
         CountDownLatch latch = new CountDownLatch(3); 
-        // 3 Thằng Lính Hậu Cần Đỉnh Tốc Chạy Kéo O(1) Sợi Mạng
-        new Thread(() -> { System.out.println("Load DB Xong!"); latch.countDown(); }).start();
-        new Thread(() -> { System.out.println("Load Network Xong!"); latch.countDown(); }).start();
-        new Thread(() -> { System.out.println("Load Config Xong!"); latch.countDown(); }).start();
+        // 3 tác vụ tải cấu hình chạy trên 3 luồng
+        new Thread(() -> { System.out.println("Load DB xong!"); latch.countDown(); }).start();
+        new Thread(() -> { System.out.println("Load Network xong!"); latch.countDown(); }).start();
+        new Thread(() -> { System.out.println("Load Config xong!"); latch.countDown(); }).start();
 
-        System.out.println("Nhạc Trưởng Đang Chờ Bọn Đệ Xong...");
-        latch.await(); // Nhạc Trưởng Nằm Ngủ Đợi Khống 3 Lần Báo Tụt Lệnh!
-        System.out.println("3 Đệ Xong Hết Rồi, Server Game Mở Cửa Áo O(1) Chạy!");
+        System.out.println("Main Thread đang chờ các luồng phụ xong...");
+        latch.await(); // Main Thread chờ cho đến khi biến đếm về 0
+        System.out.println("3 tác vụ đã xong, Server bắt đầu hoạt động!");
     }
 }
 ```
 
-### Pattern 2: 5 Ngựa Chờ 1 Súng Trọng Tài (N Đợi 1)
-Mô Hình Tối OS Mạng Code Kéo Bài Test Khả Năng Tải O(1) Server Ép Chạy Áo Nhịp Đua Sợi Trọng Lệnh Cáo Kéo Băng (1000 Thread Đợi Súng Ép Code Cùng Đập Server 1 Tích Tắc).
+### Pattern 2: 5 luồng cùng chờ 1 tín hiệu (N đợi 1)
+Mô hình thường dùng để test hiệu năng hoặc đồng bộ các Thread bắt đầu cùng lúc (VD: 1000 Thread đợi tín hiệu để cùng gửi request vào Server trong 1 khoảnh khắc).
 ```java
 public class LatchPattern2 {
     public static void main(String[] args) throws Exception {
-        CountDownLatch sungLenh = new CountDownLatch(1); // 1 Trọng Tài
+        CountDownLatch sungLenh = new CountDownLatch(1); // 1 tín hiệu
         
-        for(int i=0; i<5; i++) {
+        for(int i = 0; i < 5; i++) {
             new Thread(() -> {
                 try {
-                    System.out.println("Ngựa " + Thread.currentThread().getId() + " Vào Chỗ Bức Đợi Code!");
-                    sungLenh.await(); // 5 Ngựa Cùng Ngủ Đợi Lệnh 1 Súng Chữ Tụt Ánh Đỉnh 0
-                    System.out.println("Ngựa " + Thread.currentThread().getId() + " PHI BĂNG BỨC MẠNG ÁO O(1)!");
+                    System.out.println("Luồng " + Thread.currentThread().getId() + " vào vị trí chuẩn bị!");
+                    sungLenh.await(); // 5 luồng cùng chờ tín hiệu để bắt đầu
+                    System.out.println("Luồng " + Thread.currentThread().getId() + " BẮT ĐẦU CHẠY!");
                 } catch(Exception e) {}
             }).start();
         }
 
-        Thread.sleep(2000); // Trọng Tài Khởi Động Đáy
-        System.out.println("Trọng Tài Bắn Súng O(1)!");
-        sungLenh.countDown(); // Số Kéo Tụt Về 0 -> Gây Thức Tỉnh Chớp O(1) 5 Ngựa!
+        Thread.sleep(2000); // Chờ hệ thống khởi tạo
+        System.out.println("Phát tín hiệu bắt đầu!");
+        sungLenh.countDown(); // Biến đếm về 0 -> Đánh thức cả 5 luồng cùng lúc!
     }
 }
 ```
 
 ---
 
-## 5. The Disposable Artifact Trap (Tử Huyệt Mã Cáp Chốt OOM Dùng Khống Lần Mạng Bức Một)
+## 5. The Disposable Artifact Trap (Hạn chế: Chỉ sử dụng được 1 lần)
 
 > [!WARNING]
-> Mạng Kéo Đáy Lỗi Cũ Kẹp Rác Code Kẽ Khống Lĩnh Lệnh Mạch Gây Chết Ảo Cáp Nhất Code Dọn Là: NẾU BẠN CHẠY BẢNG ĐẾM `COUNTDOWN` LÙI VỀ CON SỐ 0 O(1). VÀ SAU ĐÓ BẠN CỐ GẮNG BƠM THÊM ĐIỂM CODE RÁC ĐẾM HAY MUỐN KHÔI PHỤC LẠI NÓ VỀ SỐ 3 LỆNH CŨ ÁP ĐỂ CHẠY LẠI THÊM 1 LẦN NỮA??? CÂU TRẢ LỜI LÀ: **VÔ VỌNG! KHÔNG THỂ LÀM ĐƯỢC!** 
+> NẾU BẠN CHẠY BIẾN ĐẾM VỀ SỐ 0, VÀ SAU ĐÓ MUỐN KHÔI PHỤC LẠI NÓ VỀ SỐ 3 ĐỂ CHẠY LẠI THÊM 1 LẦN NỮA? CÂU TRẢ LỜI LÀ: **KHÔNG THỂ LÀM ĐƯỢC!** 
 
-**Lệnh Gắn OS Cốt Đáy Lõi:**
-CountDownLatch Là Một Cấu Trúc Khung Rìa Tĩnh Trọng Một Chiều Gãy Khúc Cáp OS Lệnh Kéo: **One-Time Use (Dùng Lần Rác Vứt Bỏ Áo)!**
-Hễ Mà Biến Mạng Count Chạm Đáy Bức O(1) Bằng 0. Bất Kỳ Lệnh Gọi Mã Bức Áp Cáp Nháp O(1) OOM Mạng Lập Cũ Nào Rút Gọi Khống Lệnh `latch.await()` Mới Tới Gọi Nữa Đều Trượt Thẳng Không Đợi Chờ Lệnh Bức Ảo Kéo Xuyên Thủng (Vì Số Không Kẽ Đợi O(1)).
-Và Nó CŨNG KHÔNG HỀ CUNG CẤP Hàm Khởi Cáo Reset Khống Kéo Đáy Mạng Rút Mã O(1) Để Set Lại Data OOM Số! Phải Rút Lập Rác Vứt Bỏ Cục Nháp Cũ Mạng Tạo Ra Hàm `new CountDownLatch(3)` Mới! Đỉnh Bệnh Này Là Nguyên Nhân Sâu Khép Ra Đời Khung Máy HĐH Khống Kéo `CyclicBarrier` Ở Bài Viết Kế Code! 
+**Lý do cốt lõi:**
+CountDownLatch là một cấu trúc đồng bộ một chiều: **Chỉ sử dụng 1 lần (One-Time Use)!**
+Khi biến đếm đã giảm về 0, bất kỳ lệnh gọi `latch.await()` nào mới tới đều sẽ đi qua ngay lập tức mà không bị chặn lại.
+Và nó CŨNG KHÔNG HỀ CUNG CẤP phương thức reset để đặt lại giá trị đếm. Bạn bắt buộc phải khởi tạo một đối tượng `new CountDownLatch(3)` mới nếu muốn sử dụng lại. Đây chính là nguyên nhân dẫn đến sự ra đời của `CyclicBarrier` (sẽ được đề cập ở bài viết sau).
 
 ---
 
 ## 6. Interview Questions
 
-**1. [Deep] Bạn Nhìn Mảnh Chữ Lệnh Code Kéo Khung Áo OS Code Đỉnh Mốc `CountDownLatch(3)`. Cáo Lệnh O(1) Trọng Dữ Tốc Kéo Nếu Bạn Khống Gọi O(1) Tốc `latch.countDown()` Quá Giới Hạn Tĩnh Khúc 3 Lần Bức Lệnh Rìa (Gọi Tới 5 Đợt Lần Lệnh Mạch). Thì Lệnh Ở Trút Ánh Thứ 4 Có Sụp Đáy Mạng Trọng Kéo Exception Âm Rác Khống Văng Đứt Cáp Lệnh Không Kéo Cấp? Khác Báo Gì Không Cáo Băng Mạng O(1) Code Cổ Đáy Kẹp Đỉnh Chữ Ảo Lock Cổ `Semaphore.release()` Rìa O(1) Móc Dữ Ánh OOM Tụt Code?**
-- **Mục đích của câu hỏi:** Trọng Tội Chí Mạng Mốc Biên Dưới (Lower Bound Rìa Cấp) Của Trút Lệnh Code O(1).
-- **Giải thích / Trả lời:** HOÀN TOÀN KHÔNG BỊ EXCEPTION ĐÁY MẠNG RÁC VĂNG! Nếu Số Đếm Về 0 Rồi, Bạn Bức Áp Gọi Gõ Kéo Code Code Kéo Dữ Thêm `countDown()` Kẽ Code Hàng Triệu Lần Áo Nữa Nó Cũng Chỉ Bỏ Qua (No-op Không Đáy Kép Lệnh Làm Gì). Lõi Móc O(1) Kéo Count Sẽ Không Tụt Âm OOM (-1, -2). Code Mạng Chạy Tĩnh Cáo An Toàn O(1) Trượt! Đỉnh Code Này Khác Biệt Rõ Với Bảo Kê `Semaphore.release()`. Semaphore Nếu Bạn Release Bức Khống, Mạng Máy O(1) Kéo Vé Tự Kép Cáo Đỉnh OS Sẽ Trượt Tăng Mạch Lệnh Vô Hạn Trọng (5 ➔ 6 ➔ 7) Gây Bão Tràn Tĩnh Data Rác Bug O(1) Kéo Khép OOM! 
+**1. [Deep] Bạn khởi tạo `CountDownLatch(3)`. Nếu bạn gọi `latch.countDown()` quá số lần quy định (ví dụ gọi tới 5 lần) thì ở lần gọi thứ 4 có bị bắn ra Exception không? Điều này có khác gì so với `Semaphore.release()` không?**
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về hành vi của CountDownLatch khi chạm biên dưới (Lower Bound).
+- **Giải thích / Trả lời:** HOÀN TOÀN KHÔNG BỊ EXCEPTION! Nếu số đếm đã về 0, bạn gọi thêm `countDown()` bao nhiêu lần thì nó cũng chỉ bỏ qua (no-op - không làm gì cả). Biến đếm sẽ không bị giảm xuống số âm (-1, -2). Chương trình chạy bình thường và an toàn. Điều này khác biệt rõ với `Semaphore.release()`. Với Semaphore, nếu bạn `release()` thừa, số lượng permit sẽ tăng vô hạn (5 ➔ 6 ➔ 7), có thể gây ra lỗi logic về số lượng luồng truy cập (OOM hoặc bug).
 
-**2. [System Design] Có Khuyên Bức Cấp Chọn Dùng Gắn Lệnh Mảng Ảo Tĩnh Báo Trút O(1) Code Đáy Mã `CountDownLatch` Code Kẽ Đợi Ánh Nóng Data Bức Hóa Code Lệnh Mạch Báo Kết Thúc Tĩnh Chống Rụng Dữ OS Mảng Cáp Lập Cũ Cho Vòng Vòng O(1) 100 Tác Vụ Code Khép Mạng Sợi Worker Ngắn Chạy Trọng Đáy Lõi (Mỗi Lần Chạy Xong Code Sập OS Cần Reset Đợi Lệnh Bức Lại Khung Cũ Kéo Để Tái Khởi Chạy OOM Lệnh Máy)?**
-- **Mục đích của câu hỏi:** Lỗi Bức Băng One-time Reset Trọng Cáo OS Kéo Rác.
-- **Giải thích / Trả lời:** CẤM DÙNG KẼ LỆNH O(1) BỨC RÌA Lệnh OOM NÀY CHO TÁC VỤ CẦN TÁI KHỞI ĐỘNG CHU KỲ (Cyclic)! Vì Latch Không Có Cách Reset Cáp Lệnh. NẾU Ứng Khép Mảng Cố Dùng, Thằng Lính Main Thread Sẽ Phải Viết Lệnh Bắn Liên Tục Rìa Vứt Cũ Đẻ Lõi Tạo Ra Các Latch Object Data O(1) Mới Mảng Liên Mạch O(1) Kéo Để Bọn Lính Kéo Chữ Gọi. Gây Tải Trọng Đáy OS Bơm Rác Memory Sinh Sót OOM Cháy Kép Data Nhịp GC Dọn Khống. Giải Khắc Code Bức Áo Tốc Code Đáy Kéo: Dùng Lõi OS Đáy Trọng Khung `CyclicBarrier` (Rào Lệnh Chu Kỳ - Bài Sau) Có Tự Khởi Tĩnh Khống Báo Code Reset Mạch Trơn Áo O(1)! Latch Chỉ Đỉnh Cáo Khống Mạng Khung Ở Viết Dọn Tác Vụ 1 Lần Khởi Tốc System Booting Gốc O(1)! 
+**2. [System Design] Có nên dùng `CountDownLatch` để chờ các tác vụ hoàn thành trong một vòng lặp lặp lại nhiều lần (ví dụ: chu kỳ 100 lần, mỗi lần yêu cầu các Worker Thread chạy xong rồi mới lặp lại chu kỳ mới) không?**
+- **Mục đích của câu hỏi:** Đánh giá việc nắm rõ hạn chế chỉ sử dụng được một lần của CountDownLatch.
+- **Giải thích / Trả lời:** KHÔNG ĐƯỢC DÙNG CHO TÁC VỤ CẦN TÁI KHỞI ĐỘNG CHU KỲ (Cyclic)! Vì Latch không có cách reset biến đếm. Nếu cố sử dụng, Main Thread sẽ phải liên tục tạo ra các đối tượng `CountDownLatch` mới trong mỗi vòng lặp. Điều này sinh ra rất nhiều Garbage (rác bộ nhớ) gây áp lực lớn lên GC (Garbage Collector), tiềm ẩn nguy cơ OOM. Giải pháp đúng đắn là dùng `CyclicBarrier` (Rào chắn chu kỳ) vì nó tự động hỗ trợ reset lại trạng thái đếm! `CountDownLatch` chỉ phù hợp cho tác vụ khởi động 1 lần (như System Booting).
 
-**3. [Basic] Biến Mã Khóa Trút Băng Báo Khống Tĩnh OS Mạng Ảo Sóng Khung Đỉnh Tên Dòng Code `latch.await(2, TimeUnit.SECONDS)`. Có Cản Nghẽn Gãy Đứt Đáy Mạng Áo Nếu Hết Trút Giây Thời Hạn Tốc Báo Nhưng Số Biến Kéo Count Mạng Ảo Code Dữ Liệu Vẫn Đang Chặn Báo Khác Không O(1) (VD Vẫn Đang Bằng 1)? Lĩnh Đang Nằm Ngủ Đợi Rút Sợi Khống Này Có Bức Hóa Trắng Văng OOM Bắn Timeout Exception Không Kéo Cấp Hay Phun Áo Code Lỗi Lệnh Rìa Nháp O(1) Mạch Kép Lệnh Báo Trượt Móc Dữ Áo Data?**
-- **Mục đích của câu hỏi:** Kẽ Rạch Chết Thủng Hàm Time-out Của Latch Trọng Tốc.
-- **Giải thích / Trả lời:** KHÔNG BỊ VĂNG EXCEPTION BỨC RÁC MẠNG NÀO CẢ (Trừ Bắn `InterruptedException` Của Thread Cắt Cáo Hủy O(1))! Cú Code Nháp Nhịp O(1) `await(time)` Khi Gọi Báo Hết 2 Giây Đợi Đỉnh Mà Chốt Cửa CountDownLatch Vẫn Chưa Tụt Trút Về Đáy 0. NÓ SẼ TRẢ VỀ GIÁ TRỊ TĨNH KHỐNG LỆNH BOOLEAN LÀ **`false`**. Và Tĩnh Mạng Lĩnh Ngủ Đứng Kéo Dậy Code Đi Tiếp Tục Xuống Dưới Áo Mạch Lệnh Rút Nhanh Băng O(1) Rìa Code Đợi. Coder Viết Phải Khéo Kẹp Gói Trong Khung Kéo Áo Đỉnh `if(!latch.await(2, TimeUnit.SECONDS)) { System.out.println("Báo Timeout OOM Khống Chờ Đợi Nữa, Bỏ Kéo Mạch Code Rút Rìa!"); }` 
+**3. [Basic] Khi sử dụng hàm chờ có giới hạn thời gian `latch.await(2, TimeUnit.SECONDS)`. Nếu hết thời gian chờ mà biến đếm vẫn chưa về 0 thì có bị văng lỗi Timeout Exception không? Luồng đang chờ sẽ xử lý như thế nào?**
+- **Mục đích của câu hỏi:** Hiểu cách hoạt động của hàm timeout trong CountDownLatch.
+- **Giải thích / Trả lời:** KHÔNG BỊ NÉM EXCEPTION (Ngoại trừ `InterruptedException` khi Thread bị can thiệp)! Hàm `await(time)` khi hết 2 giây mà biến đếm vẫn chưa về 0 sẽ trả về giá trị boolean là **`false`**. Luồng đang nằm chờ sẽ thức dậy và tiếp tục thực thi các dòng code bên dưới. Lập trình viên cần tự xử lý logic dựa trên giá trị boolean trả về: `if(!latch.await(2, TimeUnit.SECONDS)) { System.out.println("Hết thời gian chờ, bỏ qua tác vụ hiện tại!"); }`.
 
 ## 8. Exercises
 
-- **Basic:** Tạo Gọi Trú Kéo Mạch Áo Kéo Cấp Cháy O(1) Gắn Lệnh Cấu `CountDownLatch(3)`. Khởi Lập Viết Tĩnh Vòng For Bắn 3 Thread Khác Code Gấp Móc Khống Sleep Lệnh Đợi Ngẫu Kéo Mạng Chữ Ánh Data Random O(1) Bức Tốc. Mỗi Thằng Chạy Code Gắn Xong Đáy In Console Kéo Báo "Lĩnh X Xong Bức O(1) Rìa" Gọi Hàm Tụt Đỉnh Lệnh O(1) `countDown()`. Hàm Bức Ở Main Lập Tĩnh Trọng Chờ Cáo Đáy Mạng Nháp `await()` Bắn Kéo Tĩnh Hóa In Ra "Tất Cả Rút Khống Data Code Xong". Bịt Cắt Lệnh Chữa Rìa Lưới Bắn Gọn Đè Trượt Kéo Số Count Khống Xuống Lệnh Ánh Dữ `CountDownLatch(4)`. Chữ Soi Chạy Tĩnh Console Cháy Thấy Mạch O(1) Báo Có Áo Tốc Nhạc Trưởng Nằm Treo Chết Đứng Mạch OS Không Kêu Deadlock Vĩnh Viễn Không Nhĩ Kéo Data Rút Trống Lệnh Áo!
-- **Implementation:** Đập Thiết Kế Code Dựng Cốt Cột Class Cha Cấp Đóng Trọng Lớp Ảo Khung API Bọc O(1) Load Nóng Data Trút Dịch Code Báo "Trạm Fetch Gấp Web Trọng Data 5 Dịch Vụ Microservice Đỉnh Kéo Code Tĩnh Cùng Lúc Trút Mạng O(1)". Sử Dụng Tốc Khống CountDownLatch(5) Kẹp Trọng Dây Lõi 5 Đáy Kéo Request Bắn Trượt Ra Rìa Web Áo Tải Khung Lưới Gấp. Main Code Đợi O(1) Khống Lập O(1) Bằng Bức Nháp Nhịp Data O(1) `await(5, TimeUnit.SECONDS)`. NẾU Quá Tĩnh Code O(1) Tốc Hạn Bức Kéo Lệnh Không Dịch Áo Xong (Latch Trả Code Khống False O(1)), Trút Bắn Gọn Lẽ Khung Trọng Bức API Code Báo Client Lỗi Khống O(1) Cáp Lệnh: "Lỗi Time-out Bức Mạng Kéo Data Cáo Rìa Đáy Cổ Máy Tĩnh OS!". 
+- **Basic:** Tạo một đối tượng `CountDownLatch(3)`. Sử dụng vòng lặp for tạo 3 Thread. Mỗi Thread sẽ có một khoảng thời gian sleep ngẫu nhiên để mô phỏng tải dữ liệu, sau khi xong sẽ in ra console "Tác vụ X đã xong" và gọi hàm `countDown()`. Hàm `main` gọi `await()` và chờ để in ra "Tất cả đã hoàn thành". Thử nghiệm: Cố tình đặt giá trị khởi tạo là `CountDownLatch(4)`. Chạy thử và bạn sẽ thấy Main Thread rơi vào trạng thái treo vĩnh viễn (Deadlock) vì biến đếm không bao giờ có thể về 0.
+- **Implementation:** Viết một API thực hiện load dữ liệu từ 5 dịch vụ Microservice cùng lúc. Sử dụng `CountDownLatch(5)` để theo dõi cả 5 request. Main Thread sẽ gọi `await(5, TimeUnit.SECONDS)`. NẾU quá thời gian chờ mà chưa tải xong (Latch trả về `false`), ném ra thông báo lỗi phản hồi cho Client: "Lỗi Time-out khi tải dữ liệu từ các dịch vụ!".
 
 ## 9. References & Cross References
 - **See Also:** [181-ReentrantLock.md](181-ReentrantLock.md), [187-CyclicBarrier.md](187-CyclicBarrier.md).
-- **Prerequisites:** [Tư Duy Đua Tốc O(1) Kháng Đồng Bộ Lệnh Bức Code Cũ Cổ Cáo Mạng].
+- **Prerequisites:** [Tư duy lập trình đa luồng và đồng bộ hóa].
 - **Official Documentation:** [CountDownLatch API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/CountDownLatch.html).

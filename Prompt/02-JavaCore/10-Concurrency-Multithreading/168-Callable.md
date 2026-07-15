@@ -12,12 +12,12 @@ Java Version:
   - 1.8 (Cờ @FunctionalInterface)
 ```
 
-# 168 - Giao Diện Tính Toán (Callable Interface) (Bản Bách Khoa Toàn Thư)
+# 168 - Giao diện tính toán (Callable Interface) (Bản bách khoa toàn thư)
 
 ## 1. Purpose & Design Motivation
-Suốt 10 năm từ 1995 đến 2004, hệ sinh thái Java chìm trong sự ngột ngạt của `Runnable`. Hàng triệu Coder phải viết các mảng Rác Biến Toàn Cục (Global Variables) rất bẩn chỉ để ép Thread trả về dữ liệu (vì hàm `run()` trả về `void` và nuốt chửng lỗi).
-Đến Java 5 (Năm 2004), Cuộc cách mạng Concurrency bùng nổ cùng với sự ra đời của **Generics**. Đội ngũ JDK đã thiết kế ra một bản Nâng Cấp Tuyệt Trọng của Runnable, mang tên **`java.util.concurrent.Callable<V>`**. 
-Sứ mệnh của nó: Cho phép MỘT CÔNG VIỆC CHẠY ĐA LUỒNG có khả năng TRẢ VỀ DỮ LIỆU CÓ KIỂU (Generics V) và CÔNG KHAI NÉM NGOẠI LỆ (Throws Exception) Lên Chờ Hàm Mẹ Bắt Bớ!
+Trong nhiều năm từ 1995 đến 2004, hệ sinh thái Java sử dụng chủ yếu `Runnable` cho đa luồng. Điều này dẫn đến việc lập trình viên phải sử dụng các biến toàn cục (global variables) để có thể lấy được dữ liệu trả về từ một luồng (vì phương thức `run()` trả về `void` và không cho phép ném ngoại lệ checked).
+Đến Java 5 (năm 2004), cùng với sự ra đời của **Generics**, đội ngũ JDK đã thiết kế ra một bản nâng cấp quan trọng của `Runnable`, mang tên **`java.util.concurrent.Callable<V>`**. 
+Sứ mệnh của nó: Cho phép một tác vụ chạy đa luồng có khả năng trả về dữ liệu có kiểu (Generics V) và cho phép ném ngoại lệ (throws Exception) ra bên ngoài để luồng gọi xử lý.
 
 ## 2. Inheritance Hierarchy & Interfaces
 
@@ -30,101 +30,99 @@ public interface Callable<V> {
     V call() throws Exception;
 }
 ```
-Cấu trúc cực kì vĩ đại vì nó giải quyết Dứt Điểm sự yếu kém cổ đại.
+Cấu trúc này giải quyết được những hạn chế của `Runnable` trước đó.
 
-## 3. Healing The Wounds (Liều Thuốc Tiên Chữa Bệnh Cho Runnable)
+## 3. Healing The Wounds (Cách Callable giải quyết hạn chế của Runnable)
 
-Hãy nhìn vào Chữ Ký `V call() throws Exception;`. Nó mang 2 thanh kiếm đâm thủng 2 căn bệnh của Cổ Đại.
+Hãy nhìn vào chữ ký `V call() throws Exception;`. Nó giải quyết hai hạn chế lớn nhất của `Runnable`:
 
-### Cứu Thế 1: Xóa Sổ Căn Bệnh Mù Trả Về (Returns `V`)
-Bạn dùng Generic `Callable<Integer>`. Hàm `call()` bắt buộc trả về `Integer`. 
-Thay vì Lén Lút Điền Điểm Số Qua Rìa Biến Ngoại Như `Runnable`, Bạn Chỉ Việc Dõng Dạc Return Thẳng Tại Hàm Lõi Của Sợi. Dữ Liệu Sẽ Được Gói Kín Trả Sạch Sẽ Về Cho Dòng Mã Trưởng Main Đang Đứng Rút Tiền Chờ Mua Mạng Ở Lớp Gọi Hàm Ngầm Dây Cáp (Thông qua Object `Future`). Cắt Đứt Tận Gốc Sự Tắc Nghẽn Giao Tiếp Mạng Bộ Nhớ Tranh Chấp! (Không ai cần Share Dữ Liệu Toàn Cục Nữa).
+### Khắc phục 1: Cho phép trả về kết quả (Returns `V`)
+Khi bạn dùng Generics như `Callable<Integer>`, phương thức `call()` bắt buộc trả về kiểu `Integer`. 
+Thay vì phải lưu kết quả vào một biến dùng chung bên ngoài tác vụ như `Runnable`, bạn chỉ việc dùng lệnh `return` ngay trong tác vụ. Dữ liệu sẽ được gói lại và trả về an toàn cho luồng gọi (ví dụ luồng main) thông qua đối tượng `Future`. Điều này giúp giảm thiểu việc chia sẻ dữ liệu toàn cục và tránh các vấn đề tranh chấp bộ nhớ (race condition).
 
-### Cứu Thế 2: Mở Cổng Ném Lỗi Quang Minh (Throws Exception)
-Bởi vì Chữ Ký đã mở cờ `throws Exception`. Khối Code Xử Lý Bên Trong Hàm `call()` Được Quyền Thoải Mái Bóc Đứt Các Dòng Lỗi Đọc File `IOException` Hay Kết Nối Mạng Chậm Nút Nghẽn Bể Mà KHÔNG BỊ TRÓI BUỘC Ép Dùng `try-catch` Ngay Tại Trận Địa! Khối Ngoại Lệ Đó Trượt Xuyên Không Qua Băng Chuyền Dội Vút Lên Tay Thằng Chờ Đón Main Tự Xử Trí Dọn Rác Theo Thiết Kế Gọn Gàng Đỉnh Cao Nhất Lịch Sử Java.
+### Khắc phục 2: Cho phép ném ngoại lệ (Throws Exception)
+Bởi vì chữ ký phương thức có khai báo `throws Exception`, các đoạn mã xử lý bên trong hàm `call()` (như đọc file ném `IOException` hay lỗi kết nối mạng) có thể ném thẳng ngoại lệ ra ngoài mà không bị bắt buộc phải dùng khối `try-catch` ngay bên trong phương thức. Ngoại lệ sẽ được truyền đến luồng đang chờ kết quả (luồng gọi `get()`), giúp cho việc thiết kế xử lý lỗi linh hoạt và gọn gàng hơn rất nhiều.
 
 ---
 
-## 4. Internal Mechanism & Usage Block (Bế Tắc Của Callable Và Chiếc Chìa Khóa)
+## 4. Internal Mechanism & Usage Block (Cơ chế hoạt động và cách sử dụng)
 
 > [!WARNING]
-> **Bi Kịch Bị Cự Tuyệt Bởi Máy Ảo:** Bạn Có 1 Cái Task Rất Mượt Bằng `Callable`. Bạn Bọc Nó Bằng `new Thread(myCallable)`. Máy Ảo Compiler Java VẢ NGAY VÀO MẶT BẠN 1 CÚ LỖI ĐỎ CHÓT TỪ CHỐI DỊCH MÃ!
+> **Không thể truyền trực tiếp vào Thread:** Nếu bạn tạo một tác vụ bằng `Callable` và bọc nó bằng `new Thread(myCallable)`, trình biên dịch Java sẽ báo lỗi ngay lập tức.
 
 Tại sao? 
-Bởi vì Trái Tim Lõi Phân Luồng Ngàn Đời Lịch Sử Của Gốc C HĐH (Class `Thread`) **CHỈ BIẾT NẮM LẤY TAY CỦA `Runnable`**. Class `Thread` Không Hề Biết `Callable` Là Thằng Nào Cả! (Constructor của Thread Nhận Mọi Dòng Object Bọc Kín Giao Diện Runnable Mà Thôi).
+Bởi vì lớp `Thread` (thành phần giao tiếp trực tiếp với luồng hệ điều hành) chỉ nhận đối tượng triển khai `Runnable`. Lớp `Thread` không có hàm khởi tạo nào nhận tham số là `Callable`.
 
-Vậy Làm Sao Để Chạy `Callable` Ra Sợi Luồng Mới Dây Khung?
-**Bắt Buộc Phải Dùng Lò Đúc Gắn Khớp (Băng Chuyền Trung Gian). Có 2 Đám Kĩ Thuật Sau:**
+Vậy làm sao để chạy một `Callable` trên một luồng mới?
+**Bắt buộc phải dùng một thành phần trung gian. Có 2 cách phổ biến sau:**
 
-### Cách 1: Dùng Bộ Cáp Chuyển Đổi Đơn Tuyến `FutureTask` (Manul Khó Nhọc)
-`FutureTask` là 1 Lớp Thiên Tài Mang Dòng Máu Lai 2 Cửa. Nó Đích Thân Đội Mũ `Runnable` Để Đi Xin Nước Thằng Máy Cấp Thread. Đồng Thời Bụng Nó Nuốt Lấy Quả Bom Mìn `Callable`.
+### Cách 1: Dùng lớp trung gian `FutureTask` (Tạo luồng thủ công)
+`FutureTask` là một lớp đặc biệt triển khai giao diện `Runnable`, đồng thời có thể nhận vào một đối tượng `Callable` trong hàm khởi tạo. Nhờ đó, nó có thể được truyền vào lớp `Thread`.
 ```java
-// 1. Tạo Gói Việc Nặng Có Trả Data.
+// 1. Tạo tác vụ Callable có trả về dữ liệu
 Callable<Integer> task = () -> {
-    System.out.println("Đang Xử Lý Gói Đa Luồng Của Tao Rất Nguy Hiểm");
+    System.out.println("Đang xử lý tác vụ đa luồng...");
     Thread.sleep(2000); 
     return 100;
 };
 
-// 2. Nhét Gọi Nó Vào Ống Cáp Đệm FutureTask (Vì FutureTask Là Runnable)
+// 2. Bọc Callable vào đối tượng FutureTask (FutureTask triển khai Runnable)
 FutureTask<Integer> futureTask = new FutureTask<>(task);
 
-// 3. Đút Cáp Bọc Ngoài Này Cho Động Cơ Luồng Chạy
+// 3. Truyền FutureTask vào Thread để khởi chạy
 Thread t = new Thread(futureTask);
-t.start(); // Khởi Chạy!
+t.start(); // Khởi chạy luồng!
 
-// 4. Thread Main Đứng Rút Lấy Tiền Kẹp Dữ Liệu Gọi Cáp Trả
-Integer result = futureTask.get(); // Lệnh Chặn Đứng Main Đợi Lấy Kết Quả 100!
-System.out.println("Lấy Tiền Xong: " + result);
+// 4. Luồng Main đợi để lấy kết quả
+Integer result = futureTask.get(); // Lệnh này chặn luồng Main cho đến khi có kết quả!
+System.out.println("Kết quả lấy được: " + result);
 ```
 
-### Cách 2: Dùng Sức Mạnh Súng Bắn Nhạc Trưởng Mạng ThreadPool (Hiện Đại Cực Tốc)
-Không Chơi Kẹp Gọi Nối Đi Tay Dây Khung. Dốc Đổ Hết Hàng Nghìn Quả Bơm Lệnh Này Vô Pool Hồ Hút.
+### Cách 2: Sử dụng ThreadPool (Cách hiện đại và khuyên dùng)
+Thay vì tạo `Thread` thủ công, chúng ta gửi (submit) các tác vụ `Callable` vào một ThreadPool. ThreadPool sẽ tự động quản lý luồng và trả về đối tượng `Future`.
 ```java
 ExecutorService pool = Executors.newFixedThreadPool(2);
-// Ném Quả Mìn Xuống Hồ Sâu. Máy Trả Lại Cái Phiếu Sổ Nhận Data Gọi Tên Là Future
+// Gửi tác vụ vào Pool. Hàm submit trả về một đối tượng Future để chứa kết quả.
 Future<Integer> receipt = pool.submit(() -> { return 500; });
 
-Integer data = receipt.get(); // Trả Phiếu Để Xin Lại Tiền
+Integer data = receipt.get(); // Gọi get() để chờ lấy kết quả
 ```
 
 ---
 
-## 5. Comparison Table (Đấu Trường Callable vs Runnable)
+## 5. Comparison Table (So sánh Callable vs Runnable)
 
-| Tiêu Chí Quyết Định | `java.lang.Runnable` (1995) | `java.util.concurrent.Callable` (2004) |
-|---------------------|-----------------------------|----------------------------------------|
-| **Chữ Ký Hàm Tâm**  | `void run()`                | `V call() throws Exception`            |
-| **Loại Dữ Liệu Trả Về** | `void` (Mù Đặc Không Data, Fire and Forget) | Trả Về Kiểu `<V>` Theo Yêu Cầu Gắn Generic Nhập Vào. |
-| **Báo Ngoại Lệ Check**| Cấm Đội Ngoại Lệ Khỏi Vòng Kẹp Nhốt Code `try-catch`. | Phóng Rộng Kênh Kéo Ném Lỗi Trả Lùi Về Bắt Ở Nhạc Trưởng Bấm Lệnh Bơm Chạy.|
-| **Tương Thích OS Hạt**| Khớp Khít Với `new Thread(runnable)`. Trực Diện. | Không Thể Khớp `Thread`. Đòi Bộ Điều Hướng Đệm Trung Gian Như `FutureTask` Hoặc Pool. |
-| **Vai Trò Kiến Trúc** | Code Xử Lý Chạy Gầm Chìm Chờ Rác Lắng Ngầm (Job Background Mù). | Xử Lý Công Việc Hóa Dữ Liệu Tính Tiền Kéo Kết Quả Ngay Tắp Lự (Task Processing). |
+| Tiêu chí | `java.lang.Runnable` (1995) | `java.util.concurrent.Callable` (2004) |
+|----------|-----------------------------|----------------------------------------|
+| **Chữ ký phương thức**  | `void run()`                | `V call() throws Exception`            |
+| **Kiểu trả về** | `void` (Không trả về dữ liệu) | Trả về kiểu `<V>` được định nghĩa qua Generics. |
+| **Xử lý ngoại lệ Checked**| Bắt buộc phải `try-catch` bên trong phương thức `run()`. | Cho phép `throws` ném ngoại lệ ra ngoài để luồng gọi xử lý.|
+| **Khởi tạo với Thread**| Có thể truyền trực tiếp vào `new Thread(runnable)`. | Không thể truyền trực tiếp. Phải dùng lớp trung gian `FutureTask` hoặc ThreadPool. |
+| **Vai trò thiết kế** | Xử lý các tác vụ ngầm không quan tâm đến kết quả (Background Job). | Xử lý các tác vụ tính toán cần lấy kết quả (Task Processing). |
 
 ---
 
 ## 6. Interview Questions
 
-**1. [Deep] Bạn Code Gọi 1 Khối Việc Bằng Callable Xong Bấm Gọi Executor Bơm Chạy. Khối Việc Xảy Ra NullPointerException Phá Cỡ Đứt Dây Luồng Sập. Lỗi Kia Sẽ Nhảy Đi Đâu? Có Làm Chết Chương Trình Crash Đỏ Màn Hình Log Console Ngay Tức Khắc Không? Lập Trình Viên Đón Chặn Ở Đâu?**
-- **Mục đích của câu hỏi:** Trắc Nghiệm Đáy Cơ Khí Cơ Cấu Ném Gắn Exception Qua Đường Cáp Ống.
-- **Giải thích / Trả lời:** Điểm Độc Tôn Của Callable Khác Lạc Gãy Vỡ Silent Crash Của Runnable Nằm Ở Đường Băng Chuyền Dội Mã Gấp.
-Lúc Sợi Luồng Nhánh Bị Bắn Đứt Nghẽn Gãy Vỡ Vì Trái Bơm Ngoại Lệ Bên Trong Hàm `call()`. Hệ Máy Xúc Tĩnh Lặng Lấy Quả Bom Lỗi Đó Nhét Vào Khung Phiếu Trả Lại `Future`. 
-**SỰ ĐÁNG SỢ LÀ:** Log Màn Hình Báo Console Hoàn Toàn TĨNH LẶNG (Không Crash Đỏ Rách Mắt Ngay Tức Thời Như Lệnh Thường Bắn Main Bật Nắp Quan Tài).
-Chỉ Khi Nào Hàm Mẹ (Main Hoặc Thread Trưởng) Dùng Phiếu Chờ `Future` Nhấn Mở Rút Cửa Gọi Lệnh **`receipt.get()`**. Lập Tức Quả Bom Chờ Bị Mở Bơm Bung Xé Ra Đập Khét Đạn `ExecutionException` Bọc Hết Nguyên Nhân Cốt Tủy Thằng Null Đứt Cáp Vào Mắt Kẻ Cầm Nắm Phiếu Rút Thưởng Đoạn Code Đứng Trực Nơi Xin Data. 
+**1. [Deep] Bạn tạo một tác vụ bằng Callable và submit vào ExecutorService. Bên trong tác vụ xảy ra NullPointerException. Lỗi này sẽ đi đâu? Chương trình có bị crash và in lỗi ra console ngay lập tức không? Lập trình viên bắt lỗi ở đâu?**
+- **Mục đích của câu hỏi:** Kiểm tra sự hiểu biết sâu về cơ chế ném ngoại lệ trong Callable và Future.
+- **Giải thích / Trả lời:** Điểm đặc biệt của Callable so với Runnable là khi xảy ra ngoại lệ, ngoại lệ sẽ không làm sập chương trình hay in ngay ra console. Thay vào đó, ngoại lệ (như NullPointerException) sẽ được bắt lại và lưu trữ ngầm bên trong đối tượng `Future`. Log console sẽ hoàn toàn tĩnh lặng.
+Chỉ khi luồng gọi (ví dụ luồng main) sử dụng phương thức `future.get()` để lấy kết quả, ngoại lệ lúc nãy mới được bọc vào trong một `ExecutionException` và ném ra. Lúc này lập trình viên cần bọc khối `try-catch` quanh lệnh `get()` để xử lý lỗi một cách triệt để.
 
-**2. [System Design] Có Cần Phải Đổi Toàn Bộ Runnable Của Server Thành Lệnh Callable Hết 100% Cấu Trúc Để Cho "Hiện Đại, Tốt Hơn" Nhất Là Vấn Đề Try Catch Mã Hay Không?**
-- **Mục đích của câu hỏi:** Đánh Giá Tính Chọn Lọc Công Cụ Của Kỹ Sư Thiết Kế. 
-- **Giải thích / Trả lời:** HOÀN TOÀN KHÔNG VÀ CỰC KỲ SAI LẦM NẾU LÀM NHƯ VẬY. Tôn Chỉ Là: Callable Chỉ Chế Sinh Cho MỤC ĐÍCH CÓ SỐ DATA ĐẦU RA. 
-Nếu Nhiệm Vụ 100,000 File Lắng Rác (Ví Dụ Server Rảnh Rỗi Gom Lượm Chuyển Nhật Ký Ghi Đĩa Xóa File Trống Không Cần Hồi Báo Tình Trạng Bắt Ai Nhận Tình Báo File Quét). Dùng Callable Trả Về Mảnh Boolean Cờ Hiệu Phí Phạm Sức Nặng Ép Tạo Gọi Lưu Phiếu Mã `Future` Vô Ích Đứng Giữ Tải Trọn RAM. Phải Đóng Bằng `Runnable` Cực Rẻ Giấy O(1) Đẩy Sâu Dưới Gầm Tự Đi Xử Tự Giết Xóa Nhịp Nhàng. Tự Xử Lỗi Bắt Code Bằng Sức Lọc Riêng. Đừng Đem Súng Đại Bác Đóng Đinh Muỗi.
+**2. [System Design] Có nên chuyển toàn bộ mã nguồn đang dùng Runnable sang Callable để "hiện đại hơn" và tận dụng tính năng trả về dữ liệu hay ném ngoại lệ không?**
+- **Mục đích của câu hỏi:** Đánh giá khả năng lựa chọn công cụ phù hợp với bài toán của kỹ sư thiết kế. 
+- **Giải thích / Trả lời:** Hoàn toàn không nên. Nguyên tắc thiết kế là: Callable chỉ nên dùng khi tác vụ thực sự có dữ liệu đầu ra hoặc cần luồng gọi xử lý ngoại lệ đồng bộ. 
+Nếu tác vụ là dọn dẹp file, ghi log ngầm mà không cần ai quan tâm đến kết quả, việc dùng Callable sẽ gây lãng phí bộ nhớ và chi phí tạo đối tượng `Future` không cần thiết. Với các tác vụ fire-and-forget, `Runnable` vẫn là lựa chọn nhẹ, tối ưu và đúng ngữ nghĩa nhất. Không nên lạm dụng Callable khi không cần kết quả trả về.
 
-**3. [Basic] Vì Sao Ta Không Đi Đường Thẳng Mà Cấu Trúc Lại Đưa Hàm C Kẹp Java Thread Chống Không Nhận Cửa Callable Vô Gọi Trực Tiếp Lịch Sử? Sao Không Nâng Cấp JDK Thêm Constructor Thread Mới?**
-- **Mục đích của câu hỏi:** Lịch Sử Phân Tách Thiết Kế Cấp C.
-- **Giải thích / Trả lời:** Mã Đáy HĐH System Trực Mạch Tạo Chạy OS Thread Chỉ Hiểu Duy Nhất Vận Hành Cơ Trạng Hàm Nhảy Phẳng Tĩnh 0 Truyền Trả Kiểu Tới Hàm Mẹ Sáng (Bản Ngã Thread Chỉ Là Điểm Chết Dòng Code Con Trỏ Phá Rối Nảy Song Song, Không Có Tính Liên Kết Mạng Lưới Rút Nối Giữa Các Đỉnh Hàm Memory Tầng Sâu Nhau Cùng Chỗ Của Con Trỏ Gọi Bức). 
-Tức Là Khi Bạn Tạo Sợi Tách Nền Không Gian Chạm Song Bức Chéo Đỉnh, Thì Không Còn Gái Cha Hay Luồng Gọi Trưởng Cắt Đường Kẻ Cạnh Nhau Trực Mức Bắn Lệnh Xin Return Ở Giây Chạy. Muốn Lấy Data Mốc Lưới Buộc Phải Chế Túi Khung Kép Chia Sẻ Độc Cầu Chung Nối Rút Trả Nối Rắn Giao Hẹn. Cục Lớp `FutureTask` Bóc Giải Chặn Chính Việc Dơ Đó. Đừng Vá Hư Máy C.
+**3. [Basic] Vì sao JDK không thêm hàm khởi tạo (constructor) cho lớp Thread để nhận trực tiếp Callable mà lại bắt người dùng đi đường vòng qua FutureTask?**
+- **Mục đích của câu hỏi:** Hiểu về lịch sử thiết kế và mối quan hệ giữa Thread trong Java và Thread của hệ điều hành.
+- **Giải thích / Trả lời:** Luồng hệ điều hành ở mức thấp (native thread) chỉ hiểu cơ chế thực thi một con trỏ hàm không có giá trị trả về cho luồng cha. Bản chất việc tạo luồng là rẽ nhánh thực thi độc lập, không duy trì một kết nối nhận kết quả trực tiếp giữa luồng cha và luồng con. 
+Để một luồng con có thể truyền kết quả về luồng cha một cách an toàn đa luồng, cần phải có một đối tượng bộ nhớ dùng chung, quản lý trạng thái hoàn thành và khóa đợi chờ (blocking). Việc nhét cơ chế phức tạp này vào lớp `Thread` gốc sẽ phá vỡ thiết kế cốt lõi của nó. Do đó, JDK cung cấp `FutureTask` đóng vai trò là một cầu nối, vừa là một Runnable để tương thích với cấu trúc nguyên thủy, vừa bọc lấy chức năng trả về dữ liệu.
 
 ## 7. Exercises
 
-- **Basic:** Tạo Kẹp Mạng `FutureTask` Trói `Callable<String>` Code Bụng Ngủ Kích 2 Giây Đảo Code Trả Về Dòng Lời "Tôi Đã Ngủ Sướng Lợi!". Thả Nó Trượt Lệnh OS Tốc Động Cơ Mới Mẻ Nhất. Cắm `System.out.println("Xin Xỏ Vết Tiền Đợi: ")` Và Mã Chặn `task.get()`. In Ra Sẽ Thấy Tức Trạng Main Bị Ếm Bùa Đợi Khóa 2 Giây! 
-- **Implementation:** Khai Triển Cố Thọc Lệnh Khóa Bom Đứt `throw new IOException()` Giữa Bụng Hàm Call Và Kéo Không Gian Ở Gọi Rút Nón Get Không Try Catch, Bạn Sẽ Được Đấm Xem Bóng Tối Của Khối Gãy Gói Wrap Lỗi `ExecutionException` Cực Ảo Xuyên Kênh Tường Tầng 1 Main Đỏ Tím.
+- **Basic:** Tạo một đối tượng `FutureTask` bọc lấy `Callable<String>`, bên trong thực hiện lệnh ngủ (sleep) 2 giây và trả về chuỗi "Tác vụ đã hoàn thành!". Khởi chạy `FutureTask` này bằng một `Thread` mới. Ở luồng main, in ra "Đang chờ kết quả..." và gọi `task.get()`. Quan sát việc luồng main bị chặn lại 2 giây trước khi nhận được chuỗi kết quả.
+- **Implementation:** Viết mã cố tình ném ra `IOException` bên trong hàm `call()` của `Callable`. Submit tác vụ này vào ThreadPool và không sử dụng `try-catch` trong `call()`. Hãy thử không gọi `get()` để thấy lỗi bị "nuốt" im lặng như thế nào, sau đó gọi `get()` và bắt lấy ngoại lệ `ExecutionException` để in nguyên nhân gốc (cause) ra màn hình.
 
 ## 8. References & Cross References
 - **See Also:** [167-Runnable.md](167-Runnable.md), [169-Future.md](169-Future.md).

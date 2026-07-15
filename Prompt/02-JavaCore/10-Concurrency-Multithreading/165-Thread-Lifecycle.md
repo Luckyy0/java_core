@@ -6,20 +6,20 @@ Prerequisites:
 Estimated Reading Time: 35 min
 Estimated Practice Time: 20 min
 Interview Frequency: Extremely High (Câu hỏi kinh điển: Phân biệt Blocked và Waiting)
-Production Importance: High (Dùng để đọc file Thread Dump lúc Server chết Cứng)
+Production Importance: High (Dùng để đọc file Thread Dump lúc server bị treo)
 Java Version:
   - 1.5 (Chuẩn hóa Enum State)
 ```
 
-# 165 - Vòng Đời Luồng (Thread Lifecycle) (Bản Bách Khoa Toàn Thư)
+# 165 - Vòng đời luồng (Thread Lifecycle)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu một chương trình Java bị Đơ (Treo), Lập trình viên Chuyên Nghiệp sẽ không rút điện khởi động lại máy. Họ sẽ xuất ra một File **Thread Dump** để Bắt Lỗi. Để đọc được cái File Chứa Hàng Ngàn Dòng Code Lạ Lùng Đó, bạn BẮT BUỘC phải am hiểu Từng Trạng Thái Sinh Tử của 1 Sợi Luồng.
-Kết thúc bài này, bạn sẽ làm chủ 6 Trạng Thái của Vòng Đời Thread trong Java. Nắm rõ cách 1 Thread chuyển từ Ngủ Đông sang Đợi Khóa, và hiểu tại sao Hệ Điều Hành (OS) nhìn Nhịp Chạy Của Thread Hơi Khác với cách Máy Ảo (JVM) nhìn.
+## 1. Learning Objective (Mục tiêu học tập)
+Nếu một chương trình Java bị treo, lập trình viên chuyên nghiệp sẽ không ngay lập tức rút điện khởi động lại máy. Họ sẽ xuất ra một file **Thread Dump** để phân tích lỗi. Để đọc được file này, bạn bắt buộc phải am hiểu từng trạng thái trong vòng đời của một luồng (thread).
+Kết thúc bài này, bạn sẽ làm chủ 6 trạng thái vòng đời của thread trong Java. Nắm rõ cách một thread chuyển từ trạng thái chờ đợi sang trạng thái chờ khóa, và hiểu tại sao hệ điều hành (OS) có cách nhìn nhận trạng thái của thread khác với máy ảo Java (JVM).
 
-## 2. The 6 States of a Java Thread (Sáu Cảnh Giới Luân Hồi)
+## 2. The 6 States of a Java Thread (Sáu trạng thái của luồng)
 
-Kể từ JDK 1.5, Java định nghĩa cứng Cấu trúc Enum `Thread.State` chứa ĐÚNG 6 Trạng Thái Lõi. Bạn gọi lệnh `thread.getState()` sẽ bắt được 1 trong 6 cái tên này.
+Kể từ JDK 1.5, Java định nghĩa cấu trúc Enum `Thread.State` chứa 6 trạng thái cốt lõi. Bạn gọi lệnh `thread.getState()` sẽ nhận được 1 trong 6 giá trị này.
 
 ```java
 public enum State {
@@ -32,89 +32,89 @@ public enum State {
 }
 ```
 
-### 1. NEW (Phôi Thai)
-- **Định nghĩa:** Thread vừa được tạo ra bằng Lệnh `Thread t = new Thread()`.
-- **Tình trạng Thực Tế:** Nó Chỉ Là 1 Cục Object Nằm Trên Heap RAM Của Java. Nó CHƯA HỀ BÁO CÁO Cho Hệ Điều Hành Bơm Bất Cứ 1 Tác Vụ OS Thread nào bên dưới. Hoàn Toàn Chưa Chạy. 
+### 1. NEW (Khởi tạo)
+- **Định nghĩa:** Thread vừa được tạo ra bằng lệnh `Thread t = new Thread()`.
+- **Tình trạng thực tế:** Đây chỉ là một đối tượng nằm trên bộ nhớ Heap của Java. JVM chưa hề yêu cầu hệ điều hành cấp phát bất cứ tài nguyên OS thread nào bên dưới. Luồng hoàn toàn chưa được chạy. 
 
-### 2. RUNNABLE (Sẵn Sàng Huyết Chiến)
-- **Định nghĩa:** Khi Bấm Nút `t.start()`.
-- **Sự Khác Biệt Giữa OS và JVM:** HĐH OS Chia làm 2 cảnh giới: **READY** (Xếp Hàng Nhìn CPU, Thèm Chảy Nước Miếng Nhưng Chưa Được Vô) và **RUNNING** (Đang Ngồi Trên Ghế Lõi CPU Chạy Code). Nhưng Thằng JAVA Gom Chung Cả 2 Cái Này Vào 1 Cục Duy Nhất Tên Là `RUNNABLE`. 
-- Tức là: Khi Java Báo Thread Bị "RUNNABLE", Không Có Nghĩa Là Nó Đang Chạy Code, Có Thể Nó Đang Chờ Hệ Điều Hành Cấp Cho Cái Ghế Trống. (Cực Kì Dễ Gây Hiểu Lầm Nhất).
+### 2. RUNNABLE (Sẵn sàng chạy)
+- **Định nghĩa:** Khi gọi phương thức `t.start()`.
+- **Sự khác biệt giữa OS và JVM:** Hệ điều hành chia làm 2 trạng thái: **READY** (đang xếp hàng chờ CPU cấp phát thời gian xử lý) và **RUNNING** (đang thực thi code trên lõi CPU). Tuy nhiên, Java gộp chung cả 2 trạng thái này vào một giá trị duy nhất tên là `RUNNABLE`. 
+- Tức là: Khi Java báo thread đang ở trạng thái "RUNNABLE", điều đó không có nghĩa là nó đang thực thi code trên CPU, mà có thể nó đang chờ hệ điều hành cấp phát tài nguyên xử lý. (Đây là điểm cực kì dễ gây hiểu lầm).
 
-### 3. BLOCKED (Bị Khóa Cổ)
-- **Định nghĩa:** Muốn Chạy Tiếp Vào 1 Căn Phòng Nhưng Căn Phòng Đang Bị Luồng Khác Móc Khóa Khép Kín.
-- **Nguyên Nhân Duy Nhất Trong Lịch Sử Java:** Bị Chặn Ở Cửa Từ Khóa Hạt Nhân **`synchronized`** (Monitor Lock).
-- Lệnh: Cứ Luồng nào gặp Khối Lệnh `synchronized(obj)` mà Thằng Kế Bên Vẫn Đang Cầm Chìa Chưa Chịu Nhả, OS Cho Luồng Đó Rút Ráng Vào Trạng Thái Mù Mịt Đóng Đinh Đứng Ngoài Đợi Vĩnh Viễn Đến Khi Được Tháo Chốt.
+### 3. BLOCKED (Bị chặn)
+- **Định nghĩa:** Thread muốn tiếp tục thực thi nhưng bị chặn ở một khối lệnh đang bị luồng khác giữ khóa.
+- **Nguyên nhân duy nhất trong Java:** Bị chặn tại từ khóa **`synchronized`** (Monitor Lock).
+- Lệnh: Khi một luồng đi vào khối lệnh `synchronized(obj)` mà có một luồng khác đang giữ khóa (lock) chưa giải phóng, OS sẽ chuyển luồng đó sang trạng thái `BLOCKED` và đứng chờ cho đến khi khóa được mở.
 
-### 4. WAITING (Ngủ Đông Vô Cực)
-- **Định nghĩa:** Luồng Bị Trúng Lời Nguyền Tự Đóng Đinh Ngủ Đông. Chờ Được Hồi Sinh.
-- **Nguyên Nhân:** Kêu Lệnh `Object.wait()`, `Thread.join()`, Hoặc `LockSupport.park()`.
-- Lệnh này KHÔNG HỀ Đặt Ra Hẹn Báo Thức. Nó Ngủ Mãi Mãi Chờ Đợi Kẻ Khác Đến Đập Đánh Thức Dậy Bằng Lệnh Phục Sinh `Object.notify()`. Nếu Kẻ Kia Chết Giữa Chừng Không Kêu Dậy, Luồng Bị Kẹt Mãi Mãi Chết Hóa Thạch (Starvation/Deadlock).
+### 4. WAITING (Chờ đợi)
+- **Định nghĩa:** Luồng đi vào trạng thái chờ vô thời hạn.
+- **Nguyên nhân:** Gọi phương thức `Object.wait()`, `Thread.join()`, hoặc `LockSupport.park()`.
+- Phương thức này không thiết lập thời gian chờ cụ thể. Nó sẽ chờ mãi mãi cho đến khi có một luồng khác gọi `Object.notify()` hoặc `Object.notifyAll()`. Nếu không bao giờ được đánh thức, luồng sẽ bị kẹt vĩnh viễn (gây ra hiện tượng Starvation/Deadlock).
 
-### 5. TIMED_WAITING (Ngủ Cố Định Hẹn Giờ)
-- **Định nghĩa:** Chị Em Sinh Đôi Với Lệnh Waiting. Nhưng Có Hẹn Đồng Hồ Báo Thức.
-- **Nguyên Nhân:** Kêu Lệnh `Thread.sleep(1000)`, `Object.wait(1000)`, `Thread.join(1000)`.
-- Khi Đồng Hồ Kêu Đủ 1 Giây. Luồng Đang Ngủ Sẽ Tự Bật Nắp Quan Tài Sống Dậy Để Xin Đi Vào Trở Lại Sân Khấu RUNNABLE Chạy Tiếp. Kể Cả Khi Đéo Có Ai `notify()`.
+### 5. TIMED_WAITING (Chờ có thời hạn)
+- **Định nghĩa:** Tương tự như trạng thái WAITING nhưng có giới hạn thời gian chờ.
+- **Nguyên nhân:** Gọi lệnh `Thread.sleep(1000)`, `Object.wait(1000)`, `Thread.join(1000)`.
+- Khi hết thời gian chờ được chỉ định, luồng sẽ tự động thức dậy và chuyển về trạng thái RUNNABLE để tiếp tục thực thi, ngay cả khi không có ai gọi `notify()`.
 
-### 6. TERMINATED (Nấm Mồ Chôn Cất)
-- **Định nghĩa:** Đã Chạy Tới Dấu Khép Sổ Code Rìa Dấu `}` Của Hàm Run. Hoặc Bị Ném Văng Khỏi Lồng Vứt Exception Chưa Fix Mà Trượt Thẳng Gẫy Luồng.
-- Trạng Thái Tử Vong Kéo Dài 1 Lần Trọn Đời. Bấm Nút Trở Lại Hàm Lệnh Sẽ Bơm Trực Thẳng Văng Mặt Exception Cấm Mọi Trình Hoạt Động Cãi Bệnh Phục Cứu. Bắt Buộc Đẻ `new Thread` Mới Chứ Không Cứu Kẻ Đã Chết.
-
----
-
-## 3. The State Machine Transition (Bản Đồ Đổi Hướng)
-
-Luật Đổi Trạng Thái Tuân Thủ Nghiêm Ngặt Quy Chế Sau:
-- Từ `NEW` ➔ Chỉ Mở 1 Cửa Sang `RUNNABLE` Bằng Nút `start()`.
-- Từ Bọn Chờ Đợi (`WAITING`, `TIMED`, `BLOCKED`) Không Thể Bay Vút Xuyên Về Nấm Mồ `TERMINATED` (Ngoại trừ vướng Bug Gãy Interrupt Dội Thẳng Hàm Ra Lỗi). Phải Xuyên Bước Ngược Về Sảnh Giao Tranh `RUNNABLE`.
-- Từ Sảnh Giao Tranh `RUNNABLE` Tới Cửa Chết `TERMINATED` Là Hướng Xuôi Vạn Kiếp. 
+### 6. TERMINATED (Chấm dứt)
+- **Định nghĩa:** Thread đã thực thi xong toàn bộ mã trong phương thức `run()`, hoặc bị dừng đột ngột do một Exception không được xử lý (uncaught exception).
+- Đây là trạng thái kết thúc vĩnh viễn. Một luồng đã hoàn thành vòng đời thì không thể khởi động lại. Việc gọi lại `start()` sẽ ném ra ngoại lệ. Nếu muốn chạy lại logic, bạn bắt buộc phải tạo một đối tượng `Thread` mới.
 
 ---
 
-## 4. Internal Mechanism Rules (Bí Mật Bất Đẳng Cấu Trúc JVM vs OS)
+## 3. The State Machine Transition (Sơ đồ chuyển đổi trạng thái)
 
-Tại sao lại có Tình Trạng Một Lập Trình Viên Hú Hồn Báo Cáo Chữ Vàng Ếch Kêu Ộp: "Server Ếch Code Của Em Đóng Băng Mọi Tín Hiệu, CPU Bằng 0, Mà Bơm Chụp Thread Dump Thấy Toàn Ghi Chữ **`RUNNABLE`** Mới Chết Em!!!"
+Luật chuyển đổi trạng thái tuân thủ nghiêm ngặt quy tắc sau:
+- Từ `NEW` ➔ Chỉ có thể chuyển sang `RUNNABLE` bằng phương thức `start()`.
+- Từ các trạng thái chờ đợi (`WAITING`, `TIMED_WAITING`, `BLOCKED`) không thể chuyển trực tiếp sang `TERMINATED` (ngoại trừ trường hợp có lỗi như Interrupt). Phải chuyển ngược về trạng thái `RUNNABLE` trước.
+- Từ trạng thái `RUNNABLE` chuyển sang `TERMINATED` khi hoàn thành công việc hoặc gặp lỗi. 
+
+---
+
+## 4. Internal Mechanism Rules (Cơ chế nội tại: JVM vs OS)
+
+Tại sao lại có tình trạng một lập trình viên bối rối báo cáo: "Server của em bị treo, CPU bằng 0, nhưng khi xuất Thread Dump thì toàn bộ luồng đều ghi chữ **`RUNNABLE`**"?
 
 > [!WARNING]
-> **Bẫy Nghẽn I/O Chết Ruồi:** Khi Java Thực Thi Bốc Dữ Liệu Socket Đọc File Qua Mạng, Mạng Bị Rớt Trầm Trọng Hoặc Ổ Đĩa Bị Đơ. Hệ Điều Hành OS Kernel Lập Tức Phán Luồng Đó Bị Trạng Thái Chờ Hóng `WAITING (Blocking I/O)`. 
-NHƯNG KHỐN NẠN THAY! Máy Ảo JVM KHÔNG HỀ QUẢN LÝ Cái Sổ Tay Lệnh Đọc Của HĐH Cấp Sâu Cùng. Dẫn Tới Thằng JVM Chỉ Biết Báo Cáo Sổ Rằng "À Lệnh Tao Đưa Nó Xuống Tầng Dưới Rồi, Nó Chờ Run Lại Tí Đọc Nốt Là Xong Nhanh Mà. Cứ Ghi Cờ **RUNNABLE** Cho Ta". 
-SỰ KHÁC BIỆT KHOẢNG TRẮNG DO MÙ SỨC NÀY GÂY CHO LẬP TRÌNH VIÊN CẢM GIÁC THREAD CHẠY THẾ THÔI CHỨ THỰC TẾ NÓ ĐỨNG KHÓC Ở PHẦN CỨNG Ổ MẠNG RÙA. (Đó Cũng Là Lí Do Chế Sinh Kẻ Thù Trị Mạng IO Chặn Thread - Khóa NIO Bóc Tách Luồng Phẳng Bật Lên Lũ Lượt Vị Cứu Tinh Sau Này Cho JVM 21 Loom Virtual Thread).
+> **Bẫy nghẽn I/O (I/O Blocking):** Khi Java thực thi thao tác đọc dữ liệu qua mạng hoặc đọc file, nếu mạng chậm hoặc ổ cứng bị treo, hệ điều hành (OS) sẽ lập tức chuyển luồng đó sang trạng thái chờ `WAITING` (hoặc Sleep theo OS) cho I/O. 
+> Tuy nhiên, JVM không theo dõi các thao tác chặn cấp thấp này của hệ điều hành. Dẫn tới việc JVM vẫn đánh dấu luồng đó là **RUNNABLE** trong Thread Dump. 
+> Sự khác biệt này khiến lập trình viên lầm tưởng luồng đang thực thi, trong khi thực tế nó đang chờ ở tầng phần cứng (mạng/ổ đĩa). (Đó cũng là lý do thư viện NIO (Non-blocking I/O) và sau này là Virtual Thread trong Java 21 ra đời để giải quyết vấn đề luồng bị chặn này).
 
 ---
 
-## 5. Performance Analysis (Chi Phí Đổi Trạng Thái)
+## 5. Performance Analysis (Chi phí chuyển đổi trạng thái)
 
-Việc di chuyển Luồng từ Mâm Này Qua Mâm Khác tốn Phí Cực Kì Khủng:
-- Khi Luồng Đang `RUNNABLE` Rớt Trượt Xuống Hồ Băng `BLOCKED` Hay `WAITING`: OS Bắt Buộc Đẩy Một Nhát Búa (Context Switch). Cất Code Vào Tủ RAM, Vứt Đống Bộ Nhớ Đệm Ra Khỏi L1 Cache. 
-- Do Đó, 1000 Thread Mà Lướt Code Sốc Khóa Blocked Cùng Lúc Thì Phí Tổn Phân Luồng (Thrashing) Tiêu Tán Hàng Tỷ Bước Tính Toàn. Máy Tính Gầm Rú Quạt Tản Nhiệt Nhưng Phần Mềm Bò Bò Treo Hỏng Khung Hình.
+Việc chuyển đổi luồng qua lại giữa các trạng thái tiêu tốn rất nhiều tài nguyên:
+- Khi luồng đang ở `RUNNABLE` và bị chuyển sang `BLOCKED` hay `WAITING`: OS bắt buộc phải thực hiện chuyển đổi ngữ cảnh (Context Switch). Quá trình này lưu trạng thái hiện tại vào RAM và dọn sạch bộ nhớ đệm L1 Cache. 
+- Do đó, nếu hàng ngàn luồng cùng rơi vào trạng thái `BLOCKED`, chi phí chuyển đổi (Thrashing) sẽ làm tiêu tốn rất nhiều chu kỳ CPU. Máy tính có thể hoạt động hết công suất nhưng phần mềm lại bị treo và xử lý cực kì chậm.
 
 ---
 
 ## 6. Interview Questions
 
-**1. [Deep] Trình Bày Bản Chất Vật Lý Của Trạng Thái Sự Khác Biệt Giữa Chữ Cảnh Giới `BLOCKED` Và `WAITING` Trực Diện Nhất Bằng Mã Ngôn Ngữ Nhớ!**
-- **Mục đích của câu hỏi:** Trắc Nghiệm Máu Lửa Phân Luồng.
-- **Giải thích / Trả lời:** Rất Trực Diện Rõ Ràng. 
-- **`BLOCKED`:** Là Kẻ Bị Hắt Hủi Cấm Cửa Từ Đầu Hẻm. Luồng Gặp Từ Khóa Cổng Gác Đỏ Sắt `synchronized`. Nó Khóc Vô Ích Phải Ngồi Nằm Ngủ Đợi Thằng Bên Trong Quăng Chìa Khóa Ra Chốt Mở Khóa Đổi Dòng. Nó Không Hề Chủ Động.
-- **`WAITING`:** Là Cảnh Giới Chán Đời Tự Đi Xin Giấy Phép Đưa Vào Quan Tài Bằng Hàm `wait()`. Nó Rất Tự Giác Tự Sát Khỏi Cục Nghẽn Hiện Tại Nhường Cầu Cho Người Khác Đi Vào Vòng Tay. Phải Đợi Kẻ Báo Mộng Gọi Lệnh Bật Thức `notify()` Nó Mới Chịu Hé Cửa Quay Đầu Xin Giấy Chờ.
-- Hai Kẻ Một Đi Chủ Động Cấu Khớp Ống Nhòm Một Đi Bị Kẹt Lại Ngay Từ Bên Dưới Chân. 
+**1. [Deep] Trình bày bản chất và sự khác biệt rõ ràng nhất giữa trạng thái `BLOCKED` và `WAITING`.**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức chuyên sâu về đa luồng.
+- **Giải thích / Trả lời:** Rất trực diện rõ ràng. 
+- **`BLOCKED`:** Là trạng thái luồng bị chặn ở cửa của khối lệnh `synchronized`. Luồng không tự chủ động rơi vào trạng thái này mà bị ép buộc đứng chờ cho đến khi luồng đang giữ khóa giải phóng khóa.
+- **`WAITING`:** Là trạng thái luồng tự nguyện đi vào chế độ chờ vô thời hạn thông qua hàm `wait()` hoặc `join()`. Luồng tự giác nhường quyền thực thi và giải phóng khóa. Nó phải chờ cho đến khi có một luồng khác gọi `notify()` hoặc `notifyAll()` để đánh thức.
+- Tóm lại: Hai trạng thái khác biệt ở chỗ `WAITING` là sự chủ động chờ đợi tín hiệu, còn `BLOCKED` là sự bị động do không lấy được khóa.
 
-**2. [System Design] Bạn Cầm Điện Thoại Khẩn Bấm Nút Mã Khởi Sinh Luồng Code Lần Nữa Cho Một Thằng Vừa Về Rìa Trạng Thái Tử Vong `TERMINATED`. Ví dụ `t1.start()` gọi Trùng Phím Lần 2 Cho Thread Trọn Đời Đã Xong! Máy Có Bắn Phóng Cháy Nổ Gì Không Lập Trình?**
-- **Mục đích của câu hỏi:** Bẫy Vòng Luân Hồi Kép Cứng Ngắt Của JVM Lệnh.
-- **Giải thích / Trả lời:** Văng Bùm Exceptions Nát Rách Mã Màn Hình Code `IllegalThreadStateException`. Thread Đã Qua Rìa Sóng Chết Đi Tuyệt Bích KHÔNG THỂ Bật Mã Sống Lại. Cấm Kỵ 1 Cái Đối Tượng Object Bấm Nút Gọi `start()` Dư Hơn 1 Lần Kể Cả Lúc Nó Vừa Vào Chờ Sảnh Sống Sẵn. Khung Chặn Máy Virtual Machine Không Cho Phép Một Thực Thể Bơm Hai Lần Xung Xích Nối Gắn RAM Kernel Tránh Tẩu Hỏa Bể Gãy Phá Trụ Code Bộ. 
+**2. [System Design] Điều gì sẽ xảy ra nếu bạn gọi lại phương thức `start()` trên một luồng đã hoàn thành và đang ở trạng thái `TERMINATED`?**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức về vòng đời luồng trong JVM.
+- **Giải thích / Trả lời:** Hệ thống sẽ ném ra ngoại lệ `IllegalThreadStateException`. Một luồng đã chuyển sang trạng thái `TERMINATED` thì vĩnh thực sự không thể khởi động lại. Cấm kỵ việc gọi `start()` hai lần trên cùng một đối tượng `Thread`. Máy ảo JVM không cho phép tái sử dụng đối tượng luồng để tránh lỗi trạng thái và tránh xung đột với tài nguyên hệ điều hành. Nếu muốn chạy lại, bạn bắt buộc phải tạo `new Thread()`.
 
-**3. [Troubleshooting] 1 Coder Ép 2 Luồng B Bấm Hàm Đợi Lệnh Đồng Hồ Dội Quán Nước `t.join()`. Hãy Trình Bày Tại Sao Hắn Gọi B Lệnh Join Thì Luồng A Khách Lại Phải Chết Tắc Vào Bụng Chờ `WAITING` Hứng Nước Đi Chờ Chứ Không Phải A Chạy Lệnh B Nhảy Sổ Lên Chạy Bất Khóc?**
-- **Mục đích của câu hỏi:** Lõi Nghịch Lý Join Mã Lệnh.
-- **Giải thích / Trả lời:** Chữ Này Lệnh Gọi Lừa Dối Vĩ Đại Nhất. Gọi Lệnh `threadB.join()` Nằm Đáy Vùng Luồng Chạy Thread A (Ví Dụ Hàm Lõi Main Đứng Hét Lệnh). Nó Không Phải Ra Cáo Thị Cho Thread B Phải Lùi Hàng Xin Gia Nhập Xong Hẳn! MÀ BẮT BUỘC RA CÁO TỘI Lệnh Chết Đứng Ép CHÍNH LUỒNG MÀ ĐANG QUẤT Gọi Câu Lệnh Ấy (Thằng Main Bị Tắt Nhấp Vô Chờ `WAITING` Luôn Lập Tức). Vứt Chờ Thằng Thread B Hoàn Tất Đạt Đủ Rìa `TERMINATED` Mới Thả Xích Khóa Thằng Main Luồng Mẹ Cho Chạy Khúc Đuôi. Khóc Cười Nghịch Lý Ẩn Hình Thread Code Chờ Ngược Kẽ Hở.
+**3. [Troubleshooting] Khi luồng A gọi lệnh `threadB.join()`, tại sao luồng A lại rơi vào trạng thái `WAITING` thay vì luồng B?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết sâu sắc về ngữ nghĩa của phương thức `join()`.
+- **Giải thích / Trả lời:** Phương thức này dễ gây nhầm lẫn. Khi gọi lệnh `threadB.join()` bên trong luồng A (ví dụ hàm main), ý nghĩa của nó là ép buộc luồng đang thực thi lệnh đó (luồng A) phải tạm dừng và chờ đợi. Do đó, luồng A bị chuyển sang trạng thái `WAITING`. Luồng A sẽ nằm chờ cho đến khi luồng B hoàn tất (đạt trạng thái `TERMINATED`) thì mới được đánh thức để tiếp tục thực thi đoạn code còn lại. 
 
-**4. [Basic] Hàm Nào Bạn Viết Móc Trực Diện Bất Chợt Mượn Để Buộc Xoáy Mắt Xin Trạng Thái Thread Code Có Hạt Đang Nằm Ở Bảng Rút Enum `RUNNABLE`?**
+**4. [Basic] Phương thức nào được sử dụng để kiểm tra trạng thái hiện tại của luồng đang thực thi?**
 - **Mục đích của câu hỏi:** Xem trạng thái.
-- **Giải thích / Trả lời:** `Thread.currentThread().getState()`. Hàm Tĩnh Lôi Bụng Chính Hắn Chạy Xác Lập Dấu Vết Hoặc Chọt Thằng Trỏ Ngoại Lôi Hỏi Rà Tên Báo Danh Hàm Trả Về Khung.
+- **Giải thích / Trả lời:** `Thread.currentThread().getState()`. Hàm tĩnh `currentThread()` lấy ra đối tượng luồng hiện tại đang thực thi lệnh, sau đó phương thức `getState()` trả về trạng thái (Enum) hiện tại của luồng đó.
 
 ## 7. Exercises
 
-- **Basic:** Tạo Mới Bốc Đỉnh Chóp Tạo Code Lặp Xung Khởi Trúc State Kế Lùi Enum Bằng Main Chấm `t.getState()`. In Rõ Hàng "Cầm Ra NEW". Sau Gọi Bơm Khớp `t.start()` Cắn Lỗ Thả 1000 Chờ Sleep. Ở Mẹ Main Dọc Dòng Cắm Ngay Lệnh In Ra Nữa Sẽ Thấy Sáng Rực Chữ Hóa `TIMED_WAITING`. Kẹp Vứt Đứt Kết Kết Hạn `t.join()` Xuống Dòng Main In In Chữ Xưng Nhất Hóa Đất Trả Tên `TERMINATED`. 
-- **Implementation:** Chọc Kẹt Lỗ Chờ Nổ Máy Dùng Ngang Hàm Đồng Bộ Tĩnh Lock Lệnh Sleep Kéo Bỏ 2 Thằng Chạy Tranh Khung Sống Báo Nhau. Chắc Chắn In Thấy Dấu Tên Kẻ Sau Mang Biển Vàng `BLOCKED` Móc Rác Xin Mạng.
+- **Basic:** Tạo một `Thread` mới và in ra trạng thái của nó bằng `t.getState()` để thấy kết quả `NEW`. Sau đó gọi `t.start()` và cho luồng đó ngủ 1000ms bằng `Thread.sleep()`. Ở hàm `main`, in ra trạng thái luồng lúc này, bạn sẽ thấy `TIMED_WAITING`. Cuối cùng, sử dụng `t.join()` để chờ luồng kết thúc và in trạng thái lần cuối để thấy `TERMINATED`.
+- **Implementation:** Viết mã mô phỏng trạng thái `BLOCKED`. Tạo hai luồng cùng gọi vào một khối lệnh `synchronized`. Luồng đầu tiên vào sẽ gọi `Thread.sleep()` để giữ khóa. Luồng thứ hai chạy sau sẽ bị chặn lại. In trạng thái của luồng thứ hai để quan sát được kết quả là `BLOCKED`.
 
 ## 8. References & Cross References
 - **See Also:** [166-Creating-Threads.md](166-Creating-Threads.md), [167-Runnable.md](167-Runnable.md).

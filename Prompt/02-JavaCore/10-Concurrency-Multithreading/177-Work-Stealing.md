@@ -11,86 +11,84 @@ Java Version:
   - 1.7
 ```
 
-# 177 - Nghệ Thuật Trộm Việc (Work-Stealing Algorithm) (Bản Bách Khoa Toàn Thư)
+# 177 - Thuật toán Work-Stealing (Đánh cắp công việc)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu bạn nghĩ Bể Luồng `ForkJoinPool` chỉ là một cái Array nhét Data bình thường thì bạn đã nhầm to. Đằng sau nó là Thuật Toán Lập Lịch Khủng Khiếp Nhất của ngành khoa học máy tính: **Work-Stealing (Ăn Trộm Công Việc)**. 
-Kết thúc bài này, bạn sẽ đọc thấu Tại Sao Thằng Lính Thread Phải Đi Trộm Đồ Của Thằng Khác? Tại Sao Lại Phải Ăn Trộm Ở Dưới Đáy Mông (Tail) Thay Vì Trộm Ở Đỉnh Đầu (Head)? Tại Sao Nó Lại Tạo Ra Được Mạch Không Khóa (Lock-Free) Nhanh Hơn Bão? Nắm Được Thuật Toán Này, Bạn Sẽ Vượt Rào Phỏng Vấn Thẳng Vào Cấp Độ Thiết Kế System Design.
+## 1. Mục tiêu học tập (Learning Objective)
+Nếu bạn nghĩ `ForkJoinPool` chỉ là một Thread Pool thông thường thì đó là một thiếu sót lớn. Đằng sau nó là một thuật toán lập lịch rất hiệu quả: **Work-Stealing (Đánh cắp công việc)**. 
+Kết thúc bài này, bạn sẽ hiểu được tại sao một luồng (Thread) lại cần lấy công việc của luồng khác, tại sao việc lấy công việc lại diễn ra ở cuối hàng đợi (tail) thay vì ở đầu (head), và cách cơ chế này giảm thiểu tranh chấp khóa (lock-free) để tối ưu hiệu suất. Nắm vững thuật toán này sẽ giúp bạn hiểu sâu hơn về thiết kế hệ thống xử lý đồng thời.
 
-## 2. The Bottleneck of Centralized Queue (Nỗi Đau Hàng Đợi Tập Trung)
+## 2. Nút thắt cổ chai của hàng đợi tập trung (The Bottleneck of Centralized Queue)
 
-Hãy Nhìn Lại Lò Cổ Điển `ThreadPoolExecutor`:
-- **Kiến trúc:** Có 10 Thằng Lính. NHƯNG CHỈ CÓ **MỘT** CÁI HỘP ĐỰNG VIỆC DUY NHẤT Ở GIỮA SÂN (Centralized Queue).
-- **Vấn Đề:** Khi 10 Thằng Lính Cùng Xong Việc, Cả 10 Thằng Này Lao Đầu Vào Lôi Tranh Nhau Móc Thò Tay Vô Cái Hộp Đó Để Lấy Việc Mới.
-- **Bi Kịch Khóa Khớp Mạch (Lock Contention):** Hộp Data Chỉ Cho Phép 1 Thằng Bốc Tại 1 Thời Điểm. Thằng 1 Bốc Thì Khóa Cửa Gắn Lock Đứng, 9 Thằng Kia Đứng Đợi Sịt Khói Ở Cửa! CPU Tụt Nghẽn Cháy Mạng Chỉ Vì Chờ Lấy Việc! (Lực Lính Càng Đông, Tốc Độ Đạp Nhau Ở Cửa Hộp Càng Tắc). 
-
----
-
-## 3. The Work-Stealing Architecture (Kiến Trúc Phi Tập Trung Hóa O(1))
-
-Doug Lea (Tác Giả JDK Concurrency) Nhận Ra Nỗi Khổ Đó Và Phá Nát Kiến Trúc. Ông Tạo Ra Phép Thuật:
-**MỖI THẰNG LÍNH SẼ TỰ ĐEO MỘT CÁI BALÔ ĐỰNG RÁC RIÊNG CỦA MÌNH CHỨ KHÔNG DÙNG CHUNG HỘP NỮA!**
-
-Chiếc Ba Lô Này Có Tên Là **`Deque` (Double-Ended Queue - Hàng Đợi Hai Đầu)**. Nó Cho Phép Lấy Rút Data Ở Cả 2 Cửa Trước Lẫn Cửa Sau (Đỉnh Head Và Đáy Tail).
-
-### Luật Chơi Tại Sân Rút:
-1. **Lúc Nhét Việc (Push):** Lính Cày Code Cắt Đệ Quy Chẻ Đôi Việc Của Mình, Mảnh Nửa Phải Nó Cầm Đánh Mảnh Nửa Trái Nó **BỎ TỰ NHÉT VÀO TRÊN ĐỈNH ĐẦU (Head)** Chiếc BaLô Của Chính Mình Nó! 
-2. **Lúc Rút Rác Tự Làm (LIFO - Last In First Out):** Nó Làm Xong Cục Đất Đang Tay Cầm. Khát Việc Quá. Nó Vòng Tay Ra Cửa ĐỈNH ĐẦU Chiếc Balô Của Nó Kéo Cục Gần Nhất (Vừa Mới Nhét Hồi Nãy Nóng Hổi) Ra Lại Xử Nhanh Tiếp Góp Nhịp O(1)! Lặp Lại Như Ăn Bánh Miếng Ngọt Nhất. Mọi Thứ Thuận Mượt Không Đụng Chạm Thằng Lính Khác. (Giống Nét Đẩy Mảng Stack Đỉnh Nhất).
+Hãy nhìn lại kiến trúc cổ điển của `ThreadPoolExecutor`:
+- **Kiến trúc:** Hệ thống có nhiều luồng xử lý (worker threads), nhưng tất cả đều chia sẻ chung **một** hàng đợi công việc duy nhất (Centralized Queue).
+- **Vấn đề:** Khi các luồng hoàn thành công việc và muốn lấy nhiệm vụ mới, tất cả phải truy cập vào cùng một hàng đợi này.
+- **Tranh chấp khóa (Lock Contention):** Hàng đợi dùng chung yêu cầu cơ chế đồng bộ hóa để đảm bảo an toàn luồng (thread-safe). Điều này có nghĩa là tại một thời điểm, chỉ có một luồng được phép lấy công việc, các luồng khác phải chuyển sang trạng thái chờ (WAITING hoặc BLOCKED). Số lượng luồng càng lớn, mức độ tranh chấp khóa càng cao, dẫn đến lãng phí tài nguyên CPU chỉ để chờ đợi.
 
 ---
 
-## 4. The Stealing Logic (Bí Ẩn Của Kẻ Trộm Cấp Mạng Rỗng Áo)
+## 3. Kiến trúc của thuật toán Work-Stealing (The Work-Stealing Architecture)
 
-**Chuyện Gì Xảy Ra Nếu Một Thằng Lính Chạy Quá Giỏi Nhanh Ánh Sáng Xong Hết Việc Sạch Bách Tới Cạn Mòn BaLô Mình Rỗng Tuếch?**
-Ở Lò Cổ Bức Cũ `ThreadPoolExecutor`, Lính Rảnh Sẽ Đứng Kéo Nghỉ Nhịp Chơi Ngáp Nước Đợi Việc Trượt Mạng Đút Vô. Lãng Phí Tiền Mua CPU Cực Kỳ Lớn!
+Để giải quyết vấn đề tranh chấp, tác giả Doug Lea đã thiết kế lại cấu trúc hàng đợi. Thay vì dùng chung một hàng đợi trung tâm, **mỗi luồng làm việc (worker thread) sẽ sở hữu một hàng đợi công việc của riêng mình.**
 
-Nhưng Ở `ForkJoinPool`, Đội Quân Lính Nhập Trận Với Tôn Chỉ **"CẤM NGỒI KHÔNG"**.
-Thằng Lính Đói Đó Lập Tức Biến Thành **THẰNG KẺ TRỘM**:
-- Nó Liếc Mắt Tìm Thằng Lính Nào Đang Thở Gấp Mất Hơi Chạy Cày Đất Dưới Tay Bơm Data Còn Một BaLô Đầy Chứa Khách Ế Xếp Hàng!
-- Nó Rút Áo Chéo Cáp Trộm Đi Lấy Việc Từ BaLô Của Thằng Khổ Sai Đó Lắp Chạy Phụ Ép Mức Lưới Máy Tối Tốc Đều Data O(1)! 
+Hàng đợi này được cài đặt dưới dạng **`Deque` (Double-Ended Queue - Hàng đợi hai đầu)**, cho phép thêm và lấy phần tử ở cả hai đầu: đỉnh (head) và đáy (tail).
+
+### Cơ chế hoạt động của luồng với hàng đợi nội bộ:
+1. **Khi tạo thêm công việc (Push):** Quá trình xử lý đệ quy chia nhỏ bài toán (fork). Luồng sẽ giữ lại một nửa để trực tiếp xử lý, và **đẩy nửa còn lại vào đỉnh (head)** của hàng đợi nội bộ. 
+2. **Khi lấy công việc để xử lý (LIFO - Last In First Out):** Khi luồng hoàn thành công việc hiện tại, nó sẽ tự động lấy nhiệm vụ tiếp theo từ **đỉnh (head)** của hàng đợi nội bộ. Việc xử lý công việc vừa được thêm vào (LIFO) giúp luồng hoạt động mượt mà, độc lập với độ phức tạp O(1) mà không gặp phải tranh chấp với các luồng khác.
+
+---
+
+## 4. Logic đánh cắp công việc (The Stealing Logic)
+
+**Điều gì sẽ xảy ra nếu một luồng xử lý xong toàn bộ công việc trong hàng đợi của nó?**
+
+Trong `ThreadPoolExecutor` truyền thống, một luồng khi hết việc sẽ rơi vào trạng thái WAITING để chờ có nhiệm vụ mới được thêm vào, gây lãng phí tài nguyên CPU.
+Nhưng trong `ForkJoinPool`, các luồng được thiết kế để tận dụng tối đa chu kỳ CPU. Khi một luồng hết việc, nó sẽ trở thành **kẻ đánh cắp (stealer)**:
+- Nó sẽ kiểm tra ngẫu nhiên hàng đợi của các luồng khác xem có luồng nào đang bị quá tải (còn nhiều công việc chưa xử lý) hay không.
+- Nếu tìm thấy, nó sẽ "đánh cắp" bớt công việc từ hàng đợi của luồng đó để xử lý, giúp cân bằng tải trên toàn hệ thống. 
 
 > [!IMPORTANT]
-> **Tâm Pháp Tối Cổ Đáy Của Vụ Trộm:** Thằng Đói Trộm Sẽ Rút Việc Bằng Cách Thò Tay Vô **CỬA ĐÁY (Tail) CỦA BALÔ CỦA THẰNG KHÁC**, TUYỆT ĐỐI KHÔNG TRỘM TỪ TRÊN CỬA ĐỈNH ĐẦU (Head) NƠI CHÍNH CHỦ ĐANG RÚT LẤY!! (Mô Hình FIFO Đối Với Kẻ Trộm, Nhấn Mạch Nóng Nghẽn).
+> **Nguyên tắc cốt lõi của Work-Stealing:** Khi một luồng tiến hành đánh cắp công việc, nó luôn lấy từ **đáy (tail)** của hàng đợi của luồng khác, tuyệt đối không lấy từ đỉnh (head) - nơi mà luồng chủ đang liên tục đẩy và lấy công việc. Lúc này, luồng đánh cắp hoạt động theo cơ chế FIFO (First In First Out).
 
 ---
 
-## 5. Why Steal From The Tail? (Vì Sao Lại Móc Túi Từ Đáy Dưới Lên?)
+## 5. Tại sao lại lấy công việc từ đáy? (Why Steal From The Tail?)
 
-Đây Là Câu Hỏi Interview Quyết Định Bạn Có Lên Chức Architect Hay Rơi Tụt Cổ Xuống Cấp Dưới Rác Hạt: 
-*Tại Sao Tự Ăn Móc Từ Trên Đỉnh Đầu (LIFO) Nhưng Đi Ăn Cắp Lại Móc Trái Nghịch Đuôi Hút Cáp Ở Đáy (FIFO)?*
+Đây là một câu hỏi phỏng vấn quan trọng về thiết kế hệ thống phân tán và đồng thời: 
+*Tại sao luồng chủ lấy công việc từ đỉnh (LIFO), nhưng luồng đánh cắp lại lấy công việc từ đáy (FIFO)?*
 
-Có 2 Lý Do Tối Trọng Đè Bẹp Thuyết Cấu Mạng Mọi Ảo Gắn Code Độc Não:
+Có 2 lý do kỹ thuật vô cùng quan trọng:
 
-1. **Kháng Vỡ Xung Đột (Minimal Contention / Lock-Free):** Thằng Chủ Cứ Cắm Đầu Móc Nhấp Nóng Việc Mới Tinh Ở Khúc Đầu. Thằng Trộm Từ Phương Xa Tới Cứ Lặng Lẽ Bóc Rác Cũ Việc To Ở Tận Đáy Chót. Hai Thằng **SẼ KHÔNG BAO GIỜ CHẠM TAY NHAU TRONG CÙNG 1 KHUNG MÁY (Trừ Khi BaLô Còn Đúng 1 Gói)**. Không Ai Cản Ai! Kĩ Thuật Khóa CAS Cấp Mạng Không Kẹt Khớp Chờ Cứa Máu Chết Lock! Rất Hoàn Mỹ Tuyệt Điểm Nhịp Tăng Khung Máy Cháy Trơn Tốc O(1).
-2. **Kích Thước Mảnh Cục Code Cướp To Khủng Nhất (Largest Chunk Heuristic):** Trong Đệ Quy Chia Để Trị `(Fork/Join)`. Chữ Lệnh Ở Tận Đáy BaLô (Rút Chữ Code Góp Ném Lập Đầu Tiên Gốc Sâu Nhanh) CHÍNH LÀ CỤC CHỨA KHỐI LƯỢNG CÔNG VIỆC TO BỰ KHỦNG KHIẾP NHẤT BỌC BAO TO NHẤT (Chưa Bị Bóp Tách Cắt Chẻ Nho Nhỏ Bụn Ở Cực Ngọn Đỉnh Dòng Trục). Thằng Trộm Kéo Cục Quái Bự Đó Về BaLô Nó Để Gỡ Cấu Cắt Chẻ Nó Ra Nhiều Mảng Phủ Đều Cho Nước. NẾU Nó Trộm Cục Ở Khúc Đỉnh Dòng Cáp Rìa Đầu. Cục Code Đỉnh Rất Lắt Nhắt (Đã Chẻ Tới Tận Cùng Base Case Nhỏ 1 Kí Tự). Trộm Chỉ 1 Mili Giây Làm Lại Hết Và Phải Lên Mạng Trộm Lại Nghẽn Tắc Cổ! Trộm Là Phải Trộm Cục To Đáy Khủng Nhất Đem Về Chẻ Code Tự Nuôi BaLô Nó O(1) Ánh Sáng! 
-
----
-
-## 6. Memory Locality (Sức Mạnh Kẹp Cache Ép Sát Đỉnh Cốt Nhất Nhịp OS)
-
-Việc Thằng Lính Chủ Tự Làm Rút Ở Đầu Balô (LIFO) Sinh Khởi Một Cấu Trúc Khép Khung Có Lợi Tối Mật Kéo OS HĐH Là Phép Kéo Bức Vỏ:
-**Data Cache Locality (Gắn Kẹp Gần Địa Chỉ CPU).** 
-Vì Thằng Mới Nhét Kéo Tạm Đỉnh Đầu Chính Là Dữ Liệu Mà Máy Vừa Mới Đụng Toán Kéo Vô Đáy Lúc Nãy Lệnh. Nó Vẫn Còn Nóng Hổi Nằm Trực Tại Thanh **L1/L2 Cache Của Mạch Lõi Core CPU Nhánh Cáp Thật**. 
-CPU Không Phải Lặn Ngụp Bò Xuống Lưới Khung Trận Bãi Khủng Nhớ Cấp RAM Tòa Tìm Kiếm Data Giác! Nhấc Là Trúng, Búng Là Đè Chữ O(1). 
+1. **Giảm thiểu tranh chấp (Minimal Contention / Lock-Free):** Luồng chủ liên tục thao tác (push/pop) với công việc ở đầu (head) hàng đợi. Trong khi đó, luồng đánh cắp lại âm thầm lấy công việc ở cuối (tail) hàng đợi. Nhờ thao tác ở hai phía đối lập nhau của Deque, **cả hai luồng gần như không bao giờ xảy ra tranh chấp khóa** (ngoại trừ khi hàng đợi chỉ còn đúng 1 phần tử). Điều này giúp thiết kế có thể sử dụng các thao tác lock-free CAS (Compare-And-Swap) nhẹ nhàng thay vì dùng khóa chặn (blocking), duy trì hiệu năng tốt nhất.
+2. **Kích thước khối công việc lớn nhất (Largest Chunk Heuristic):** Trong thuật toán chia để trị (Fork/Join), các nhiệm vụ bị đẩy vào đầu tiên (nằm ở đáy) là những khối công việc chưa bị chia nhỏ, mang khối lượng xử lý lớn nhất. Luồng đánh cắp lấy nhiệm vụ ở đáy đồng nghĩa với việc nó mang về một khối lượng công việc đủ lớn để tự nó tiếp tục chia nhỏ (fork) vào hàng đợi của chính nó. Nếu luồng đánh cắp lấy từ đỉnh (nơi các công việc đã bị chia nhỏ tới hạn), nó sẽ hoàn thành rất nhanh và phải liên tục đi tìm việc để đánh cắp, tạo ra overhead (chi phí quản lý hệ thống) cực kỳ lớn. 
 
 ---
 
-## 7. Interview Questions
+## 6. Tính cục bộ của dữ liệu (Memory Locality)
 
-**1. [Deep] Bạn Nhìn Khung Tách Đảo 1 Khúc Mạch Mạng Cáp Lệnh: Có Thể Xảy Ra Va Chạm Lưới Ở Dọc Code Trận Cửa Cướp Work-Stealing Làm Sập Băng Vỡ 2 Thằng Lính Cùng Tranh 1 Cục Việc Nếu Rỗng Balô Đảo Xóa Gì Không Nhĩ Ráp Lưới? Đáy Ngập Băng Thread Hợp Lĩnh O(1)?**
-- **Mục đích của câu hỏi:** Trọng Cơ Khí Đụng Đầu (Contention Endpoint).
-- **Giải thích / Trả lời:** HOÀN TOÀN CÓ. Đập Chạm Gãy Code Khi Chiếc BaLô Chỉ Còn Sót Lại Đúng 1 Nhiệm Vụ Duy Nhất Nằm Bơ Vơ. Lúc Này Cả Thằng Chủ Cắm Rút Đầu (LIFO) Và Thằng Trộm Móc Đáy (FIFO) Cùng Chặn Tay Ngậm Đập Tại Điểm 1 Điểm Nốt Chữ Đó! Hệ Bể `ForkJoinPool` Bảo Cứu Điểm Máu Trọng Này Không Dùng Khóa Lưới Nặng Kéo `Synchronized` Mã Kẽ Gãy OS Cổ. Mà Dùng Khẩu Bắn Đỉnh Đáy Cực Lõi O(1) Lệnh So Sánh Gắp Kéo Khép Lõi Chip `CAS (Compare-And-Swap)`. Thằng Nào Chớp Mắt Vào Lấy Trúng Giây Đổi Trước Thì Trắng Rút Đi Ngọt Lịm. Thằng Kia Kéo Kẹt Sau Rụng Sợi Đảo Null Trả Lời Trượt, Rơi Trạng Đi Trộm Khung BaLô Lính Thứ 3 (Tiến Hành Xoay Chạy Đóng Cháy Trơn Khóa Block Kéo Tối Hưởng Trúc Vàng Ngầm Gốc)! 
+Việc luồng chủ liên tục lấy công việc từ đỉnh hàng đợi của nó (LIFO) mang lại một lợi thế khổng lồ về mặt phần cứng:
+**Tính cục bộ của bộ nhớ đệm (Data Cache Locality).** 
 
-**2. [System Design] Có Khuyên Chọn Dùng Mảnh Cực Trượt Cấu Kéo Bức Viết Tường Data Đưa Vào ForkJoin Cục Toán Đệ Quy Sinh Khung Nhíp Khép Rìa Array Nhanh Trái Hàm Kẹp Rẽ Đứt Khách Nghẽn Nháp Góp Code Dài Rỗng. Bạn Tạo Nhóm Chia Ánh Cực Nháp Ngưỡng Dừng Code Task Bé Quá Nhẹ (Vd: Chia Xử Lý Rụng Ngưỡng Mọi Mạch Từng Phần Tử 1 Nút Đơn Array Đỉnh Cấp Rút Sợi)? Tiết Kiệm Thời Rất Nhanh Xong Xé Vụn O(1) Càng Tốt Không?**
-- **Mục đích của câu hỏi:** Hiểu Tác Dụng Ngược Khi BaLô Rách Nát Gãy Cấu Khúc Đệ Quy Cụt Rìa Kẽ Trọng Nhỏ (Over-Forking).
-- **Giải thích / Trả lời:** ĐÂY LÀ ÁN TỬ HÌNH KHỐC LIỆT CHO APP! Việc Trộm Lệnh Gắn Ngàm Gãy Trút Code BaLô Vẫn Bị Phạt Cấp Chi Phí OS Ảo Nhất Đáy `Overhead` Nhịp Nẩy Nóng (Lính Phải Bay Đi Soi Giây Đồng Hồ, Tạo Tín Hiệu, Khớp Mảng Rút Trộm Ép Nẩy Data Khóa CAS). Nếu 1 Cái Việc Của Bạn Khép Nhảy Xong Trong Vòng O(1) Điểm Tính Không Tới Nano Giây Nửa Nét Rác, Mà Mất Thời Gian Dài Gấp 1000 Lần Phút Đó Chỉ Để Tạo Khung Đi Trộm Giành Giật Data Cắt Lưới. Máy Chủ Bạn Hóa Kẻ Ngáp Dị Chậm Chết Tụ Sập Kéo Tiền Điện Lò Gây Quá Khớp Sống. Ngưỡng Cụt Ép Dây Kẽ Dưới (Base Case Threshold) Phải Là 1 Khối Chữ Lệnh Vừa Phải Nặng Bức (Ít Nhất 10,000 Vòng Lặp Cộng Nét) Để Việc Máy HĐH Khung Nuốt Kẽ Chết Lướt Đóng OS Bù Xứng Đáng Tiền Trộm! 
+Dữ liệu của nhiệm vụ vừa được đẩy vào hàng đợi có xác suất rất cao vẫn còn lưu trên **bộ nhớ đệm L1/L2 Cache của CPU**. Việc luồng lấy lại nhiệm vụ đó ra ngay lập tức để thực thi giúp CPU có thể truy xuất dữ liệu một cách trực tiếp từ Cache với tốc độ cao, thay vì phải tìm kiếm dưới RAM hệ thống. Điều này tối ưu hóa tối đa chu kỳ xử lý của CPU. 
 
-## 8. Exercises
+---
 
-- **Basic:** Tạo Gọi Trú Máy Mở Viết Băng ForkJoin Lưới Mã Pool Cũ Khép Rẽ Nửa Lớp Đáy. In Ra Mạch Chữ Name Lính Đang Cắm Code Ép Chạy `Thread.currentThread().getName()` Và In Trạng Mã Hash Cấp Nhận Rác Của Mảng Góp `System.identityHashCode(Nhiệm Vụ Rác)`. Quan Sát Code Hát So Khớp Thấy Mảng Trái Một Vài Thằng Nhạc In Vụt Mất Mạch Góp Của Nhiệm Vụ Rút Xa Ở Khung Nháy Trái Hoàn Toàn Lọt Vô Rìa Tay Thằng Lính Kéo Có Tên Rất Khác Biệt Rõ Đáy Lính Gốc Mới Phân Báo Rõ Ràng Đây Là Quá Trình Ăn Cướp Stealing Diễn Ra Mãn Nhãn O(1)!
-- **Implementation:** Đúc Cốt Bắn Cục Áo Tạo Viết Đáy Cục Rác Cấu Tạo Code Ảo Ánh Ở Tĩnh Lưới Không Có Base Case Ngưỡng Dừng Trái Kẽ Gãy Ép Đệ Quy Chạm Tức O(1) 1 Lần Nút Rút Góp Cho Array 10 Triệu. Máy Băng Hát Treo Đứng Văng Tràn Băng Não OS Trọng Tức Error Rung Vỡ Stack Bể Đáy `StackOverflowError` Bức Code Hoặc Bắn Vọt Không Ngừng Lên Đáy Ngầm `OutOfMemoryError`. Minh Chứng Gãy Quá Ám Kéo Sóng Fork Tàn Tệ Rác Khung O(1). 
+## 7. Câu hỏi phỏng vấn (Interview Questions)
 
-## 9. References & Cross References
+**1. [Deep] Trong cơ chế Work-Stealing, có khả năng xảy ra tranh chấp (contention) giữa luồng chủ và luồng đánh cắp hay không? Hệ thống xử lý thế nào?**
+- **Mục đích của câu hỏi:** Kiểm tra sự hiểu biết về điểm tranh chấp duy nhất (Contention Endpoint) trên Deque.
+- **Giải thích / Trả lời:** Hoàn toàn có thể. Tranh chấp xảy ra khi hàng đợi (Deque) chỉ còn đúng **một** nhiệm vụ duy nhất. Lúc này, luồng chủ lấy từ đỉnh (LIFO) và luồng đánh cắp lấy từ đáy (FIFO) sẽ cùng trỏ vào một mục tiêu. Để xử lý mà không làm giảm hiệu suất, `ForkJoinPool` không sử dụng từ khóa `synchronized` nặng nề của OS. Thay vào đó, nó sử dụng cơ chế so sánh đổi nguyên tử **CAS (Compare-And-Swap)** của CPU. Luồng nào thực hiện CAS thành công sẽ lấy được nhiệm vụ. Luồng thất bại (nhận kết quả null) sẽ hiểu rằng nhiệm vụ đã bị lấy đi, và lập tức chuyển qua hàng đợi của một luồng khác để đánh cắp công việc, nhờ vậy tránh được việc bị chặn chờ (Blocked). 
+
+**2. [System Design] Có nên chia nhỏ công việc trong ForkJoinPool tới mức tối đa (ví dụ: xử lý đệ quy đến từng phần tử đơn lẻ của mảng) để các luồng phân chia việc càng chi tiết càng tốt không?**
+- **Mục đích của câu hỏi:** Hiểu về tác dụng phụ khi chia tác vụ quá nhỏ (Over-Forking).
+- **Giải thích / Trả lời:** Không, đây là một lỗi thiết kế nghiêm trọng. Cơ chế Work-Stealing vẫn đi kèm với chi phí quản lý (overhead) như chi phí cấp phát đối tượng tác vụ, quản lý hàng đợi, đồng bộ CAS... Nếu công việc cơ sở (base case) quá nhỏ, ví dụ chỉ mất vài phần triệu giây để hoàn thành, thì thời gian luồng tiêu tốn để phân chia đệ quy, tạo đối tượng và đi đánh cắp công việc sẽ lớn hơn rất nhiều so với thời gian thực sự xử lý logic. Để tối ưu hóa, ngưỡng dừng đệ quy (Base Case Threshold) cần đủ lớn (ví dụ: kích thước tối thiểu là 10,000 phần tử) để hiệu năng mang lại từ chạy song song bù đắp được chi phí quản lý overhead. 
+
+## 8. Bài tập thực hành (Exercises)
+
+- **Cơ bản (Basic):** Triển khai một chương trình sử dụng `ForkJoinPool` để chia nhỏ mảng. Bên trong hàm `compute()`, in ra tên luồng đang chạy bằng `Thread.currentThread().getName()` và in mã băm của đối tượng nhiệm vụ bằng `System.identityHashCode(this)`. Khi đối chiếu console log, bạn sẽ nhận ra một số nhiệm vụ được tạo ra bởi luồng này nhưng lại được in ra và thực thi bởi một luồng có tên hoàn toàn khác. Đây chính là minh chứng thực tế cho việc một luồng đã đánh cắp và thực thi thành công nhiệm vụ của luồng kia.
+- **Triển khai (Implementation):** Viết một đoạn code dùng đệ quy để xử lý một mảng lớn (ví dụ: 10 triệu phần tử) nhưng cố ý **bỏ quên điều kiện dừng đệ quy (Base Case)**, hoặc thiết lập ngưỡng dừng bằng 1. Theo dõi hệ thống để thấy chương trình sẽ lỗi ngay lập tức vì đệ quy tràn bộ nhớ `StackOverflowError`, hoặc tiêu hao toàn bộ bộ nhớ do tạo ra hàng triệu đối tượng thừa `OutOfMemoryError`. Bài tập này minh họa sinh động hậu quả của việc lạm dụng chia cắt tác vụ (Over-Forking). 
+
+## 9. Tham khảo (References & Cross References)
 - **See Also:** [176-ForkJoinPool.md](176-ForkJoinPool.md).
 - **Prerequisites:** [81-BlockingQueue.md](../05-Collections-Framework/81-BlockingQueue.md).
 - **Official Documentation:** [ForkJoinPool API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ForkJoinPool.html).

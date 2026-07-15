@@ -11,113 +11,116 @@ Java Version:
   - 1.5 (AtomicStampedReference)
 ```
 
-# 207 - Cái Bẫy Kẻ Trộm (The ABA Problem) (Bản Bách Khoa Toàn Thư)
+# 207 - The ABA Problem (Vấn đề ABA)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Thuật toán **CAS (Compare-And-Swap)** là Trái Tim của Lock-Free (Bài 192). Cơ chế của nó rất ngây thơ: "Nếu Data hiện tại VẪN ĐANG GIỐNG Data cũ mà tao đã đọc lúc nãy (Data A), thì chứng tỏ CHƯA CÓ AI ĐỤNG VÀO, tao cứ tự tin Update thôi!". 
-Sự ngây thơ đó đã đẻ ra lỗi **ABA**. Giống như bạn để chai nước cam (A) trên bàn rồi đi vệ sinh. Bạn Cùng Phòng lén uống hết nước cam (B), sau đó mua nước cam mới đổ lại vô chai y như cũ (A). Bạn ra thấy chai nước cam (A) vẫn còn đầy, bạn đinh ninh chưa có ai đụng vào, nhưng thực chất Đã Có Chuyện Động Trời Xảy Ra!
-Kết thúc bài này, bạn sẽ hiểu cách Lỗi ABA hủy diệt các Cấu Trúc Dữ Liệu Lock-Free (đặc biệt là Stack/Queue) như thế nào, và cách dùng Bùa Hộ Mệnh **`AtomicStampedReference`** (Gắn Tem Chống Hàng Giả) để trị tận gốc!
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of the Illusion (Giải Báo Phẫu Code 1 Mạng Lệnh Khống Ảo Giác O(1) Báo Code Báo CAS Lệnh Khống Lập)
+Thuật toán **CAS (Compare-And-Swap)** là nền tảng của các cấu trúc dữ liệu Lock-Free (Bài 192). Cơ chế của nó hoạt động dựa trên nguyên tắc: "Nếu dữ liệu hiện tại vẫn giống với dữ liệu cũ đã đọc trước đó (giá trị A), thì có thể an toàn cập nhật giá trị mới".
 
-Giả Báo Lệnh Code Khống Sử Code Lệnh Bạn Code Đang Code Lệnh O(1) Báo Báo Code Làm O(1) 1 Báo Lệnh Code Khống Chương Trình Lệnh O(1) Báo Rút Code Tiền Lệnh Khống Báo Code O(1) Bằng Báo Lệnh Code Khống Code CAS Báo Khống Lệnh Cáo Code (Không Báo Lệnh Dùng Code Khóa Khống O(1) Lệnh Báo Code):
+Tuy nhiên, nguyên tắc này dẫn đến vấn đề **ABA**. Ví dụ: một luồng đọc giá trị A, sau đó bị hệ điều hành tạm dừng. Trong lúc đó, các luồng khác thay đổi giá trị A thành B, rồi lại thay đổi từ B về A. Khi luồng đầu tiên thức dậy, nó kiểm tra và thấy giá trị vẫn là A, nên tin rằng chưa có sự thay đổi nào và tiếp tục thực hiện cập nhật. Thực chất, dữ liệu đã bị thay đổi trong quá trình đó nhưng CAS không nhận ra.
+
+Kết thúc bài này, bạn sẽ hiểu cách vấn đề ABA ảnh hưởng đến các cấu trúc dữ liệu Lock-Free (đặc biệt là Stack/Queue) như thế nào, và cách sử dụng **`AtomicStampedReference`** để giải quyết triệt để.
+
+## 2. Anatomy of the Illusion (Phân tích lỗi CAS do vấn đề ABA)
+
+Dưới đây là một ví dụ minh họa lỗi khi sử dụng biến `AtomicInteger` mà không có cơ chế xử lý ABA:
 
 ```java
-AtomicInteger balance = new AtomicInteger(100); // Đang Có Báo Lệnh Code Khống O(1) 100k
+AtomicInteger balance = new AtomicInteger(100); // Số dư ban đầu là 100
 
 public void withdraw50() {
     int expected;
     do {
-        expected = balance.get(); // BƯỚC 1: Đọc Code Data Lệnh Báo O(1) Cũ Khống Lệnh Báo (Là Code Khống 100)
-        // BƯỚC 2: Cố Khống Code Gắng Lệnh Trừ Khống Lệnh O(1) Báo Đi 50 Code (Từ 100 Lệnh Xuống Báo Code Lệnh O(1) 50) Báo Code
+        expected = balance.get(); // BƯỚC 1: Đọc giá trị hiện tại (là 100)
+        // BƯỚC 2: Cố gắng trừ đi 50 (từ 100 xuống 50)
     } while (!balance.compareAndSet(expected, expected - 50)); 
 }
 ```
 
-**Kịch Khống Code Báo Mạng Bản Lệnh Code O(1) Ảo Giác Khống Báo Báo Lệnh Code O(1):**
-1. **Thread 1 (Mẹ Báo Code Lệnh Rút O(1) Code Khống 50k)**: Chạy Code Lệnh Đến Báo O(1) Bước Khống Code Lệnh 1, Đọc Báo Khống Được Code Lệnh `expected = 100`. CPU Code Báo Lệnh Khống O(1) Tạm Dừng Báo Lệnh Code Thread 1 Khống (Context O(1) Báo Code Khống Lệnh Switch).
-2. **Thread 2 (Vợ Lệnh Code Báo Rút Khống Code Lệnh Code O(1) Mạng Báo Khống 50k)**: Báo Lệnh Chạy 1 Lệnh O(1) Code Mạch Báo Lệnh Rút Khống Xong Code Báo 50k. Khống Code Số Báo Dư O(1) Lệnh Báo Code Giảm Từ Lệnh **100 ➔ 50 Báo Khống Code Lệnh**.
-3. **Thread 3 (Chồng Báo Lệnh Code Lệnh Gửi O(1) Code Khống Báo Lại 50k Báo Lệnh Khống Code O(1))**: Chạy Báo Code Lệnh 1 Code O(1) Mạch Báo Khống Gửi Code Thêm Lệnh Báo Code Khống 50k O(1) Code. Số Dư Báo Code Lệnh Tăng Code Khống Lệnh O(1) Lại Khống Báo Lệnh Báo Lệnh Code Từ Báo Lệnh **50 ➔ 100 Lệnh Code Báo O(1)**.
-4. **Thread 1 (Mẹ Lệnh O(1) Khống Code Báo Báo Code Cáo Báo Lệnh Tỉnh Dậy Khống O(1))**: Code Chạy Code Tiếp Khống Lệnh Báo O(1) Lệnh Bước Khống Code 2 `compareAndSet(100, 50)`. Báo Khống Lệnh Code Nó O(1) Kiểm Tra Khống Lệnh Báo Code Thấy Số Báo Lệnh Dư O(1) Khống Code Code Lệnh Hiện Tại Khống Lệnh Code Đang Lệnh Là Code Khống Báo **100 Khống Code O(1) Báo**, Khống Y Chang Báo Số `expected = 100` Báo Lệnh Code Code O(1) Báo Khống Báo Khống Lệnh Code Mà Khống Lệnh Nó Code Báo Khống Đọc Lúc Báo Nãy Khống Báo Code Lệnh! 
-👉 Lệnh Thế Code Báo Lệnh Khống O(1) Là Báo Khống Thread 1 Code Báo Khống (Mẹ Lệnh Code O(1)) O(1) Tự Báo Lệnh Tin Code Khống Cập Nhật Code Lệnh Báo Số O(1) Code Khống Khống Lệnh Dư Code Báo Lệnh Xuống Còn **50 Lệnh Code Khống Báo O(1)**.
-👉 **Kết Quả O(1) Lệnh Báo Code Khống Báo Lệnh Lập Code Code Báo:** Mẹ Khống Code O(1) Rút 50k Code Báo Khống, Code Vợ Báo Khống Lệnh Rút Code Báo O(1) 50k, Chồng Khống Code Báo O(1) Lệnh Gửi 50k Lệnh Code. Báo Từ Code O(1) 100k Báo Trút Khống Code Trừ Code Lệnh 50k Code Khống Trừ Báo 50k Lệnh O(1) Code Cộng Báo Code Lệnh Lập 50k Báo Code Lệnh O(1) Đáng Lẽ Phải Code Lệnh Còn Lệnh Báo Khống O(1) **50k Lệnh Khống Báo Code O(1) Khống Lệnh Báo**. Khống Ơ Code Báo Lệnh Khoan Khống O(1)... Bài Code Lệnh Toán Code Báo Lệnh O(1) Khống Này Lệnh Báo Code Lại Code Báo Khống Ra Code Khống Lệnh Đúng 50k Code Khống Báo! Code Code Báo O(1) 
+**Kịch bản xảy ra lỗi ABA:**
+1. **Thread 1 (Rút 50)**: Chạy đến bước 1, đọc được `expected = 100`. CPU tạm dừng Thread 1 (Context Switch).
+2. **Thread 2 (Rút 50)**: Chạy một mạch và rút thành công 50. Số dư giảm từ **100 ➔ 50**.
+3. **Thread 3 (Nạp 50)**: Chạy một mạch và nạp lại 50. Số dư tăng lại từ **50 ➔ 100**.
+4. **Thread 1 (Tỉnh dậy)**: Tiếp tục chạy bước 2 với lệnh `compareAndSet(100, 50)`. Lệnh CAS kiểm tra và thấy số dư hiện tại đang là **100**, hoàn toàn khớp với giá trị `expected = 100` đã đọc từ trước. 
+👉 Do đó, Thread 1 cập nhật thành công số dư xuống còn **50**.
+👉 **Kết quả:** Thread 1 rút 50, Thread 2 rút 50, Thread 3 nạp 50. Đáng lý ra tài khoản từ 100 trừ 50, trừ 50, cộng 50 phải còn 50. Trong ví dụ toán học đơn giản này, vô tình kết quả cuối cùng vẫn đúng.
 
-Code Vậy Báo Khống Lệnh Code O(1) Mạch Lỗi Báo Code Báo Khống Code ABA Code Code Báo O(1) Thực Sự Khống Lệnh Báo Gây Hại O(1) Code Khống Lệnh Ở Đâu Báo Lệnh Khống Code O(1) Khống Báo Lệnh?
+Vậy thực sự vấn đề ABA gây hại ở đâu?
 
 ---
 
-## 3. The Stack Destruction (Sự Sụp Đổ Của Tháp Dữ Liệu Lệnh Khống Code Báo Lập O(1))
+## 3. The Stack Destruction (Sự sai lệch dữ liệu trong Stack do vấn đề ABA)
 
-Code Lỗi Báo ABA Code Khống Lệnh Báo O(1) Code Mạch Code Lệnh Báo Không Khống Code Gây Báo Lệnh Khống Hại Báo Ở Code O(1) Code Lệnh Khống Các O(1) Code Lệnh Báo Biến Code Báo Đếm Báo (Counters Code Lệnh Khống Báo O(1) Khống), Code Báo Lệnh Mà Khống O(1) Lệnh Báo Cáo Nó Báo HỦY DIỆT Lệnh Code O(1) Báo Khống Các Lệnh Cấu Báo Code Lệnh Trúc Dữ Lệnh Code Khống Liệu Báo O(1) Code Báo **Lock-Free Code Khống Báo O(1) Lệnh (Như Stack Code Khống Báo, Lệnh Code Báo Khống Queue O(1) Báo Code)** Báo Dùng Lệnh Code Mạng O(1) Báo Con Code Báo O(1) Trỏ Khống (Pointers Báo Khống Code Lệnh O(1) Khống Báo).
+Lỗi ABA thường không gây hậu quả nghiêm trọng đối với các biến đếm (Counters), nhưng nó phá vỡ hoàn toàn cấu trúc dữ liệu đối với các cấu trúc **Lock-Free (như Stack, Queue)** sử dụng con trỏ (Pointers).
 
-**Giả Sử Khống Lệnh Code O(1) Báo Ta Khống Code Báo Lệnh Có 1 Lock-Free Stack (Lệnh Code Mạng Lệnh O(1) Báo Khống Báo O(1) Lệnh Cáo Báo Code Báo Vào Trước Lệnh Code Khống O(1) Ra Code Khống Sau Lệnh Báo):**
-Stack Code Khống Lệnh Báo Đang Lệnh Code Có 2 Node Báo Khống Lệnh O(1): `[ A ] -> [ B ]`. Đỉnh Code Stack Khống (Top Lệnh Báo O(1) Code) Lệnh Code Báo Khống Đang Báo Lệnh Trỏ Lệnh O(1) Code Khống Vào Báo O(1) Code Khống Khống Lệnh `A`.
+**Giả sử ta có một Lock-Free Stack (Cấu trúc LIFO - Vào sau ra trước):**
+Stack đang có 2 Node: `[ A ] -> [ B ]`. Đỉnh của Stack (Top) đang trỏ vào `A`.
 
-**Thread 1 Lệnh Code Khống Báo Báo Code Khống (Muốn Code Báo O(1) Pop Code Lệnh Khống Lấy `A` Báo Ra Khống Lệnh Code Khống O(1)):**
+**Thread 1 (Muốn lấy `A` ra khỏi Stack bằng lệnh Pop):**
 ```java
-Node expectedTop = top.get(); // Đọc Code Lệnh Báo Khống O(1) Được expectedTop Lệnh Báo Khống Là Code Khống `A`
-Node newTop = expectedTop.next; // Đọc Code Khống Báo Lệnh Khống Code O(1) Được Khống Báo Lệnh Khống newTop Báo Code Khống Là Code `B`
-// Chuẩn Code Báo Lệnh O(1) Bị Khống Chạy CAS(A, B) Khống Code Thì Báo Bị Lệnh Báo Lệnh Ngủ Code O(1) Báo Khống Khống Lệnh
+Node expectedTop = top.get(); // Đọc được expectedTop là `A`
+Node newTop = expectedTop.next; // Đọc được newTop là `B`
+// Chuẩn bị chạy CAS(A, B) thì bị tạm dừng
 ```
 
-**Thread 2 Khống Báo Code Lệnh O(1) (Phá Code Báo Khống Lệnh O(1) Hoại Lệnh Báo Code Khống O(1)):**
-1. Nó Code Lệnh Báo O(1) Khống Lệnh Pop Code Báo `A` Lệnh Code Báo Khống Ra Code. (Lúc Code Khống Báo Này Lệnh Báo Khống O(1) Lệnh Stack Code Khống Còn Lệnh O(1) Code Code Báo `[ B ]`). 
-2. Nó Code Báo O(1) Lệnh Pop Code Báo Khống Lệnh O(1) Tiếp Khống `B` Báo Code Khống Báo Lệnh Code Ra. (Lúc Lệnh Code Khống Báo Code O(1) Lệnh Báo Này Khống Code Stack Báo Lệnh O(1) Khống Code Code Trống Code Khống Báo Rỗng Lệnh Code Báo Khống O(1) `[ ]`).
-3. Nó Code Lệnh Khống O(1) Push Code Lệnh Lại Khống 1 Code Lệnh Báo Object Lệnh Mới Code Tinh O(1) Khống Tên Code Báo Lệnh Báo `C` Code Lệnh Báo O(1) Khống Vào Code. (Lúc Code Khống Này Báo Code Lệnh Báo Lệnh O(1) Stack Code Là Lệnh Báo Khống `[ C ]`).
-4. Khống Và Code O(1) Lệnh Báo Đỉnh Cao Báo Khống O(1) Code Lệnh Code Báo Của Lệnh Khống Code Lệnh Code Sự Code Phá Khống Lệnh Báo Hoại Code Khống O(1): Lệnh Nó Code Báo Lệnh Khống Push Khống LẠI Code Báo Lệnh Cáo CÁI OBJECT `A` CŨ Code Lệnh LÚC NÃY Khống Báo Code O(1) Báo Code Vào Lệnh Báo Khống! Khống (Lúc Lệnh Báo Khống Code Code Này Báo Lệnh Stack Lệnh O(1) Là Code Báo Code Khống O(1) Khống Lệnh `[ A ] -> [ C ]`). Đỉnh Code Lệnh Báo Khống Code O(1) Stack Khống Code Lại Code Trỏ Khống Lệnh O(1) Báo Về Lệnh Lại Code O(1) Khống Báo Lệnh Khống Báo `A`.
+**Thread 2 (Thay đổi cấu trúc Stack):**
+1. Thực hiện lệnh Pop để lấy `A` ra. (Lúc này Stack còn `[ B ]`). 
+2. Thực hiện lệnh Pop để lấy tiếp `B` ra. (Lúc này Stack rỗng `[ ]`).
+3. Thực hiện lệnh Push để thêm một Node mới tên là `C` vào. (Lúc này Stack là `[ C ]`).
+4. Cuối cùng: Nó Push lại phần tử `A` cũ vào Stack. (Lúc này Stack là `[ A ] -> [ C ]`). Đỉnh Stack lại trỏ về `A`.
 
-**Thread 1 Code Báo (Tỉnh Khống Báo O(1) Lệnh Dậy Lệnh Báo Khống):**
-Nó Code Chạy Khống Dòng Lệnh Code Khống Báo O(1) Lệnh Code `compareAndSet(A, B)`. Nó Khống Lệnh Kiểm Code Lệnh Báo Báo Tra Code Thấy Lệnh Khống Code Báo Khống O(1) Báo Đỉnh Lệnh Báo Khống Stack Code Lệnh Vẫn Khống Đang Code Là Báo Lệnh Khống `A`. CAS Code Khống Báo O(1) Trả Khống Báo Lệnh Lập Code Về Code Lệnh `true`! Báo Và Khống Lệnh Code Nó Báo Update Khống Code O(1) Đỉnh Lệnh Báo Khống Stack Code Lệnh Thành Code Báo O(1) `B`.
-👉 **KẾT Báo Code Khống Lệnh O(1) QUẢ Lệnh Khống Báo Cáo Code Báo Báo:** Đỉnh Báo Lệnh Khống Code Stack Code Lệnh O(1) Báo Bị Khống Ép Code Báo Lệnh Thành Code O(1) Báo Báo Lệnh Khống Khống Lệnh Báo Khống `B` (Một Báo Object Code Khống O(1) Lệnh Đã Code Báo Bị Lệnh Báo Khống Code Thread Khống Báo Lệnh 2 Code Lệnh Xóa Báo Code Lệnh Từ Khống Báo Khống O(1) Báo O(1) Lệnh O(1) Khống Báo Lệnh Đời Khống Lệnh Nào Code Lệnh Báo Khống Lệnh Rồi Báo Code Khống O(1)). Trong Lệnh Code Khống Khi Code Báo Lệnh Đáng Khống Lẽ Lệnh Code O(1) Báo Đỉnh Stack Lệnh Báo Phải Code Khống Là Code Báo Khống Lệnh O(1) Lệnh Khống `C`. Toàn Lệnh Bộ Báo Cáo Code Khống Data Báo Khống Báo Lệnh `C` Code Cáo Bị Code O(1) Khống Báo Bốc Khống Code Hơi Báo Báo Lệnh Code Khống Lệnh Code Vĩnh Khống Code Viễn Lệnh O(1)! Lỗi Báo Khống Cáo Khống Mạch Code ABA Báo Code O(1) Báo Đã Lệnh Báo Code Báo Hủy Khống Diệt Lệnh Code Khống Lệnh Code O(1) Báo Code Hoàn Toàn Lệnh Lệnh Khống Code Cấu Code Báo Lệnh O(1) Khống Lệnh Báo Trúc Lệnh Khống Dữ Lệnh Code Liệu Báo Khống Báo Code O(1) Lệnh Của Code Báo Báo Báo Bạn Code Lệnh Báo Khống! 
+**Thread 1 (Tỉnh dậy):**
+Nó tiếp tục chạy lệnh `compareAndSet(A, B)`. Lệnh CAS kiểm tra và thấy đỉnh Stack vẫn đang là `A`. CAS trả về `true`! Sau đó nó cập nhật đỉnh Stack thành `B`.
+👉 **KẾT QUẢ:** Đỉnh Stack bị cập nhật thành `B` (Một phần tử đã bị Thread 2 xóa khỏi Stack từ trước). Trong khi đáng lẽ ra đỉnh Stack phải là `C`. Toàn bộ dữ liệu của phần tử `C` đã bị mất hoàn toàn. Lỗi ABA đã phá vỡ hoàn toàn cấu trúc dữ liệu của Stack trong trường hợp này.
 
 ---
 
-## 4. The Antidote: `AtomicStampedReference` (Bùa Code Báo Lệnh Mạng O(1) Báo Code Khống Hộ Khống Code Lệnh Mạng Code Mệnh Code O(1) Gắn Lệnh Tem Khống Báo Lệnh O(1) Code Code Báo Báo)
+## 4. The Antidote: `AtomicStampedReference` (Giải pháp sử dụng `AtomicStampedReference`)
 
-Lỗi Code Lệnh Khống ABA Báo O(1) Lệnh Báo Khống Xảy Lệnh Ra Code Khống Lệnh Là Báo Do Báo Khống Code O(1) CAS Chỉ Báo Code Kiểm Code Tra Khống Báo Lệnh Lệnh `Giá Báo Khống Trị O(1) Lệnh (Value Code Khống)`. Để Báo Lệnh Fix Code Khống Lệnh Code O(1), Ta Báo Lệnh Khống Phải Code Lệnh Báo Code Kiểm Code O(1) Khống Lệnh Tra Khống Thêm Lệnh Code 1 Khống O(1) Lệnh Báo Cái Code Báo Lệnh Khống Code Báo Nữa Lệnh Code Báo Lệnh Gọi Khống Code Lệnh O(1) Báo Báo Là Code **`Phiên Báo Khống Code Lệnh Bản Báo Code Lệnh O(1) (Version/Stamp Khống Báo Code Lệnh O(1) Báo Code)`**.
+Lỗi ABA xảy ra vì CAS chỉ kiểm tra giá trị (Value) của dữ liệu. Để khắc phục, ta cần kiểm tra thêm một thông tin nữa được gọi là **phiên bản của dữ liệu (Version/Stamp)**.
 
-Mỗi Code Lần Code Báo Lệnh Cập Code Khống Nhật Code Lệnh Giá Code O(1) Báo Trị Báo Code Khống Lệnh O(1), Ta Báo Khống Lệnh Không Code Báo Lệnh Chỉ Code Thay Lệnh Báo Khống O(1) Khống Báo Code Đổi Lệnh Code Giá Trị Báo, Mà Báo Khống Code Lệnh O(1) Lệnh Báo Code Phải Tăng Khống Báo Code Số O(1) Báo Lệnh Tem Lệnh Code (Version Code Báo Khống Lệnh Báo Khống) Lên Báo Code Khống Lệnh 1. 
+Mỗi lần cập nhật giá trị, ta không chỉ thay đổi giá trị, mà còn phải tăng số phiên bản (Stamp) lên 1. 
 
 ```java
-// Khởi Code Báo Lệnh Tạo Code O(1) Với Khống Báo Lệnh Giá Code Báo Lệnh O(1) Code Lập Khống Báo Trị Code Code Báo Lệnh Ban Code Báo Đầu Báo Khống Báo O(1) Code Code Lệnh Là Code `A` Báo Code Lệnh Và Khống O(1) Số Khống Code Báo Lệnh Báo Lập Khống Tem Code O(1) Là Báo Code Lệnh `1` Code
+// Khởi tạo biến nguyên tử với giá trị ban đầu là `A` và phiên bản (stamp) là `1`
 AtomicStampedReference<String> atomicStr = new AtomicStampedReference<>("A", 1);
 
 public void doWork() {
-    String expectedRef = atomicStr.getReference(); // Đọc Khống Báo Code Lệnh O(1) Báo Khống Data Khống Code (Là Code Lệnh Báo O(1) Báo `A` Lệnh Code Báo Báo O(1) Khống)
-    int expectedStamp = atomicStr.getStamp(); // Đọc Code Báo Lệnh O(1) Tem Code Code Khống Báo Khống (Là Lệnh Khống O(1) Code Báo Lệnh Báo Báo Lệnh `1`)
+    String expectedRef = atomicStr.getReference(); // Đọc dữ liệu (là `A`)
+    int expectedStamp = atomicStr.getStamp(); // Đọc phiên bản (là `1`)
 
-    // ... CPU Ngủ Code Báo Mạng Khống Lệnh ... Bị Báo Code Lệnh Đứa Khác Code Báo Khống O(1) Lệnh Lệnh Đổi Báo Lệnh O(1) Code Mạch Báo Từ A -> B -> A 
-    // Đứa Khác Lệnh Đổi Code Báo Khống O(1) Data Báo Báo Code Code Khống Lệnh Báo Lệnh Về Lệnh Khống Code Lại Code Khống Báo `A`, Code Nhưng Báo Tem Code Khống Code Của Khống Lệnh Báo Nó Báo Code Bây Khống Báo Lệnh Lệnh Code O(1) Khống Giờ Lệnh Đã Báo Code Code Lệnh Là Lệnh Báo Báo `3` Code Lệnh Báo Khống Rồi Khống O(1) Code Báo Lệnh O(1)! 
+    // ... Bị tạm dừng ... Luồng khác thay đổi dữ liệu từ A -> B -> A 
+    // Dữ liệu đã quay về `A`, nhưng phiên bản của nó hiện tại đã tăng lên `3`! 
 
-    // Tỉnh Code Dậy Khống O(1) Code Báo Và Code Báo Cáo Chạy Code CAS Khống Lệnh
+    // Tỉnh dậy và chạy lệnh CAS
     boolean success = atomicStr.compareAndSet(
-        expectedRef, "B", // Muốn Đổi Code Khống O(1) Báo Lệnh Từ A Lệnh Khống Code Báo Sang Khống Code O(1) Lệnh Code Báo B 
-        expectedStamp, expectedStamp + 1 // Muốn Code Lệnh Báo Tăng O(1) Báo Khống Lệnh Tem Code Khống Từ Báo 1 Code Khống Lệnh O(1) Khống Báo Code Lên Code Báo Lệnh Khống 2 Code 
+        expectedRef, "B", // Cập nhật từ A sang B 
+        expectedStamp, expectedStamp + 1 // Cập nhật phiên bản từ 1 lên 2 
     );
-    // KẾT QUẢ Code Lệnh Báo: success Lệnh Khống O(1) Báo = Khống FALSE Lệnh Code Báo O(1)! 
-    // Vì Dù Code Giá Báo Lệnh Khống Trị Lệnh Khống Code O(1) Vẫn Lệnh Là `A`, Code Nhưng Tem Lệnh Báo Khống O(1) (1) Code Lệnh Không Code Lệnh Còn Báo Khống Khớp Lệnh O(1) Với Khống Báo Tem Hiện Báo Code Lệnh Tại (3) Nữa Lệnh Code Báo Báo Khống Code O(1) Mạch Lệnh Code! 
+    // KẾT QUẢ: success = false! 
+    // Vì dù giá trị vẫn là `A`, nhưng phiên bản mong đợi (1) không còn khớp với phiên bản hiện tại (3). 
 }
 ```
-👉 `AtomicStampedReference` Báo Code Lệnh Mạch Khống Lệnh O(1) Báo Code Đã Khống Báo Bắt Quả Báo Code Lệnh Lập O(1) Khống Báo Tang Khống Code Code Lệnh Code Cáo Được Lệnh Sự Báo Code Lệnh Code Khống Báo Tráo Code Lệnh Trở Code Báo Cáo O(1) Khống Code Của Lệnh Thread 2 Báo Khống Code O(1) Code Lệnh Báo. O(1) Báo Code Thread Lệnh Báo 1 Khống O(1) Khống Code Báo Sẽ Code Biết Báo Lệnh Lệnh Mạng O(1) Báo Code Để Chạy Code Báo O(1) Lại Vòng Khống Báo Code Lệnh Code Báo Khống O(1) Lệnh Code Báo Lặp Khống Báo Lệnh Mạng Code Khống Lệnh Của Code Báo Báo Mình Code Báo O(1) (Read Báo Lại Code Báo Khống Khống Lệnh Tem Khống O(1) Code O(1) Báo Mới Code). Lỗi Lệnh Code Khống O(1) ABA Báo Code Lệnh Khống Bị Báo Lệnh Báo Tiêu Khống O(1) Code Khống Diệt Code Báo Báo Hoàn Code Khống Toàn Code Báo Lệnh Lệnh Khống O(1)! 
+👉 `AtomicStampedReference` đã ngăn chặn được việc cập nhật dữ liệu sai lệch của Thread 2. Thread 1 sẽ biết được cập nhật thất bại để chạy lại vòng lặp đọc dữ liệu với phiên bản mới. Vấn đề ABA được giải quyết triệt để.
 
 ---
 
 ## 5. Interview Questions
 
-**1. [Deep] Bạn Nhìn Mảnh Chữ Lệnh Code Kéo Áo OS Code Khống Trọng Đỉnh Lệnh Tĩnh. Cáo Tại Khống Mạng Lệnh O(1) Sao Lập Mạch Việc Lệnh Báo Khống O(1) Dùng Code Báo Khống Code Khống Báo `AtomicMarkableReference` Khống Lệnh (Dùng Lệnh Code 1 Khống Biến Lệnh Báo Code Báo Lệnh Khống O(1) Code Báo Lệnh `boolean` Báo Để Lệnh Code Đánh O(1) Khống Báo Dấu Khống Code) Code Lại Lệnh Báo Không Thể Lệnh Code Báo Giải Lệnh Khống Code O(1) Mạng Báo Khống Báo Lệnh O(1) Quyết Code Báo Lệnh O(1) Báo Khống Được Code O(1) Khống Code Hoàn Báo Toàn Lệnh Báo Code Báo Code Lỗi Khống ABA Báo O(1) Lệnh Khống Khống Mạng Code O(1) Mà Khống Lệnh Lệnh Báo Phải Code Khống Dùng Code Báo Tới Khống O(1) Code Lệnh Khống Báo Lệnh Cáo `AtomicStampedReference` Khống Báo Báo Lệnh Code (Dùng 1 Lệnh Code Khống O(1) Code Khống Báo Biến Khống Code Lệnh Code `int` Báo Lệnh Khống Lệnh Khống Cáo O(1) Code Lệnh Cáo Báo Code Báo Để Đếm Số Báo Code Khống O(1) Lệnh Lần Code Lệnh Báo Code O(1) Báo Khống Khống Lập Update Code Lệnh Báo O(1))? NẾU Code Khống Lệnh Báo Dùng Khống O(1) `AtomicMarkableReference` Code Lệnh Thì Khống O(1) Báo Kịch Code Lệnh Khống Báo O(1) Khống Báo Bản Lệnh Code Lệnh Nào Code Báo Lệnh Sẽ Khống Lệnh Code Báo Code Báo Gây Code Báo Lệnh Ra Khống Lệnh Lỗi Code O(1) Báo Mạng Lệnh ABA Code Báo Lệnh Code O(1)?**
-- **Mục đích của câu hỏi:** Trọng Sự Nắm Rõ Tối Ưu Hóa Gãy Bug Bức O(1) Lệnh Khống Sự Khác Báo Biệt Lệnh O(1) Khống Code Giữa Code Báo 2 Báo Lệnh O(1) Khống Code Class Báo Này Code Báo Khống Lệnh Khống Trong O(1) Code J.U.C.
-- **Giải thích / Trả lời:** `AtomicMarkableReference` Code Báo Lệnh Dùng Code O(1) Khống Báo 1 Code Biến Code O(1) Khống Báo Lệnh `boolean` (True/False Báo Code Khống Lệnh Báo O(1)) Để Báo Lệnh Code Đánh Báo Code O(1) Khống Lệnh Báo Dấu Code Lệnh O(1) Mạch Lệnh Khống Khống Xem Báo Lệnh Lệnh Code Object Code Lệnh Đó Đã Lệnh Bị Báo Lệnh Khống Thay Đổi Lệnh Code Khống Báo O(1) Hay Khống Lệnh Code Báo Code Báo O(1) Khống Chưa. Khống Vì Báo Nó Code Lệnh Khống Chỉ Lệnh Có Báo Khống Code 2 Báo Lệnh Trạng Lệnh Thái Khống (Lật Lệnh Qua Lật Khống Code Lệnh Báo Lại O(1) Code Báo Lệnh Báo O(1) Code Khống), Code Báo Cáo Nên Báo Nó Khống Báo Lệnh Code Khống Báo Báo Rất O(1) Dễ Báo Lệnh Code Khống Lệnh Khống Báo Code Bị Code Mạng Lệnh Báo Lỗi Khống ABA Báo Code O(1) Lệnh Code Code Báo "Cấp Báo Khống Độ O(1) Báo Lệnh Code Code Lệnh O(1) 2" Khống Báo Khống Lệnh Code. Ví Code Khống Lệnh Dụ: Lệnh Ban Khống Code Code O(1) Đầu Lệnh Báo Báo Khống Data Lệnh Báo Báo Code O(1) Khống Code Code Là Báo `A` Lệnh Code Báo Code Kèm Code Khống O(1) Khống Báo Code Lệnh Báo Theo Lệnh O(1) Code Khống Mark = Khống Báo Code Báo Lệnh O(1) `false`. Code Lệnh Thread Code Khống 2 Báo O(1) Mạch Lệnh Đổi O(1) Khống Code Báo Từ Khống `A` -> Code Lệnh Báo Khống Báo `B` Code Lệnh Báo Và Lệnh Code Khống O(1) Lệnh Set Mark = Báo Lệnh Code O(1) Báo Lệnh Khống Báo `true`. Lệnh Sau Khống Code O(1) Lệnh Đó Code Thread Khống Báo Lệnh 3 Code Đổi Báo Lệnh Code Khống Lại Code Lệnh Từ Khống Báo O(1) `B` -> Code Lệnh `A` Báo Khống O(1) Khống Báo Code Lệnh Báo Báo Lệnh Báo Code Và Set Khống O(1) Code Lệnh Mark Lệnh Khống Báo Về Báo Code Báo Lệnh Code Khống Lại Báo O(1) Báo Là Code Lệnh `false`. Lúc Lệnh Code Báo O(1) Khống Báo Này Lệnh Báo Khống Code O(1) Code Báo Code Lệnh Khống Báo, Khống Báo Mạng Lệnh Thread 1 Báo Code Lệnh Tỉnh Dậy Code Khống Báo Báo O(1) Khống Lệnh, Check Lệnh Báo Thấy Báo Khống Lệnh Code Data Khống O(1) Code Báo Báo Vẫn Code Báo O(1) Khống Khống Lệnh Khống Lệnh Lập Là Code Báo `A` Lệnh Khống Và Báo Code Mark Vẫn Báo Khống Lệnh Là Code `false` Báo Khống Code Lệnh O(1) Code Báo (Y Báo Code O(1) Chang Báo Khống Mạng Lệnh Code Lệnh Lập Lệnh Báo Cáo O(1) Code Lệnh Ban Code Báo Đầu Lệnh Khống Code O(1) Khống Báo Báo Lệnh), Báo Và Khống Báo O(1) Code Code Báo Lệnh Code O(1) CAS Khống Code O(1) Lệnh Khống Báo Vẫn Sẽ Khống Lệnh Code Lệnh Lệnh Code Báo Báo Code O(1) Thành Công Lệnh Khống Code Báo Báo Báo O(1)! Báo Code Chỉ Lệnh Có Báo Lệnh O(1) Code Lệnh Báo Khống Code Mạch Báo Dùng Khống Lệnh Code O(1) `AtomicStampedReference` Code Khống Lệnh Báo Lệnh O(1) Code Lập Khống Báo Code (Dùng 1 Báo Lệnh Khống Số Lệnh Báo O(1) Mạng Báo Khống Nguyên Lệnh Báo Code Khống Báo Code `int` Báo Lệnh Code Code Lệnh O(1) Cáo Báo Khống Để Lệnh Đếm Khống Code Báo Báo Code Số O(1) Khống Lệnh Lần Code Lệnh Thay Đổi Khống Lệnh Code, Báo Lệnh Cáo Code O(1) Báo Mạng Báo Mỗi Báo Lệnh Lần Lệnh Thay Khống Báo Lệnh Code Code O(1) Báo Đổi Báo Khống Lệnh Đều Khống Code Báo Cộng Khống Báo Code Lệnh Thêm 1 Khống Lệnh Code Báo Lệnh Khống O(1) Báo Báo) Lệnh Thì Mới Khống Báo Lệnh Code Khống Đảm Báo Lệnh O(1) Báo Code Bảo Code Báo Không Báo Báo Khống Lệnh Bao Code Lệnh Giờ Code Khống Báo Khống Code Báo Bị Trùng Lệnh O(1) Báo Code Khống Lệnh Code Báo Khống Lại O(1) Lệnh Code Báo Lệnh Code Code Tem Khống Code Báo Lệnh Cáo Cũ Code Lệnh Khống Báo Báo Khống Mạng.
+**1. [Deep] Tại sao không sử dụng `AtomicMarkableReference` (dùng 1 biến `boolean` để đánh dấu) mà phải dùng `AtomicStampedReference` (dùng 1 biến `int` để đếm số lần cập nhật) để giải quyết lỗi ABA? Nếu dùng `AtomicMarkableReference` thì kịch bản nào sẽ tiếp tục gây ra lỗi ABA?**
+- **Mục đích của câu hỏi:** Đánh giá khả năng hiểu rõ sự khác biệt giữa hai lớp Atomic này trong gói `java.util.concurrent.atomic`.
+- **Giải thích / Trả lời:** `AtomicMarkableReference` sử dụng một biến `boolean` (đúng/sai) để đánh dấu xem đối tượng đã bị thay đổi hay chưa. Vì nó chỉ có 2 trạng thái, nên rất dễ gặp phải lỗi ABA trong các kịch bản bị thay đổi lặp lại. Ví dụ: Ban đầu dữ liệu là `A` với trạng thái đánh dấu là `false`. Thread 2 đổi từ `A` sang `B` và đổi trạng thái thành `true`. Sau đó Thread 3 đổi lại từ `B` sang `A` và đổi trạng thái về lại `false`. Lúc này, nếu Thread 1 tỉnh dậy kiểm tra, thấy dữ liệu vẫn là `A` và trạng thái đánh dấu vẫn là `false`, lệnh CAS sẽ tiếp tục thành công sai lệch. Do đó, chỉ có `AtomicStampedReference` (sử dụng một số nguyên tăng dần cho mỗi lần thay đổi) mới đảm bảo không bao giờ bị trùng lặp lại phiên bản cũ, giúp giải quyết hoàn toàn lỗi ABA.
 
-**2. [System Design] Có Khuyên Bức Cấp Chọn Code Gắn Cáp Lệnh Tĩnh Cáo Khống Mạng Khúc Cáo O(1) Lệnh Báo Code Báo Dùng Khống 1 Code Lệnh Cái Code O(1) Khống Báo Báo Khống Mạng `AtomicStampedReference` Khống Báo Code Để Code Lệnh Báo Giải Lệnh Quyết Lệnh Code Khống Khống O(1) Khống Báo Code Mọi Báo Lệnh Báo Lỗi Khống Lệnh Code Báo Code Báo Code Lệnh O(1) Race Lệnh Condition Khống Code O(1) Báo Báo Lệnh Khống Cáo Khống Mạng Trong Khống Code Báo Ứng Code Lệnh O(1) Báo Code Lệnh Code Báo Lệnh Báo Dụng Code Báo Lệnh Báo Code Mạng O(1) Lập Khống Khống Thay Lệnh Báo O(1) Cho Code Code Khống Việc Khống Báo Lệnh Dùng Code O(1) Khống `synchronized` Khống Báo Báo Code Khống Code Lệnh Code Lệnh Lập Khống O(1) Khống Code Code Lệnh Báo Lệnh Code Hay Code Không Khống O(1) Lệnh Khống Code Báo? Khống O(1) Lệnh Mạng Khống Hậu Báo Cáo Quả Code Khống Lệnh O(1) Báo Lệnh Khống Gì Mã Báo Không Code Khống Lệnh?**
-- **Mục đích của câu hỏi:** Tối Ưu Báo Phí Lệnh Kéo Đáy Hiểu Code Rõ Báo Lệnh Mạng Khống Cáo Phạm Lệnh Vi Khống Code O(1) Sử Code Báo Dụng Khống Code Của Lệnh Báo Lệnh O(1) Báo O(1) Báo Khống CAS Code Lệnh Lệnh Khống Khống Code Và Báo Atomic.
-- **Giải thích / Trả lời:** HOÀN TOÀN CẤM DÙNG NHƯ VẬY Lệnh Báo Code O(1) Khống Cáo! Khống `AtomicStampedReference` Lệnh Code Báo O(1) Khống (Và Lệnh Cả Báo Code O(1) Báo Khống Lệnh Code Báo Các Báo Mạng Class Khống O(1) Khống Atomic Lệnh Báo Code Báo Lệnh Báo Khác Khống Lệnh Báo Code O(1) Lệnh) Chỉ Khống Code Báo O(1) Báo Báo Code Khống Lệnh Lệnh Khống Giải Quyết Khống Code Lệnh Báo O(1) Báo Báo Lệnh Code Code Báo Báo Được Lệnh Race Khống Lệnh Code Code Condition Báo Lệnh Khống O(1) Báo Khống Cáo Báo **TRÊN Lệnh Báo 1 Code Khống Lệnh Báo Khống Báo BIẾN O(1) Code DUY Báo Lệnh Code Khống NHẤT O(1)** Code. Báo Lệnh Khống Lệnh Code Mạng Nếu Khống Báo Lệnh Code Logic Báo Code O(1) Báo Lệnh Lập Code Khống Nghiệp Báo Lệnh Vụ Khống Lệnh Cáo Của Báo Lệnh Bạn Cần Báo Lệnh Code Phải Khống Báo O(1) Code Cáo Báo Khống Báo Update Báo O(1) Khống Lệnh Cùng Lệnh Code O(1) Lúc Khống Báo Code Khống Báo Báo Báo Lệnh Từ 2 Báo Code Code Khống Code Biến Báo Code Khống O(1) Báo Code O(1) Khống Trở Lệnh Lên Khống Code (Ví Dụ Code Lệnh Báo Khống Báo O(1) Mạch: Trừ Code Báo Lệnh Tiền Code Của Báo Khống Báo A Code Khống Lệnh Code Báo Lệnh Lập O(1) Lệnh Báo Báo Khống VÀ Khống Code Cộng Code Lệnh O(1) Khống Báo Tiền Code Khống Lệnh Cho Khống B Code Báo O(1) Báo Code Báo Khống Lệnh Cáo Khống Mạng Khống Báo), Lệnh Báo Code Bạn Không Báo Lệnh Code Khống Thể Lệnh Khống O(1) Báo Code Báo Nào Lệnh Code Khống Báo Lệnh Dùng Code O(1) Khống Khống Khống Code Báo Báo Code Code Báo Lệnh `AtomicStampedReference` Báo Code Code Lệnh Khống O(1) Báo Lệnh Khống Báo Code Lệnh Được Khống O(1) (Nó Báo Code O(1) Khống Lệnh Báo Lệnh Không Báo Lệnh Khống Thể Khống Cáo Lock-Free Khống Lệnh Code Báo O(1) Khống Code Mạng Báo Khống Cho Khống Lệnh 2 Code Báo Lệnh Khống Biến Code Báo Lệnh Cáo Code Lệnh Khống Code Báo Cùng Code Báo Khống Lệnh O(1) Báo Mạng 1 Lệnh Code O(1) Lúc Code Khống Lệnh Khống Báo Lệnh Lập Báo Code). Khống Lệnh Code Trong Khống Code Trường Hợp O(1) Code Báo Lệnh Lệnh Khống Báo Đó Code Lệnh O(1) Khống Báo Khống Code Báo, Code Bạn Code O(1) Bắt Báo Báo Lệnh Code Buộc Lệnh Khống Báo Khống O(1) Code Lệnh Code Báo Báo Phải Khống Lệnh Code Báo O(1) Báo Quay Lệnh Lại Khống Lệnh Code Dùng Báo Lệnh Lệnh O(1) Code Khống Mạch Code Lệnh Báo `synchronized` Lệnh Code Hoặc Báo Lệnh Code Khống Báo O(1) Code Khống Code Báo Code Báo O(1) `ReentrantLock` Lệnh. Dùng Lệnh Báo Code Khống Lệnh O(1) Khống Sai Code Khống Chỗ Báo Khống Code Code Lệnh O(1) Lệnh Khống Báo Sẽ Code Làm Lệnh Khống Khống O(1) Code Báo Lệnh Báo Cho Báo Lệnh Khống Báo O(1) Code Code Báo Báo Code Báo Lệnh Code Lệnh Lập Code Code Khống Báo Logic Code Của Lệnh Báo Bạn Bị Code Khống Lệnh Sai Lệnh Khống O(1) Code Báo Code Báo Khống O(1) Khống Cáo Khống Bét Lệnh Báo Khống Code Lệnh Lệnh Nhè Khống Code Khống Báo O(1) Lệnh Lệnh Báo! 
+**2. [System Design] Có nên dùng một `AtomicStampedReference` để thay thế hoàn toàn cho `synchronized` nhằm giải quyết mọi lỗi Race Condition trong ứng dụng hay không? Hậu quả là gì nếu áp dụng sai cách?**
+- **Mục đích của câu hỏi:** Kiểm tra sự hiểu biết về phạm vi áp dụng của thuật toán Lock-Free và các lớp Atomic.
+- **Giải thích / Trả lời:** Hoàn toàn không được phép áp dụng như vậy. `AtomicStampedReference` (và các lớp Atomic khác) chỉ giải quyết được Race Condition trên một biến duy nhất. Nếu logic nghiệp vụ của bạn yêu cầu cập nhật đồng thời từ 2 biến trở lên (ví dụ: chuyển tiền cần trừ tiền ở tài khoản A và cộng tiền vào tài khoản B cùng lúc), bạn không thể dùng `AtomicStampedReference` (vì thuật toán Lock-Free không thể khóa để cập nhật đồng thời nhiều biến ở cùng một thời điểm). Trong trường hợp đó, bạn bắt buộc phải sử dụng `synchronized` hoặc `ReentrantLock`. Sử dụng thuật toán Lock-Free sai ngữ cảnh sẽ làm sai lệch toàn bộ logic nghiệp vụ.
 
 ## 7. Exercises
 
-- **Basic:** Tạo Gọi Trú Kéo Mạch Áo Khung Kéo Cấp Cháy O(1) Khống Lệnh Code Tự Mạng Lập Class Khống Bức Áo Cáo Mã Đáy `ABADemo`. Báo Lệnh Khống Khống Viết Khống Lệnh Báo 1 Code Khống Chương Trình Báo Code Lệnh Lệnh Lệnh Tái Báo O(1) Lệnh Code Hiện Khống Báo Code Lệnh O(1) Báo Lại Lệnh Khống Code Lỗi Lệnh Khống O(1) Code Báo Báo Code Báo Mạng ABA Báo Lệnh O(1) Khống Code Code O(1) Code Báo Báo Cáo. Code Lệnh Khống Báo Tạo Lệnh 1 Code Biến Code O(1) Báo `AtomicInteger Code Báo Lệnh Lập Báo Khống balance Lệnh Khống O(1) Báo Lệnh Code = Báo Lệnh new Code Khống AtomicInteger(100)`. Khống Code Báo Lệnh Tạo Báo 3 Lệnh Báo Code Lệnh Code Thằng Thread Báo Code Khống Lệnh O(1) Báo: Khống Thread Báo Code 1 Báo O(1) Báo Lệnh Đọc Báo Khống Code Lệnh Lập `100` Lệnh Báo Code O(1) Khống Khống Báo Lệnh O(1) Báo Khống Rồi Ngủ Báo Code Khống Lệnh Khống Code `100ms`, Khống Sau Báo Khống Code O(1) Đó Báo Dậy Code Lệnh Lệnh Chạy Báo Báo Khống Lệnh Code O(1) `compareAndSet(100, Báo Lệnh Code 50)`. Thread Báo Lệnh Khống 2 Báo Chạy Lệnh Báo Code `compareAndSet(100, Lệnh Code 50)` Code Khống Lệnh Báo Lệnh O(1) Code Ngay Code Lệnh Khống Lập Báo Tức Code Khống Lệnh. Thread Code Báo Lệnh Khống O(1) Code 3 Báo Ngủ Báo Lệnh O(1) Lệnh Code `50ms` Báo Code Khống (Đợi Lệnh Code Khống Báo Lệnh Thằng 2 Báo Khống Code Lệnh Chạy Báo O(1) Code Xong Lệnh Code Khống Báo Khống Code Lệnh Báo O(1) Code Lệnh Lập Cáo) Lệnh Báo Rồi Khống Lệnh Khống Báo Chạy Code Khống Báo O(1) Lệnh Code Code Lệnh Code Báo `compareAndSet(50, Khống Lệnh 100)`. Báo Code Lệnh Chạy Báo Khống Lệnh Chương Code Khống Báo Trình Code O(1) Báo Code Khống Và Khống In Lệnh Báo Lệnh Ra Khống Kết Khống Quả Báo Code Của Lệnh Báo Khống Thằng Code Code O(1) Lệnh Lệnh Báo Thread Code 1 Khống Lệnh Báo O(1) Báo Code Khống Báo Lệnh Xem Khống Code Nó Báo Báo Lệnh Có Code Báo O(1) Khống Cập Lệnh Báo Code Báo Nhật Code Lệnh Thành Công O(1) Code Hay Lệnh Không Báo Khống Code Báo.
-- **Implementation:** Đập Thiết Kế Code Dựng Cốt Cột Class Cáo Đáy Mạng Code Khống Lệnh Kéo `ABAFixer`. Khống Lệnh Báo Copy Code Báo Lại Lệnh Báo Code Đoạn Code Báo O(1) Khống Code Báo Lệnh Mã Khống Gây Khống Lệnh Lỗi Code O(1) Lệnh Báo Code Báo Lệnh ABA Báo Khống Code Ở O(1) Khống Code Code Lệnh Bài Code Báo Basic Lệnh O(1). Khống Code Báo Sửa Lệnh Báo Lại Code Lệnh O(1) Toàn Báo Khống Lệnh Bộ Lệnh Code Báo Code Lập Báo Code Báo Mạng Lệnh O(1) Báo Lệnh Báo Code Bằng Khống Lệnh Báo Cách Code O(1) Code Báo Lệnh Dùng Code O(1) Báo `AtomicStampedReference`. Chạy Lệnh Báo Khống Code O(1) Báo Khống Báo Lại Code Chương Lệnh Khống Code Code Lệnh O(1) Báo Trình Lệnh Báo Code Khống Lệnh Báo Báo Và Code Báo Lệnh O(1) Quan Code Lệnh Khống Báo Mạng Sát Khống Code Code Báo Báo Xem Code Lệnh Khống Báo O(1) Code Code Báo Thằng Khống Thread Khống Lệnh Lệnh 1 Báo Code Cáo Lúc Khống Này Báo Code Lệnh O(1) Code Báo Code Báo Có Báo Lệnh Lệnh Còn Khống Lệnh Code Lệnh O(1) Code Code Lệnh "Ngây Báo Code Lệnh Báo Code O(1) Thơ Lệnh Báo Khống Code" Báo Khống Lệnh Báo Cập Báo Code Lệnh Nhật Báo Khống Code Báo Khống Lệnh Thành Công Khống Code O(1) Code Nữa Lệnh Báo Code Lệnh Khống Báo O(1) Lệnh Code Code Lệnh Code Lệnh Hay Báo Khống Code O(1) Báo Không Báo Code Lệnh Khống Code Lập Lệnh Báo Báo O(1)! 
+- **Basic:** Tạo class `ABADemo`. Viết một chương trình tái hiện lại lỗi ABA. Tạo một biến `AtomicInteger balance = new AtomicInteger(100)`. Tạo 3 luồng (Thread): Thread 1 đọc giá trị `100` rồi tạm dừng bằng cách ngủ `100ms`, sau đó thức dậy chạy lệnh `compareAndSet(100, 50)`. Thread 2 chạy lệnh `compareAndSet(100, 50)` ngay lập tức. Thread 3 ngủ `50ms` (đợi Thread 2 chạy xong) rồi chạy lệnh `compareAndSet(50, 100)`. Chạy chương trình và in ra kết quả của Thread 1 xem nó có cập nhật thành công hay không.
+- **Implementation:** Tạo class `ABAFixer`. Sao chép lại đoạn mã gây lỗi ABA ở bài Basic. Sửa lại toàn bộ bằng cách sử dụng `AtomicStampedReference`. Chạy lại chương trình và quan sát xem Thread 1 lúc này có còn bị cập nhật thành công sai lệch nữa hay không.
 
 ## 8. References & Cross References
 - **See Also:** [192-CAS.md](192-CAS.md), [190-Atomic-Classes.md](190-Atomic-Classes.md).
-- **Prerequisites:** [Lock-Free Algorithms Báo Khống Lệnh Cáp O(1) Lệnh Mạch Mạng Cáo].
+- **Prerequisites:** [Lock-Free Algorithms].
 - **Official Documentation:** [AtomicStampedReference (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/atomic/AtomicStampedReference.html).

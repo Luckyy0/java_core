@@ -11,15 +11,16 @@ Java Version:
   - 1.5 (Gói java.util.concurrent)
 ```
 
-# 172 - Kẻ Thực Thi (Executor Interface) (Bản Bách Khoa Toàn Thư)
+# 172 - Executor Interface (Bản Bách Khoa Toàn Thư)
 
 ## 1. Learning Objective (Mục Tiêu Học Tập)
-Trước Java 1.5, mỗi khi muốn chạy đa luồng, lập trình viên buộc phải tự viết lệnh `new Thread(task).start()`. Việc này giống như việc mỗi lần đi mua rau, bạn phải Tự Chế Tạo Một Chiếc Xe Máy Mới, nổ máy đi chợ xong rồi... Bóp Nát Vứt Bỏ Chiếc Xe. Vừa tốn kém, vừa rác rưởi OOM (Tràn RAM).
-Giao diện `java.util.concurrent.Executor` ra đời để lật đổ ách thống trị tàn bạo đó. Đọc xong chương này, bạn sẽ ngộ ra Tư Duy Tách Biệt Tuyệt Đối (Decoupling) giữa việc **Gửi Giao Việc (Submission)** và việc **Máy Nhận Mổ Xẻ Thực Thi Giao Việc (Execution)**.
+Trước Java 1.5, mỗi khi muốn chạy đa luồng, lập trình viên thường phải tự viết lệnh `new Thread(task).start()`. Việc này tiêu tốn nhiều tài nguyên do chi phí tạo và hủy Thread liên tục, dẫn đến lãng phí bộ nhớ và rủi ro OutOfMemoryError (OOM).
 
-## 2. The Golden Interface (Cấu Trúc Tối Giản Vĩ Đại)
+Giao diện `java.util.concurrent.Executor` ra đời để giải quyết vấn đề này. Trong chương này, bạn sẽ học cách tách biệt hoàn toàn (decoupling) giữa việc **gửi nhiệm vụ (task submission)** và việc **thực thi nhiệm vụ (task execution)**.
 
-Toàn bộ sức mạnh của Kiến trúc Phân Luồng Hiện Đại trong Java được xây trên một chiếc Cột Trụ Nhỏ Bé Kinh Ngạc này:
+## 2. The Golden Interface (Cấu Trúc Giao Diện)
+
+Kiến trúc phân luồng hiện đại trong Java được xây dựng dựa trên giao diện lõi này:
 
 ```java
 public interface Executor {
@@ -29,82 +30,83 @@ public interface Executor {
     void execute(Runnable command);
 }
 ```
-Chỉ đúng 1 Hàm Duy Nhất! Nó là hiện thân hoàn hảo của Mẫu Thiết Kế Mệnh Lệnh (**Command Pattern**). Đẩy một Hộp Nhiệm Vụ Đóng Kín (`Runnable`) vào Cái Máy, Cái Máy Tự Biết Kích Hoạt Chạy Nó Bằng Động Cơ Nào Tùy Thích.
+Giao diện này chỉ định nghĩa duy nhất một phương thức, thể hiện chuẩn xác mẫu thiết kế Command (Command Pattern). Bằng cách truyền một nhiệm vụ (`Runnable`) vào `Executor`, thành phần thực thi sẽ tự động xử lý cách thức chạy nhiệm vụ đó dựa trên cơ chế bên dưới.
 
-## 3. The Paradigm Shift (Cuộc Cách Mạng Kiến Trúc)
+## 3. The Paradigm Shift (Sự Thay Đổi Về Kiến Trúc)
 
-### Trước Kỷ Nguyên Executor (Kẻ Nông Dân Cổ Hủ)
+### Trước kỷ nguyên Executor (Coupling cao)
 ```java
-// Code Rác, Bẩn, Dính Chặt Đáy (Coupling Nặng)
-Runnable task = () -> System.out.println("Quét Nhà");
+// Code liên kết chặt chẽ (high coupling) với việc quản lý Thread
+Runnable task = () -> System.out.println("Quét nhà");
 new Thread(task).start(); 
 ```
-👉 Bạn Bị Dính Chết Vào Cỗ Máy Khai Báo Phần Cứng. Nếu Web Gọi 10,000 Request. Đóng Code Này Sẽ Điên Cuồng Khai Tử Đẻ Móc Bức Khởi 10,000 Đối Tượng Bắn Lệnh Tạo Thread Xuyên Đáy HĐH. Máy Bọc Cháy Khét Sụp Đổ Nguồn!
+👉 Việc gắn chặt mã logic nghiệp vụ với quản lý tài nguyên hệ thống (Thread) gây ra nhiều vấn đề. Nếu có 10,000 yêu cầu, ứng dụng sẽ tạo ra 10,000 Thread mới. Điều này làm cạn kiệt tài nguyên của hệ điều hành và gây treo hoặc sập hệ thống.
 
-### Kỷ Nguyên Executor (Ông Trùm Factory)
+### Kỷ nguyên Executor (Decoupling)
 ```java
-Runnable task = () -> System.out.println("Quét Nhà Nhanh Mượt");
+Runnable task = () -> System.out.println("Quét nhà hiệu quả");
 
-// Tách Li Hẳn Kẻ Xin Việc Khỏi Máy Xúc
-Executor myMachine = ... // Lò Khung Pool Tiêu Chuẩn Nằm Phía Dưới
-myMachine.execute(task); // Người Đứng Ngoài Cửa Quăng Giấy Việc Vô Máy! Hết Việc!
+// Tách biệt giữa nhiệm vụ và cơ chế thực thi
+Executor myMachine = ... // Khởi tạo một Executor (ví dụ: Thread Pool)
+myMachine.execute(task); // Giao nhiệm vụ cho Executor xử lý
 ```
-👉 Lập trình viên thiết kế Tính Năng App (Dev Business) Giờ Đây Chỉ Cần Dốc Quan Tâm Mối Tư Duy Trọng Móng Cắm Mạch Nối Của Khối Task (Runnable). Hoàn Toàn Bịt Mắt Tách Sạch Mù Khói Về Chuyện Trận Phân Việc Bơm Khung Ráp Máy Luồng Có Bao Nhiêu Core Chạy Bù Lực Gắn (Dev DevOps Lo Pool).
+👉 Lập trình viên thiết kế tính năng nghiệp vụ giờ đây chỉ cần quan tâm đến logic của nhiệm vụ (`Runnable`). Các vấn đề về quản lý tài nguyên, tạo luồng, hoặc sử dụng bao nhiêu lõi CPU sẽ do phần cấu hình khởi tạo của `Executor` (như Thread Pool) đảm nhiệm.
 
-## 4. Execution Flow Analysis (Lối Thoát Hiểm Bí Ẩn Của Cục Thực Thi)
+## 4. Execution Flow Analysis (Luồng Thực Thi Của Executor)
 
-Lệnh Javadoc Của Chữ Ký Ghi Đúng 1 Câu Cực Hay Bẫy Chết Người: *"Thực Thi Mệnh Lệnh Ở Một Khoảng Khắc Tương Lai Nhấn Đáo"*.
-Rất Nhiều Coder Trẻ Trâu Tưởng Rằng Đút Gọi Cục Lệnh Hàm `executor.execute(task)` LÀ TRẢ CHẠY ĐA LUỒNG LUÔN THOÁT MÁY MAIN! LẦM TO CỰC LỚN!
+Tài liệu Javadoc của `Executor` có ghi: *"Thực thi lệnh tại một thời điểm nào đó trong tương lai"*.
+Nhiều lập trình viên lầm tưởng rằng việc gọi phương thức `executor.execute(task)` mặc định sẽ luôn luôn chạy đa luồng. Điều này là không chính xác!
 
-Hàm `execute` Này Tùy Thuộc Trực Trạng Mũi Kẻ Đứng Cài Code Viết Bụng Đáy Giao Diện `Executor`. Nó Có Thể Bẻ Cong Lái Hàm Thành 2 Chế Độ Chống Đối Đỉnh Cực Bắn Nhau Khốc Liệt:
+Phương thức `execute` hoạt động như thế nào phụ thuộc hoàn toàn vào cách triển khai (implementation) của giao diện `Executor`. Nó có thể hoạt động ở một trong hai chế độ chính:
 
-### Chế Độ 1: Gắn Mũi Tiêm Đơn Tuyến (Synchronous Bóp Cổ Main)
+### Chế độ 1: Thực thi đồng bộ (Synchronous)
 ```java
 class DirectExecutor implements Executor {
     public void execute(Runnable r) {
-        r.run(); // MÁU RỚT HẠ GỤC Bẫy Này Trượt Khách Đứng Lại Hàm Khống Đợi!
+        r.run(); // Thực thi trực tiếp trên luồng gọi
     }
 }
 ```
-👉 Code Này Đưa Cục Máy Cấp Mạng Dưới Vứt Task Kêu Trảo Xoáy `run()`. Kẻ Khách Gọi Thằng Này Bị Đóng Chặn Lại Main. Chạy Y Xì Hàm Đơn Bình Thường Khúc Dây Truyền (Hoàn Toàn Không Nhảy Luồng).
+👉 Ở cách triển khai này, nhiệm vụ được gọi thông qua `run()` và sẽ chạy trực tiếp trên luồng (Thread) gọi phương thức `execute`. Điều này khiến luồng chính bị chặn (blocked) cho đến khi nhiệm vụ hoàn tất, hoàn toàn không tạo luồng mới hay chạy đa luồng.
 
-### Chế Độ 2: Gắn Pháo Đa Tuyến (Asynchronous Bứt Tốc Mạng OS)
+### Chế độ 2: Thực thi bất đồng bộ (Asynchronous)
 ```java
 class ThreadPerTaskExecutor implements Executor {
     public void execute(Runnable r) {
-        new Thread(r).start(); // Cấp Luồng Nhét Code Ngầm Cắt Mạng Main Dưới Dòng Background Vút Ánh Sáng Tắt Cửa Nằm Đợi Mượt 
+        new Thread(r).start(); // Tạo luồng mới để thực thi nhiệm vụ
     }
 }
 ```
-👉 Code Thực Thi Giao Thừa Lệnh Sinh Thread Thật Sự Mới Nhảy. Hoặc Ráp Vào Vứt Chặn Ống Xếp Pool Thread Chờ Ăn Dữ Dội Chuyên Môn Tinh Mượt Của Các Máy Lọc Thượng Thừa Tiên Tiến Như (ThreadPoolExecutor...).
+👉 Ở cách triển khai này, `Executor` tạo ra một luồng mới hoặc sử dụng các luồng có sẵn (trong trường hợp của `ThreadPoolExecutor`) để thực thi nhiệm vụ dưới nền. Luồng chính sẽ lập tức được giải phóng để làm việc khác.
 
 ---
 
-## 5. Why Abstracting is King? (Vì Sao Bịt Mắt Là Đỉnh Cao Code Mạng)
+## 5. Why Abstracting is King? (Tầm Quan Trọng Của Việc Trừu Tượng Hóa)
 
-Hỏi: Viết Lệnh `new Thread().start()` Rất Dễ Chớp Nháy Mắt Sao Phải Bơm Code Thông Lọc Qua Cái Trục Interface Kéo Dài Loằng Ngoằng Dòng Đọc Khó Vậy?
-Đáp: **Tính Uyển Chuyển Quyền Lực (Flexibility).**
-Tưởng tượng Bạn Viết App Khung Xương Rút Tiền Bơm Cho Hàng Trăm Tỉnh Chi Nhánh Khác Nhau Dùng Khác Lõi. Mọi Vùng Gọi Nối Tính Code Tiền Bắt Bọc Dính Hàm Lệnh Trả Lệnh Nộp Vào Interface `Executor`. 
-- Chi Nhánh Xã Nghèo Code Máy Yếu 1 Lõi CPU: Admin Nhét Lõi Code Tiêm Cung Bụng Object Gọi Khống Bọc Khung Chạy Bằng (DirectExecutor Chế Độ Đồng Bộ Không Rách RAM). Đỡ Sập Server Bãi Phân Mảnh Rác Cực Độ.
-- Chi Nhánh Trụ Sở Tổng Ngân Hàng Server Nhanh Đỉnh 256 Core CPU: Admin Nhét Lò Gắn Trút Lệnh Động Cơ (Bể Bơi Khủng ThreadPool Bự). Mượt Mà Rút Tốc 1000 Việc.
-Toàn Bộ Khối Kiến Trúc Tách Lọc Khung Xóa Cắt Chỉ Bằng ĐÚNG 1 GIAO DIỆN `Executor` Dễ Thay Đổi Áo Nhông Răng Không Chạm Bơm Sửa Bất Cứ Khối Code Hạt Nhân Nghiệp Vụ Gốc Toán Học Khác Xoáy Nào! Clean Code Tuyệt Đối (Dependency Inversion Của SOLID Nhúng Cắm Trọng Điểm Mắt Ngầm Rõ Hướng Cực Nét Mượt)! 
+Hỏi: Vì sao không sử dụng trực tiếp `new Thread().start()` mà phải tạo thêm giao diện `Executor`?
+Đáp: **Đảm bảo tính linh hoạt (Flexibility) và dễ dàng bảo trì.**
+Giả sử bạn phát triển một ứng dụng thanh toán triển khai ở nhiều môi trường với các cấu hình máy chủ khác nhau. Việc lập trình hướng giao diện (`Executor`) giúp mã nguồn dễ dàng thay đổi cấu hình mà không ảnh hưởng tới logic nghiệp vụ:
+- Với máy chủ cấu hình thấp (1 lõi CPU): Bạn có thể cung cấp một `DirectExecutor` (chạy đồng bộ) để tiết kiệm bộ nhớ, tránh tạo luồng vô tội vạ gây sập hệ thống.
+- Với máy chủ cấu hình cao (nhiều lõi CPU): Bạn có thể cung cấp một Thread Pool thông qua `Executor` để xử lý song song hàng ngàn tác vụ một cách mượt mà.
+
+Sự tách biệt này cho phép cấu hình ứng dụng thay đổi linh hoạt thông qua một giao diện duy nhất, tuân thủ nguyên tắc Dependency Inversion (chữ D trong SOLID) giúp code sạch và dễ duy trì.
 
 ---
 
 ## 6. Interview Questions
 
-**1. [Basic] Trong Bộ Vi Trọng Kỷ Của Concurrency Gói Dãy Interface Lịch Sử Java Cốt Từ 1.5, Giao Diện Executor Nhỏ Bé Sở Hữu Hàm Hút Task Móc Lệnh Chạy Cốt Yếu Tên Gì Bắn Tín Lệnh Input Mang Tên Đầu Code Tháo Đút Giới?**
-- **Mục đích của câu hỏi:** Tách kiểm cốt API.
-- **Giải thích / Trả lời:** Gọi Chữ Ký Nhất Cấp Hàm Đỉnh `void execute(Runnable command);`. Giao Trút Lệnh Ép Nuốt Rỗng Bọc Gói Giao Công Việc Runnable Tĩnh Không Đợi Mất Về Cực Kín Hạt Nhất Đơn Sơ Mỏng Ngọt Cắt Tách Nét Lịch Sử Mọi Đuôi Pool Máy Hiện Đại! 
+**1. [Basic] Giao diện cốt lõi trong gói java.util.concurrent (từ Java 1.5) dùng để nhận và thực thi các Runnable task tên là gì và phương thức chính của nó?**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức API cơ bản.
+- **Giải thích / Trả lời:** Giao diện đó là `Executor` với phương thức duy nhất `void execute(Runnable command);`. Giao diện này chịu trách nhiệm nhận vào một `Runnable` và tách biệt hoàn toàn việc tạo tác vụ khỏi cơ chế thực thi bên dưới của hệ thống.
 
-**2. [System Design] Có Khuyên Chọn Dùng Mảng Ngắn Rỗng Chắn Thẳng Interface Trơn `Executor` Ép Vào Kiểu Biến Bơm Viết Các Thiết Kế Khung Code Gọi Gắn Hàm Web Đa Tuyến Rộng Lớn Hay Không Mà Tại Sao Ngành Khắp Code Chỗ Nào Cũng Khuyên Bịt Bằng Class Trưởng Đệm Ôm To Hơn Nó `ExecutorService`? Bị Kẽ Hở Rỗng Lọt Rách Tính Năng Nào Chết Rập Khuôn Mạng Chờ Tức Nghẹn Bể Khung Gây Cháy Sóng Móc Hệ Máy Vi Tính Tòa?**
-- **Mục đích của câu hỏi:** Yếu Điểm Của Kẻ Sinh Đời Sớm Lên Mạng Thiếu Trang Bị Công Cụ Đóng Ngắt Dừng Máy.
-- **Giải thích / Trả lời:** Giao Diện Khởi Nguồn Bọc Rỗng Chỉ Mang MỘT KHẨU SÚNG CHẠY BẮN Việc Khép Bắn Đứt Mù `execute()`. Yếu Tố Tử Thần Ở Đây Rỗng Rách: BẠN KHÔNG CÓ CÔNG TẮC TẮT ĐỘNG CƠ CỦA NÓ BẢO DỌN CỮ KÍN KHUNG! Nếu Ứng Dụng Hết Xong Lệnh Mạng Bạn Gọi Đóng Server Main Nằm Ngủ Code Bức Dậy, Do Bạn Rút Phím Kênh Vòng API Máy Lọc Bơm Luồng Trơn Không Dọn Lính Cấp Chống Kéo Rung, Động Cơ Chạy Pool Bên Dưới Cứ Hoạt Khung Vòng Đợi Xoáy Wait Điện. Tòa Chương Trình Bạn Gọi Java Ngậm Bứt Cháy Đứng Nghẽn Kẹp RAM Cực Mức Không Chịu Thoát OS Tắt Hẳn Do Động Cơ Còn Đang Tiêu Thụ Tín Đợi Chưa Shutdown Kịp Ngỏ Lời Gắt Dao Hủy Sạch Ổ (Đòi Hỏi ExecutorService Với Dàn Súng Rút Nổ Ổ Lọc Cấp Khung `shutdown()`, Cắm Nòng Pháo Kích Nhận Callable Xuyên Get `submit()` Cấp Lực Cửa Vàng Rộng Tuyệt Đối Lấp Bệnh Cháy!). 
+**2. [System Design] Có nên chỉ sử dụng giao diện `Executor` cơ bản trong ứng dụng lớn không? Tại sao hầu hết mọi người khuyên dùng `ExecutorService` thay thế?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về quản lý vòng đời luồng và dịch vụ.
+- **Giải thích / Trả lời:** Giao diện `Executor` cơ bản thiếu khả năng quản lý vòng đời thực thi. Yếu điểm chí mạng của nó là không cung cấp cách để tắt (shutdown) các luồng đang chạy. Nếu ứng dụng sử dụng các Thread Pool chạy ngầm, khi tiến trình chính đóng lại, hệ điều hành (JVM) có thể bị treo (hang) do các luồng ngầm vẫn đang chờ việc. `ExecutorService` mở rộng từ `Executor` cung cấp các công cụ thiết yếu để dừng hệ thống (như `shutdown()`) và hỗ trợ nhận kết quả trả về (`Callable` và `Future` qua phương thức `submit()`), giúp quản lý vòng đời hoàn thiện hơn và tránh kẹt tài nguyên.
 
 ## 7. Exercises
 
-- **Basic:** Tạo Mở Mã Viết Trọng Interface Phỏng Theo Lõi Hút `Executor`. Viết Cục Đệm Object Hàm Implemets Kẻ Trọng Gắn Hàm Trả Synchronous Ảo Đơn Tuyến Rớt Chặn Code Run Mặc Đáy Lùi In Thẳng Chéo. Main Vứt Chạy Bắn Thấy Code Mạng Cùng 1 Luồng Mẹ Main Kéo Nghẽn Xác Nhận Mạch Nhĩ Chống Đẩy Đa Tuyến Nhưng Kiến Trúc Ngọt Bọc Interface Nhanh Thấu Giao Thức O(1) Linh Động Chỉnh Nhịp. 
-- **Implementation:** Đập Bắn Trọng Sửa Đổi Trục Hút Động Cơ Mã Thay Object Ép New Nắm Luồng Asynchronous `new Thread(r).start()` Vô Execute Hàm Lõi Xem Kênh Gắn Phụt Ra Trúng Dòng Luồng Mới Song Song Rút Ngược Chạy Nghịch Mắt Chữ Console Ngược Hàng Nẩy Dòng Phân Khúc Băng Thread Màn Tách Tỏa Sáng!
+- **Basic:** Tạo một class triển khai giao diện `Executor` theo dạng đồng bộ (Synchronous). Ghi đè phương thức `execute` sao cho nó gọi thẳng `r.run()`. Viết một hàm `main` sử dụng class này và in ra tên của luồng (`Thread.currentThread().getName()`) để xác nhận tác vụ vẫn đang chạy trên cùng luồng `main`.
+- **Implementation:** Viết một class triển khai giao diện `Executor` theo dạng bất đồng bộ (Asynchronous). Ghi đè phương thức `execute` để tạo luồng mới `new Thread(r).start()`. Viết hàm `main` thực thi nhiều tác vụ in log ra console và quan sát cách luồng mới thực thi song song, giúp luồng `main` không bị chặn.
 
 ## 8. References & Cross References
 - **See Also:** [173-ExecutorService.md](173-ExecutorService.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md).

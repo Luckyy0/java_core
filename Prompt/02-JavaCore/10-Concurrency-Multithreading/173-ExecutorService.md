@@ -12,30 +12,33 @@ Java Version:
   - 1.5
 ```
 
-# 173 - Cỗ Máy Dịch Vụ Luồng (ExecutorService Interface) (Bản Bách Khoa Toàn Thư)
+# 173 - ExecutorService Interface (Bản Bách Khoa Toàn Thư)
 
 ## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu `Executor` chỉ là một khẩu súng thô sơ bắn phát một và **không có công tắc để Tắt Nguồn**, thì **`ExecutorService`** chính là một Cỗ Xe Tăng Đầy Đủ Nút Bấm.
-Kết thúc chương này, bạn sẽ nắm bắt toàn bộ quyền năng quản lý Vòng Đời (Lifecycle) của một Hệ thống Bể Luồng (ThreadPool). Học cách Gửi việc có trả về (`submit`), cách Đóng cửa từ chối việc mới (`shutdown`), cách Rút dao chém chết các việc đang chạy dở (`shutdownNow`) và thiết lập Kiến Trúc Tắt Server An Toàn Gọn Gàng (Graceful Shutdown) mà mọi kĩ sư Backend phải biết.
+
+Nếu `Executor` chỉ là một interface cơ bản để thực thi các tác vụ (task) và không hỗ trợ cơ chế quản lý vòng đời, thì `ExecutorService` cung cấp một bộ API hoàn chỉnh để quản lý các luồng.
+
+Kết thúc chương này, bạn sẽ nắm bắt toàn bộ quyền năng quản lý vòng đời (lifecycle) của một ThreadPool. Bạn sẽ học cách gửi công việc có trả về kết quả (`submit`), cách từ chối nhận thêm công việc mới (`shutdown`), cách buộc dừng các công việc đang chạy (`shutdownNow`) và thiết lập kiến trúc tắt server an toàn (Graceful Shutdown) mà mọi kỹ sư Backend phải biết.
 
 ## 2. Inheritance Hierarchy & Interface Definition
 
-`ExecutorService` kế thừa trực tiếp từ `Executor` và nhồi thêm hàng loạt Vũ Khí Quản Lý Hạng Nặng.
+`ExecutorService` kế thừa trực tiếp từ `Executor` và bổ sung thêm hàng loạt phương thức quản lý.
+
 ```java
 public interface ExecutorService extends Executor {
-    // Nhóm 1: Kiểm Soát Vòng Đời (Lifecycle Control)
+    // Nhóm 1: Kiểm soát vòng đời (Lifecycle Control)
     void shutdown();
     List<Runnable> shutdownNow();
     boolean isShutdown();
     boolean isTerminated();
     boolean awaitTermination(long timeout, TimeUnit unit);
 
-    // Nhóm 2: Nhận Việc Trả Data (Task Submission)
+    // Nhóm 2: Nhận tác vụ có trả về dữ liệu (Task Submission)
     <T> Future<T> submit(Callable<T> task);
     <T> Future<T> submit(Runnable task, T result);
     Future<?> submit(Runnable task);
 
-    // Nhóm 3: Thực Thi Hàng Loạt Khối Khủng (Bulk Execution)
+    // Nhóm 3: Thực thi hàng loạt (Bulk Execution)
     <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks);
     <T> T invokeAny(Collection<? extends Callable<T>> tasks);
 }
@@ -43,57 +46,58 @@ public interface ExecutorService extends Executor {
 
 ---
 
-## 3. The 3 Weapon Arsenal (Kho Vũ Khí Bổ Sung Cốt Tủy)
+## 3. Core Features (Các Tính Năng Cốt Lõi)
 
-### Vũ Khí 1: Cổng Bơm Trả Phiếu Hẹn `submit()`
-Ở Giao Diện Cũ Mềm `Executor`, bạn gọi `execute(Runnable)`. Lính ôm việc chạy mù quáng ném đi không bao giờ trả lại bất cứ tờ giấy nào! Chết bỏ Rỗng Không!
-`ExecutorService` khai sinh lệnh **`submit()`**. Nó chấp nhận Gắp Cả Cục Mìn `Callable` (Có trả Dữ liệu Cấp Tốc). Và Lập Tức Phun Ngược Lại Cho Bạn 1 Phiếu Biên Lai Nhận Hàng **`Future`** Để Dành Đi Lấy Data Nóng Hoặc Bấm Chặn Kéo Chém Hủy Ngược Về Dây!
+### Tính năng 1: Gửi tác vụ với submit()
+Ở interface `Executor` cơ bản, khi bạn gọi `execute(Runnable)`, tác vụ sẽ được thực thi mà không trả về kết quả nào.
+`ExecutorService` cung cấp phương thức `submit()`. Phương thức này chấp nhận tham số là một `Callable` (tác vụ có trả về dữ liệu) hoặc `Runnable`. Ngay lập tức, nó trả về một đối tượng `Future` đóng vai trò như một "phiếu hẹn" để bạn có thể lấy kết quả sau đó, hoặc để hủy tác vụ đang thực thi.
 
-### Vũ Khí 2: Chạy Đại Bác Gom Cụm `invokeAll()` / `invokeAny()`
-- `invokeAll()`: Quăng 1 Cụm Array Chứa 10 Nhiệm Vụ Callable Xuống Máy. Máy Chặn Họng Đứng Im Màn Hình Đợi Khi Nào CẢ 10 THẰNG CHẠY XONG XUÔI, Phun Ra Đủ 10 Tờ Phiếu Trả List Ngọt Lịm. (Thích Hợp Bơm Dữ Liệu Đồng Bộ Rút Kéo Cụm Lớn Hỗ Trợ Transaction Nhóm Cứng).
-- `invokeAny()`: Quăng 1 Cụm 10 Task. Bắn Nhau Chạy Đua O(1). Thằng Nào Trúng Kéo Rút Mạng Về Kết Quả Sớm Nhất, Máy Ném Chữ Đó Bắn Lên Nhả Cho Main. ĐỒNG THỜI CHÉM ĐỨT CHẾT HỦY CỔ 9 THẰNG LÍNH CÒN LẠI ĐANG CHẠY (Bằng Cờ Tín Interrupt Khống Bỏ Phí CPU). 
-
----
-
-## 4. Lifecycle Management (Kiểm Soát Sinh Tử Máy Bơm)
-
-Đây Là Lõi Hạt Nhất! Một Ứng Dụng Java Sẽ Bị Treo Đóng Đinh Đèn Màn Đen Mãi Mãi Nếu Bạn Quên Cắt Cầu Dao Của Cỗ Máy `ExecutorService`. HĐH OS Không Dám Tắt Trạm Ảo Java Đợi Vì Cứ Thấy Lính Luồng Vẫn Còn Ngủ Ở Lỗ Chờ Hồ Khung!
-
-### Phép Tắt Nhẹ Nhàng: `shutdown()` (Đóng Cửa Từ Chối Khách Mới)
-Khi Gọi Lệnh Này:
-1. Máy Treo Biển Đóng Cửa Không Nhận Nhiệm Vụ (Submit) Mới Nữa Cắt Phụt Cứng Vỏ (Gọi Nữa Chạm Ném `RejectedExecutionException`).
-2. TÔN TRỌNG NGƯỜI CŨ: Mọi Lính Đang Bận Mải Cuốc Rạc Cày (Đang Chạy) VÀ Mọi Túi Công Việc Còn Nằm Mắc Rác Chờ Đợi Trông Ở Ống Queue ĐỀU ĐƯỢC CHO PHÉP TRÔI CHẠY TIẾP ĐẾN KHI CẠN KIỆT VIỆC (Dọn Sạch Xưởng Rỗng Xong Mới Chết).
-
-### Phép Đập Đồ Cắt Ngắt Bão Táp: `shutdownNow()` (Rút Súng Bắn Đầu Hết)
-Khi Gọi Khẩn Khốc:
-1. Đóng Cửa Không Nhận Hàng Mới Nhanh.
-2. VỨT THÙNG RÁC NGAY Mọi Việc Chưa Kịp Kéo Lên Trống Chạy Đang Nằm Nghẽn Ngủ Chờ Trong Ống Queue! (Nó Sẽ Góp Lại Phun Móc List Runnable Ra Bắn Trả Hàm Nhờ Người Khách Tự Ghi Log Báo Ác Gãy Đứt Ống Viết Kẹt Trả Tiền Khách Ráp Vứt Bỏ).
-3. TRẢM CHẾT LÍNH ĐANG CHẠY RỞ: Bấm Chữ Kích Hoạt Tín Hiệu Interrupt Máu Lên Dây Não Của Bọn Lính Đang Mồ Hôi Dòng Chạy Ép Xoáy. Bọn Lính Nào Lệnh Ngủ Block Ngã Nấc Bức Văng Đứt Cán Ra Catch Rỗng Xóa Thẻ Trả Nút Rơi Nhịp Mạng Chết Tịt Tốc Vực Cầu Gãy Ánh Sáng! Dẹp Lò Rất Gắt Chống Treo Máy (Không Kính Nể Lịch Cũ).
-
-### Bác Bảo Vệ Đợi Đóng Kính: `awaitTermination(long, TimeUnit)`
-Khi Bạn Shutdown, 2 Hàm Chặn Ở Trên Trả Ngay Tức Chớp Lập Tức Dòng Cực Ánh Sáng (Chúng Chỉ Báo Hiệu Phân Xử Ảo Gọi Đặt Cờ Tín Hiệu Rác Bụng). Còn Máy Thực Sự Phải Tốn Giờ Dọn Mảng Ngầm Vài Giây Rã Móc. Bạn Phải Gắn Hàm Await Trực Lệ Kéo Chờ Nghe Mạch Máy Rút Yên Hắn Kéo Dọn Dẹp Không Gây Cháy Rụng Main! 
+### Tính năng 2: Thực thi hàng loạt với invokeAll() / invokeAny()
+- `invokeAll()`: Nhận vào một tập hợp (Collection) các tác vụ `Callable`. Phương thức này sẽ block (chặn) luồng gọi cho đến khi TẤT CẢ các tác vụ đều hoàn thành. Nó trả về một danh sách các đối tượng `Future` chứa kết quả của từng tác vụ. Rất thích hợp khi cần đồng bộ dữ liệu từ nhiều nguồn khác nhau.
+- `invokeAny()`: Nhận vào một tập hợp các tác vụ `Callable`. Các tác vụ sẽ được chạy đồng thời. Ngay khi có BẤT KỲ một tác vụ nào hoàn thành thành công và trả về kết quả, phương thức sẽ trả về kết quả đó và đồng thời huỷ (cancel/interrupt) các tác vụ còn lại đang chạy, giúp tiết kiệm tài nguyên CPU.
 
 ---
 
-## 5. Execution Flow Analysis (Graceful Shutdown Pattern - Mẫu Code Chống Sập Kinh Điển)
+## 4. Lifecycle Management (Quản Lý Vòng Đời)
 
-Nếu Bạn Tắt Server (Bấm Dừng Nóng Ctrl+C Tomcat Spring). Bạn Phải Gọi Hàm Tắt Cố Máy. Code Gắn Đinh Lịch Sử Mọi Sách Ghi Nhận Gọi Mẫu Kéo:
+Đây là phần quan trọng nhất. Một ứng dụng Java có thể bị treo mãi mãi nếu bạn quên tắt (shutdown) `ExecutorService`. Hệ điều hành không thể tự động kết thúc tiến trình Java nếu vẫn còn các luồng (Thread) không phải daemon đang chờ công việc.
+
+### Tắt an toàn: shutdown() (Từ chối tác vụ mới)
+Khi gọi phương thức này:
+1. ThreadPool sẽ chuyển sang trạng thái tắt, không nhận thêm tác vụ mới (nếu tiếp tục gọi `submit()`, hệ thống sẽ ném ra `RejectedExecutionException`).
+2. Tôn trọng tiến trình hiện tại: Các tác vụ đang chạy hoặc đang nằm trong hàng đợi (Queue) VẪN ĐƯỢC CHO PHÉP thực thi cho đến khi hoàn thành toàn bộ.
+
+### Tắt khẩn cấp: shutdownNow() (Buộc dừng tác vụ)
+Khi gọi phương thức này:
+1. Ngừng nhận tác vụ mới.
+2. Loại bỏ toàn bộ các tác vụ chưa được thực thi đang nằm trong hàng đợi. (Phương thức sẽ trả về danh sách `List<Runnable>` chứa các tác vụ bị huỷ bỏ này để bạn có thể tự ghi log hoặc xử lý lại sau).
+3. Buộc dừng các tác vụ đang chạy: Sử dụng cơ chế `Interrupt` để ngắt các luồng đang thực thi. Nếu một luồng đang bị block hoặc sleep, nó sẽ ném ra `InterruptedException` và dừng lại. Đây là cách tắt nhanh chóng để giải phóng tài nguyên.
+
+### Chờ quá trình tắt hoàn tất: awaitTermination(long, TimeUnit)
+Khi bạn gọi `shutdown()` hoặc `shutdownNow()`, phương thức trả về ngay lập tức mà không chờ ThreadPool thực sự tắt hẳn. Để đảm bảo ứng dụng chỉ tiếp tục chạy khi ThreadPool đã hoàn toàn dọn dẹp xong tài nguyên, bạn cần gọi thêm `awaitTermination()`. Phương thức này sẽ block luồng hiện tại cho đến khi ThreadPool tắt hoàn toàn, hoặc hết thời gian timeout quy định.
+
+---
+
+## 5. Execution Flow Analysis (Graceful Shutdown Pattern - Mẫu Tắt Server An Toàn)
+
+Khi tắt server (ví dụ: nhấn Ctrl+C hoặc dừng Tomcat/Spring), bạn cần đóng ThreadPool một cách cẩn thận. Dưới đây là đoạn code chuẩn mực (Graceful Shutdown) luôn được khuyến nghị sử dụng:
 
 ```java
 void shutdownAndAwaitTermination(ExecutorService pool) {
-    pool.shutdown(); // Khóa Nhẹ Ống Đợi Rã Rác Nhúng Việc Chờ Xong Bứt. Đừng Hất Nước Ngay
+    pool.shutdown(); // Từ chối nhận tác vụ mới, cho phép các tác vụ cũ hoàn thành
     try {
-        // Đứng Canh Gác 60 Giây Rút Trông Chờ Nó Dọn Nhẹ Có Xong Sạch Đẹp Ngắn Gọn Vừa Cửa Không
+        // Chờ 60 giây để các tác vụ hiện tại hoàn thành
         if (!pool.awaitTermination(60, TimeUnit.SECONDS)) {
-            pool.shutdownNow(); // Khốc Liệt! Nó Chơi Nhây Ngủ Lì Lì Quá Phút. Xách Súng Lên Trảm Khét Nóng Luôn!
-            // Đợi Nhấn Xác Chặt Đầu Thêm Chút Nữa Mới Chắc Cú Thằng Rìa Mất Nhịp Chết Hẳn Khớp Rụng Cổ
-            if (!pool.awaitTermination(60, TimeUnit.SECONDS))
-                System.err.println("Xưởng Pool Máy Lỗi Không Thể Giết! Bug Chặn Treo Cứng Ảo Rác!");
+            pool.shutdownNow(); // Nếu hết 60 giây mà vẫn chưa xong, buộc dừng các tác vụ đang chạy
+            // Chờ thêm 60 giây để đảm bảo các tác vụ đã bị ngắt hoàn toàn
+            if (!pool.awaitTermination(60, TimeUnit.SECONDS)) {
+                System.err.println("ThreadPool không thể tắt hoàn toàn!");
+            }
         }
     } catch (InterruptedException ie) {
-        // (Sợi Main Đang Canh Gác Lại Bị Kẻ Khác Gõ Đầu Nhắc Hủy)
-        pool.shutdownNow(); // Tức Khắc Nháy Chém Giết Lò Dưới Mạch Nhanh Nhất
-        Thread.currentThread().interrupt(); // Gắn Kẻ Tín Hiệu Xin Chết Ngược Lại Lưu Bước Rõ Tịch Trạng Mạch Hướng Ghi Dữ
+        // (Luồng hiện tại đang chờ thì bị ngắt)
+        pool.shutdownNow(); // Bắt buộc ngắt ThreadPool
+        Thread.currentThread().interrupt(); // Khôi phục trạng thái interrupt cho luồng hiện tại
     }
 }
 ```
@@ -102,23 +106,25 @@ void shutdownAndAwaitTermination(ExecutorService pool) {
 
 ## 6. Interview Questions
 
-**1. [Deep] Bạn Nhìn Khung Chữ Code Sắt Hàm `submit(Runnable task)`. Rõ Ràng Hành Tý Nhồi Vào Là Runnable (Loại Rác Bẩn Không Báo Đáy Return). Tại Sao Đỉnh Hàm Này Vẫn Lọc Cấp Nhả Bắn Ra Cửa Nhận Tờ Kép Gọi `Future<?>` Khống Có Tầm Trả Rút Rác Khung Code Được Nhỉ? Rút Khống Vỏ Chờ Đợi Làm Gì Nhanh Sổ Khi Lấy Chữ Cũng Là Khung Rỗng `null` Đeo Khống 0 Ích?**
-- **Mục đích của câu hỏi:** Ứng dụng Future để bắt Error & Đợi Sync (Chờ Rung Lên Cửa Cũ Không Chờ Được Lập Gãy Get Chữa Rách Móc). 
-- **Giải thích / Trả lời:** Khác Lệnh Execute Chết Chìm Mãi. Dù Là Runnable Chạy Đóng Gói Nhét Chữ Null Lúc Gọi Trích Cáp `get()`. Thì Tờ Phiếu Future Vẫn Bọc Lấp Cho Ta Được 2 Đặc Tính Quyền Lực Sống Còn: MỘT LÀ Gọi Tựa Thấm Get Vẫn Bắt Trói Sợi Main Đợi Ép Luồng Chạy Việc Đó Trơn Cho Tới Giây Xong Việc Trả Null Lật Báo Hiệu "Xong Nhé!". HAI LÀ Sợi Nhạc Mạng Xóa Lỗi Khung Null Rơi Exception Vọt Catch Móc Được Ra (ExecutionException Bắt Ngược Lưới Sống Tươi Ngắn Bệnh Runnable Chết Cứng Ngầm Bất Chợt)!
+**1. [Deep] Tại sao phương thức `submit(Runnable task)` nhận vào một `Runnable` (không trả về kết quả) nhưng vẫn trả ra một đối tượng `Future<?>`? Trả về một `Future` rỗng (null) thì có lợi ích gì?**
+- **Mục đích của câu hỏi:** Ứng dụng `Future` để bắt lỗi (Error) và chờ luồng đồng bộ (Sync).
+- **Giải thích / Trả lời:** Khác với lệnh `execute()`, khi dùng `submit(Runnable)`, dù kết quả trả về khi gọi `get()` là `null`, đối tượng `Future` vẫn mang lại 2 lợi ích quan trọng: 
+  - MỘT LÀ khả năng đồng bộ: Gọi `get()` sẽ block luồng gọi cho đến khi tác vụ `Runnable` thực thi xong (khi đó trả về `null` báo hiệu "đã hoàn thành"). 
+  - HAI LÀ khả năng bắt lỗi: Nếu tác vụ xảy ra lỗi (Exception), phương thức `get()` sẽ ném ra `ExecutionException`, giúp luồng chính bắt được lỗi của tác vụ chạy ngầm thay vì ứng dụng bị lỗi âm thầm.
 
-**2. [System Design] Có Chuyện Kinh Hoàng Gì Rụng Kéo Cáp Bắt Ống Nghẽn Xảy Ra Nếu Bạn Sử Dụng Kích Trùng Ổ Súng Bức Lướt `invokeAll()` Ép Cho 10 Khối Thằng Lính Dùng Khối Data Hẹp Chèn Kẽ Và 1 Lính Chết Cứng Tắc Nghẽn Lọc Ổ Chờ Socket Hát Trễ Tới Lỗi Chặn Mạng Chờ Đợi Không Giới Hạn Cứ Mãi Viễn Mất Vô Tận Cực Gấp Nặng Dội Về Vách Main Đứng Kéo Gọi API Main Luồng?**
-- **Mục đích của câu hỏi:** Điểm Tử Tắc Ngẽn (Head of Line Blocking) Bủa Vây Sóng Đồng Bộ Bulk Action. 
-- **Giải thích / Trả lời:** Gọi Chặn Tượng Đứng Đóng Dây Đỉnh Hàm `invokeAll()` Có Tín Đặc Thù Rất Hại Kẽ Sâu: Nó Là Code Gọi **Synchronous Block Chặn Hàm** Xé Băng Cắt Ngang Mạch Main Dọc Trái Hàm Trưởng Đứng Dưới Nghe! 10 Cục Rác Thả Vô Chạy Giật Dữ. 9 Trái Xong Nhanh Mốc Trả Data 1 Mili Giây Đợi Đóng Tờ. NHƯNG 1 Thằng Rút Ngủ Đi Ổ Khóa Database Nghẽn Khóa Ngầm Đơ Lắc Wait Mãi. Bụng Thằng Main Gõ Hú Hồn Phải Đứng Kéo Block Chờ Chịu Nạn Rỗng Kẹt Băng Ánh Cả Đời Để Chờ Nốt Cục Thứ 10 Quái Đản Trả Kết Quả Về Gộp Đóng 1 Cụm Array. Main Treo Tắc Dẫn App Chết Tắc Chùm Nút Nối Cục Khách Hàng Web Ngáp Rác Hết Sổ Data Nghẽn Sụp Toàn Cấp. 
-Khắc Phục: Bấm Dùng Khung Hàm Rút Súng Overload Chế Chốt Đồng Hồ Dội Mạng Khẩn `invokeAll(tasks, timeout, unit)`. Khóa Mồm Xóa Giết Thằng Chặn Lỗi Ám Khi Hết Giờ Cắt Ngắt Tốc Cấp Bách Vượt! 
+**2. [System Design] Điều gì xảy ra nếu bạn sử dụng `invokeAll()` để chạy 10 tác vụ, trong đó có 1 tác vụ bị kẹt vĩnh viễn (ví dụ như kẹt kết nối database không giới hạn)?**
+- **Mục đích của câu hỏi:** Điểm nghẽn tài nguyên (Head of Line Blocking) khi sử dụng các luồng đồng bộ.
+- **Giải thích / Trả lời:** Phương thức `invokeAll()` sẽ block hoàn toàn luồng gọi (Synchronous Block) cho đến khi TẤT CẢ các tác vụ hoàn thành. Nếu 9 tác vụ xong nhanh chóng nhưng 1 tác vụ bị kẹt vĩnh viễn, luồng chính (ví dụ luồng xử lý API) cũng sẽ bị treo vĩnh viễn. Điều này dẫn đến treo ứng dụng và có thể làm cạn kiệt luồng (Thread exhaustion), sập toàn bộ hệ thống.
+**Khắc phục:** Luôn sử dụng phiên bản `invokeAll(tasks, timeout, unit)` có giới hạn thời gian. Các tác vụ vượt quá thời gian sẽ tự động bị huỷ, tránh treo luồng gọi.
 
-**3. [Basic] Một Sổ Lịch Lệnh ExecutorService Bị Bức Chặn Trút Viết Lệnh Báo Code Đáy Nhấn Nút Chết Kêu Ám Lệnh Bơm Ngắt Kéo `shutdownNow()`. Trút Kết Quả Hàm Dội Ra List Gấp Sổ Code `List<Runnable>`. List Hạt Chữ Nghĩa Của Nó Có Đóng Dữ Thể Gì Kẹp Đạn Cắt Khớp Bứt Trong Đó Góp Vào?**
-- **Mục đích của câu hỏi:** Cấu trúc cứu rác sau khi Hủy Gấp Trạm OS.
-- **Giải thích / Trả lời:** Nó Chỉ Chứa Nhặt Giữ Lại Bọn Mồi Nhọn Task Vừa Ném Xuống Còn Khớp **XẾP HÀNG TRONG HỘP CHỜ ỐNG QUEUE (Chưa Tới Lượt Chạy Dịch Dọc Môi Băng)**. Thằng Code Vớt Hàm Trút Gọi Trả Ra Hộp Cho Phép Bạn In Nhật Ký Phản Lưu Hoặc Lấy Lệnh Cất Đáy Đẩy Sang Database Trữ Giữ Mai Máy Sống Khởi Động Đổ Vô Pool Lọc Xếp Chạy Đền Bù Chấp Bù! NÓ KHÔNG CHỨA Thằng Lính Đang Chạy Lở Dở Viết Giữa Đáy Nhịp Bị Chém Cắt Interrupt Hủy. (Thằng Bị Đứt Phải Tự Bắn Log Chết).
+**3. [Basic] Khi gọi phương thức `shutdownNow()`, nó trả về danh sách `List<Runnable>`. Danh sách này chứa những gì? Có chứa các tác vụ đang chạy bị ép dừng không?**
+- **Mục đích của câu hỏi:** Cơ chế xử lý sau khi ngắt khẩn cấp ThreadPool.
+- **Giải thích / Trả lời:** Danh sách này CHỈ chứa các tác vụ đang nằm chờ trong hàng đợi (Queue) và chưa được thực thi. Bạn có thể dùng danh sách này để lưu lại trạng thái, ghi log, hoặc đẩy vào cơ sở dữ liệu để tiếp tục thực thi sau này. Nó KHÔNG chứa các tác vụ đang chạy bị ngắt (Interrupt). Tác vụ bị ngắt sẽ ném ra `InterruptedException` và phải tự xử lý ngoại lệ này trong mã của chúng.
 
 ## 7. Exercises
 
-- **Basic:** Tạo Mở Mã Code Bắn Kêu Thẳng Ống Khung Bể Pool Tráng New Xong Gõ Cho 3 Mồi Callable Sleep 2 Giây Chữ In Báo Mạng Xong. Nhấn Rẽ Gọi Khép Nghẽn Bấm Bịt Rác `shutdown()` Trượt Ngay Dưới Dòng Rỗng Bơm Gắn Submit Báo Code! Thử Dốc Submit Thêm Lần Trái Mồi Thứ 4 Xem Sập Đáy Nhận Chữ Rác Reject Cháy Mắt Nghẽn Lệnh Trúc Quát Văng Đỏ Khép Tường Rào "Pool Tử Chặn Dây" 
-- **Implementation:** Chép Copy Mã Khung Dạng Trút Code Hàm Graceful Shutdown Vào 1 Dự Án Lõi Tạo Mẫu Nhỏ Lớp. Ném Kẹt Trái Mìn Viết While (true) Điếc Mạng Ở Task. Gọi Bóp Shutdown Xem Thử Nhóm ShutdownNow Gọi Dội Nóng Rớt Văng Báo Error Interrupt Bắn Kêu Máu Rụng Màn Có Dội Quán In Try Rõ Rực Chữa Áp Não Vạch Báo Giết Lính Chặn Áp Lệnh Sóng Phối Trực Dòng Hết Hay Không Bằng Lệnh Log Chấm Bắn Đứt Phanh Sạch.
+- **Basic:** Tạo một `ExecutorService`, submit 3 tác vụ `Callable` (mỗi tác vụ sleep 2 giây và in ra dòng chữ báo hoàn thành). Sau đó gọi ngay `shutdown()`. Thử submit thêm tác vụ thứ 4 để quan sát `RejectedExecutionException`.
+- **Implementation:** Copy đoạn mã `Graceful Shutdown` vào một project thực tế. Tạo một tác vụ cố tình chứa vòng lặp vô tận `while (true)` (không kiểm tra trạng thái interrupt) và đưa vào ThreadPool. Gọi hàm tắt và quan sát cách `shutdownNow()` hoạt động, cũng như cách ứng dụng ném lỗi nếu tác vụ không thể bị ngắt kịp thời do thiếu kiểm tra `Thread.currentThread().isInterrupted()`.
 
 ## 8. References & Cross References
 - **See Also:** [172-Executor.md](172-Executor.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md).
