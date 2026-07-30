@@ -5,94 +5,95 @@ Prerequisites:
 Estimated Reading Time: 20 min
 Estimated Practice Time: 15 min
 Interview Frequency: Low (Trừ FunctionalInterface hay hỏi khi nói về Lambda)
-Production Importance: High (Chống Lỗi Chính Tả Ngớ Ngẩn)
+Production Importance: High (Chống lỗi chính tả và các lỗi biên dịch)
 Java Version:
   - Java 5 (`@Override`, `@Deprecated`, `@SuppressWarnings`)
   - Java 7 (`@SafeVarargs`)
   - Java 8 (`@FunctionalInterface`)
 ```
 
-# 152 - Sắc Lệnh Vua Ban (Built-in Annotations) (Bản Bách Khoa Toàn Thư)
+# 152 - Built-in Annotations
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Trước khi học cách tự tạo ra cái Dấu Mộc của riêng mình cho Framework. Ta cần học các "Thánh Chỉ" do đích thân Máy ảo Java (Gói `java.lang`) phát hành. Bất cứ Thằng Biên Dịch (Compiler) nào nhìn thấy các Thánh Chỉ này đều phải Răm Rắp Tuân Lệnh.
-Kết thúc bài học, bạn sẽ biết tại sao `@Override` cứu sống hàng ngàn dự án tỷ đô khỏi Lỗi chính tả, cách bịt miệng Compiler lải nhải bằng `@SuppressWarnings`, và khóa miệng đàn em Không cho phá Cấu trúc Interface bằng `@FunctionalInterface`.
+## 1. Learning Objective (Mục tiêu học tập)
+Trước khi học cách tự tạo ra Annotation cho framework, ta cần tìm hiểu các annotation được tích hợp sẵn do gói `java.lang` cung cấp. Trình biên dịch (compiler) khi gặp các annotation này sẽ xử lý theo các quy tắc định sẵn.
+Kết thúc bài học, bạn sẽ biết tại sao `@Override` giúp tránh các lỗi chính tả, cách ẩn các cảnh báo của compiler bằng `@SuppressWarnings`, và đảm bảo cấu trúc interface bằng `@FunctionalInterface`.
 
-## 2. Thần Hộ Mệnh Code Lỗi Chính Tả (`@Override`)
+## 2. Ngăn chặn lỗi chính tả (`@Override`)
 
-Giả sử bạn Kế thừa 1 Class Cha, Cha có hàm `public void drawRectangle()`. 
-Bạn muốn Đè (Override) lại hàm đó ở Lớp Con để tự vẽ Của Riêng Mình. Nhưng hôm đó Bác Sĩ Cận Đeo Kính Lệch, bạn gõ thành `public void drawRectagle()`. 
+Giả sử bạn kế thừa một class cha, class cha có hàm `public void drawRectangle()`. 
+Bạn muốn ghi đè (override) lại hàm đó ở lớp con. Nhưng do sơ ý, bạn gõ thành `public void drawRectagle()`. 
 
-- **Nếu không có `@Override`:** Java Compiler VUI VẺ CHO QUA. Nó tưởng Bạn Đang Tạo Ra Một Hàm Mới Tinh Hoàn Toàn Tên Lạ Hoắc Kia Thuộc Lớp Con! Kết quả Runtime Bạn Kêu Gọi Hàm Máy Vẫn Chạy Mã Hàm Cha Cũ (Do Khúc Đa Hình Trượt Sóng). Bạn Sẽ Bứt Tóc Kêu Trời Xuyên Suốt Màn Đêm!
-- **Nếu Gắn `@Override` lên trên Đầu Hàm:** Compiler Bị Ép Vào Trạng Thái Soi Mó. Nó Kéo Đáy Lên Cha Tìm: "Ủa Đâu Có Cái Hàm Nào Tên Này Dưới Cha Đâu Mà Đòi Đè Ngược Mày?". LẬP TỨC ĐẬP VĂNG BÁO LỖI BIÊN DỊCH TRƯỚC KHI BẤM CHẠY APP KỊP!
-👉 *Luật Bất Thành Văn: Bất cứ khi nào Đè (Override) Hàm Của Cha Hay Implement Hàm Của Interface, BẮT BUỘC PHẢI GHI MỘC NÀY.*
+- **Nếu không có `@Override`:** Trình biên dịch Java sẽ cho qua. Nó tưởng bạn đang tạo ra một hàm mới hoàn toàn thuộc lớp con. Kết quả lúc runtime, khi bạn gọi hàm, ứng dụng vẫn chạy mã của hàm cha. Điều này có thể gây ra lỗi logic khó phát hiện.
+- **Nếu gắn `@Override` lên trên đầu hàm:** Trình biên dịch sẽ kiểm tra khắt khe hơn. Nó sẽ tìm kiếm trong lớp cha xem có hàm nào khớp để ghi đè không. Nếu không tìm thấy, nó lập tức báo lỗi biên dịch trước khi ứng dụng chạy.
 
-## 3. Bản Án Xử Trảm Báo Trước (`@Deprecated`)
+👉 *Quy tắc: Bất cứ khi nào ghi đè (override) hàm của lớp cha hay implement hàm của interface, bắt buộc phải sử dụng annotation này.*
 
-Công ty bạn có Hàm `tinhTienThueCu()` xài rất trơn tru 3 năm nay. Giờ Bạn Viết Ra Code Hàm Khúc Trọng Mới `tinhTienThue2024()`. Bạn không dám Bấm Xóa Chữ Cái Hàm Cũ Vì Sợ Nổ Tung Máy Khách Đang Xài Khúc Rễ API Phiên Bản Cũ.
-Giải pháp Nằm Báo: Bạn Gắn Bảng Khóa Mã Báo Bỏ Bức Này Ngang Đầu Nó!
+## 3. Đánh dấu hàm lỗi thời (`@Deprecated`)
+
+Công ty bạn có hàm `tinhTienThueCu()` đang được sử dụng rộng rãi. Giờ bạn viết ra hàm mới `tinhTienThue2024()`. Bạn không dám xóa hàm cũ ngay vì sợ làm lỗi các ứng dụng đang dùng phiên bản API cũ.
+Giải pháp: Bạn đánh dấu hàm cũ bằng annotation `@Deprecated`.
 
 ```java
-@Deprecated(since = "2.0", forRemoval = true) // Cáo Báo Kéo Bản (Từ Java 9 Cấp Đủ Rõ)
+@Deprecated(since = "2.0", forRemoval = true) // Cảnh báo sẽ bị xóa từ phiên bản nào
 public void tinhTienThueCu() { ... }
 ```
-Hệ quả: Các Đứa Khác Trong Nhóm Khi Gõ Trỏ `tinhTienThueCu()` Trong Màn Hình Intellj Nhìn Thấy Chữ Bị Gạch Chéo Ngang 1 Đường. Thấy Văng Cảnh Cáo Màu Khối Xám Lên Build Compile Khúc Nhắc: Chuẩn bị Cút Nút File Rồi Khách Chuyển Giao Hàm Mới Đi! Nhẹ Nhàng Chia Tay Dần Tránh Đứt Ruột Khúc Nghẽn Mạch Xóa Đột Tử Hết.
+Hệ quả: Các lập trình viên khác trong nhóm khi sử dụng hàm `tinhTienThueCu()` trong IDE sẽ thấy tên hàm bị gạch chéo. Khi biên dịch cũng sẽ có cảnh báo để nhắc nhở chuyển sang dùng hàm mới. Điều này giúp quá trình chuyển đổi API diễn ra an toàn.
 
-## 4. Cái Bịt Miệng Compiler Lải Nhải (`@SuppressWarnings`)
+## 4. Vô hiệu hóa cảnh báo của compiler (`@SuppressWarnings`)
 
-Đôi khi IDE Máy Build Dịch Cứ Ép Tụt Đè Code Của Bạn. Dù Bạn BIẾT CHẮC 100% Là Code Của Bạn Chạy Không Bể (VD Dùng Casting Ép Kiểu Object Chui Về List Ép Dữ). Bộ Khóa Máy Hiện Khung Chữ Vàng Ảm Đạm "Unchecked Cast Cẩn Thận Mảnh Bể Rác Generic Nổi Mất Rỗng". Bạn Ngứa Mắt Quá Bực Bội Khung Nhìn Vàng Mờ Cả Hàm:
+Đôi khi IDE và trình biên dịch liên tục hiển thị cảnh báo dù bạn biết chắc mã của mình an toàn (ví dụ: ép kiểu object về generic list). Để ẩn đi các cảnh báo này, bạn có thể dùng `@SuppressWarnings`.
 
 ```java
-@SuppressWarnings("unchecked") // Bịt Mắt Chống Cảnh Cáo Ép Lép Máy!
+@SuppressWarnings("unchecked") // Ẩn cảnh báo ép kiểu
 public void epKieuLieuMang() {
-    List<String> list = (List<String>) getDanhSachAo(); // Hết Báo Vàng Nhẹ Tênh Đầu!
+    List<String> list = (List<String>) getDanhSachAo(); 
 }
 ```
-*Lưu Ý Xương Máu: Đừng Tự Hào Rải Cái Dấu Này Văng Mọi Nơi Dưới Tầng Cú Mất Cảnh Báo Gốc Cần Báo Lỗi Nguy Cơ Bug Kéo Rớt Văng App Uncheck. Bịt Đáy Chỉ Dùng Trúng Điểm Lõm (Nghĩ Đi Điển Hình Khúc Của Khung Tool Gen Phân Tích).*
+*Lưu ý: Không nên lạm dụng annotation này khắp nơi vì nó có thể che giấu các lỗi tiềm ẩn. Chỉ dùng ở những vị trí bạn đã kiểm tra và chắc chắn an toàn.*
 
-## 5. Ổ Khóa Kiến Trúc Functional (`@FunctionalInterface` - Java 8)
+## 5. Ràng buộc kiến trúc Functional (`@FunctionalInterface` - Java 8)
 
-Khi Viết Giao Diện Hàm Rỗng Đặc Tính Bắn Functional Để Khai Nhập Biến Nút Lambda Expression, Giao Diện ĐÓ CHỈ ĐƯỢC PHÉP CÓ DUY NHẤT MỘT HÀM TRỪU TƯỢNG (Abstract Method).
-Bạn Sợ Thằng Bạn Chung Team Kém Trình Độ Vô Tình Vứt Mảnh Thêm Báo Bứt Nát Vỡ Chuẩn Hàm Thứ 2 Gây Lỗi Code Hàm Chết Đứt Mạch Khúc Lambda Của Bạn Bắn Văng Đi? Dùng Cái Khóa Ép Rằng Buộc Kẹt Đảo Này Lên:
+Khi viết một functional interface để sử dụng với lambda expression, interface đó chỉ được phép có duy nhất một hàm trừu tượng (abstract method).
+Để tránh việc các thành viên trong nhóm vô tình thêm một hàm trừu tượng thứ 2 làm hỏng cấu trúc lambda, bạn nên dùng `@FunctionalInterface`.
 
 ```java
-@FunctionalInterface // Khóa Cờ Kẹp!
+@FunctionalInterface
 public interface ClickToaDo {
     void bam(int x);
-    // Nếu Thêm Hàm abstract Thu2() -> Compiler Báo Cờ Khống Đập Code Trực Lõi Nhanh Kéo
+    // Nếu thêm hàm trừu tượng thứ 2, trình biên dịch sẽ báo lỗi ngay lập tức
 }
 ```
 
-## 6. Lời Cứu Cánh Nhồi Lỗ Generic Khó Khớp (`@SafeVarargs` - Java 7)
+## 6. Xử lý cảnh báo Generic Varargs (`@SafeVarargs` - Java 7)
 
-Cái Này Xài Hiếm Nhưng Lúc Xài Là Rất Trình Bậc Cận Chuyên Kỹ. Khi Hàm Bạn Đòi Xài Dấu Cực Ba Chấm Của Array Cấu List Generic Cụt Nát: `public final void lamGiDo(List<String>... lists)`. 
-Compiler Dịch Rất Hoảng Loạn Cực Vì Dấu Đuôi `...` Cốt Là Array Mảng Biến Trượt Nén Khúc Chèn Kẹt Generic Rỗng Bị Erasure Gãy Rụng (Heap Pollution Array). Nó Khuyên Báo Nhấn Kéo Chữ Cảnh Lệnh Văng Báo Bẫy. 
-Trút Cái `@SafeVarargs` Vào Trên Dòng Hàm Đảm Bảo: "Tui Thề Tui Không Phá Gãy Array Cục Trượt Của Bác Đâu Tui Dùng Kéo Khúc Đọc Chắc Đảm Lặn Đáy An Tĩnh Đừng Lải Nhải Khống".
+Khi hàm của bạn sử dụng tham số varargs (dấu `...`) với generic type: `public final void lamGiDo(List<String>... lists)`. 
+Trình biên dịch sẽ hiển thị cảnh báo về khả năng gây ô nhiễm vùng nhớ heap (heap pollution) do tính chất type erasure của generic kết hợp với varargs. 
+Nếu bạn chắc chắn mã của mình an toàn và không gây lỗi, bạn có thể thêm `@SafeVarargs` vào trước định nghĩa hàm để ẩn cảnh báo này.
 
 ## 7. Time & Space Complexity
-- Mọi Built-in Của Trọng Compiler Đều Là Dấu Không Khúc Runtime. Thời Gian Biên Dịch (Compile Time) Có Trễ Không Khúc Mili Giây Chờ Xét X-Quang So Khớp Cấu Lệnh (O(1)). Bất Chấp Quá Trình Nhổ Ứng Dụng Khởi Run Lên, Mọi Code Trút Hút Biến Trở Nên Vô Dấu Không Gây Ép Mất Nano-Second Hụt RAM Hay Chậm CPU! Đó Là Cốt Nút Tuyệt Mỹ Trọng Tối Ưu Compile-Check Kéo Cảnh Lỗi Hỏng!
+- Các annotation tích hợp sẵn của trình biên dịch (built-in compiler annotations) đều hoạt động ở thời điểm biên dịch (compile time). Thời gian kiểm tra của trình biên dịch có độ phức tạp O(1) với mỗi annotation. Ở lúc runtime, các annotation này bị loại bỏ (với policy SOURCE) hoặc không gây tác động thêm, do đó không tốn thêm RAM hay CPU. Điều này giúp tăng cường an toàn khi biên dịch mà không ảnh hưởng hiệu năng chương trình.
 
 ## 8. Interview Questions
 
-**1. [Mã Nguồn] Biến Hàm Chức Chặn Rút Lệnh @Override Có Thực Sự BẮT BUỘC Phải Ghi Không? Tui Hông Ghi Viết 1 Trăm Dự Án Vẫn Chạy Trơn Ngọt Mượt Code Phà Phà Tự Override Thằng Interface Bất Chấp? Hậu Quả Ám Ảnh Gì Không?**
-- **Mục đích:** Sàng Lọc Kẻ Ngạo Mạn Phá Chóp Clean Code Rủi Ro Tiềm Tàng Cao Nhất.
-- **Giải thích / Trả lời:** HOÀN TOÀN KHÔNG BẮT BUỘC. Trình Dịch Cấu JVM Vẫn Tự Đa Hình Nếu Tên Khớp Đẹp Mượt Hoàn Cốt. Hậu Quả Nó Là Vụ Văng Đập Lỗi Do Khớp Bẫy Khi Refactor Mạch Lớn:
-Ví Dụ Cha Có Hàm `public void connect(String user)`. Con Kế Thừa Ghi Lại Hoàn Trọng. 3 Tháng Sau Cha Gốc Framework Cấp Sửa Khúc Súng Sửa Tham Số Thành `connect(String user, String pass)`. Hàm Cha Đổi! Mọi Khúc Gọi Đều Báo Lỗi Nhịp Vui, Tuy Nhiên Hàm Con Này Không Có `@Override`, Trình Javac Dịch Rất Lơ Bỏ Tưởng Con Viết Hàm Riêng Đột Phá Lạ Bọt Văng. Hậu Cứ Kéo Trượt Qua Compile Chấm Đậu. Xong Trúc Ứng Dụng Code Nhầm Hàm Bị Phân Khúc Sai Chạy Đa Hình Chạy Vô Hàm Mặc Định Ở Cha Thay Vì Cốt Nằm Con. Đập App Banh Bọt Ngập!
+**1. [Mã Nguồn] Việc sử dụng annotation @Override có thực sự BẮT BUỘC không? Nếu không dùng thì có hậu quả gì không?**
+- **Mục đích:** Đánh giá hiểu biết về clean code và rủi ro tiềm tàng trong bảo trì mã nguồn.
+- **Giải thích / Trả lời:** Hoàn toàn không bắt buộc. JVM vẫn tự động thực hiện tính đa hình nếu tên hàm, kiểu trả về và tham số khớp hoàn toàn. Hậu quả của việc không dùng là dễ gây lỗi khi refactor.
+Ví dụ: Lớp cha có hàm `public void connect(String user)`. Lớp con ghi đè hàm đó. Sau này lớp cha đổi chữ ký thành `connect(String user, String pass)`. Nếu hàm con không có `@Override`, trình biên dịch sẽ tưởng đó là một hàm mới của lớp con và không báo lỗi. Quá trình chạy tính đa hình sẽ không gọi vào lớp con mà gọi vào lớp cha, dẫn đến lỗi logic ứng dụng.
 
-**2. [Kiến Trúc] Dấu Nút Bịch Mãnh Miệng @SuppressWarnings Của Máy Ép Có Vết Giới Hạn Khu Vực Vòng Sáng Phạm Vi (Scope) Không? Tôi Viết Nó Trút Nóc Lên Đầu Trọng Lớp Cha Nhất Class Thì Chuyện Bịt Loa Có Che Khuất Tầm Nguy Hiểm Rộng Bao Nhiêu Lớp Ảo?**
-- **Mục đích:** Khảo Phạm Vi Ép Lệnh Mở Đóng Gói (Scope Của Annotation Nút Phím).
-- **Giải thích / Trả lời:** Điểm Gốc Mấu Chốt! @SuppressWarnings Là Tờ Dán Rất Quyền Phủ Đáy Cột Nhịp. Bạn Đặt Nó Lên Cục Biến, Nó Che 1 Biến. Đặt Lên 1 Hàm, Khúc Nút Che 1 Hàm Đáy Khép Dòng. BẠN ĐẶT NÓ LÊN LỚP ĐẦU (Class Level) THÌ ĐỈNH ĐIỂM NGỌN BỊT MÕM HOÀN TOÀN MỌI THỨ Dưới Dòng Rễ Lớp Chấm Ngược Văng Báo Error Xám Warning Của Cả Một Khối Đại Lục Class!! Lệnh Đỉnh Kiến Trúc Là Dán Càng Khúc Thu Nhỏ Vuốt Dòng Ép Kích Đáy Lỗi Tới Nơi (Chỉ Gắn Trực Ký Hàm Đang Kẹt Cast) Chứ Chặn Trùm Nóc Lớp Sẽ Khóa Mù Tịt Che Đứt Rễ Mọi Cú Báo Nạn Quý Giá Khác Bị Gắn Chung (Bad Practice Kéo Sập Che Mắt Dọn Giấy Rác Sáng Kiến Tool).
+**2. [Kiến Trúc] Annotation @SuppressWarnings có phạm vi hoạt động (scope) như thế nào? Đặt nó ở cấp độ lớp (class level) có ảnh hưởng gì không?**
+- **Mục đích:** Hiểu về phạm vi áp dụng của annotation.
+- **Giải thích / Trả lời:** Bạn đặt nó ở phần tử nào, nó sẽ áp dụng cho phần tử đó và tất cả các khối mã con bên trong. Nếu đặt ở cấp độ hàm, nó ẩn cảnh báo của hàm. NẾU ĐẶT Ở CẤP ĐỘ LỚP, NÓ SẼ ẨN TẤT CẢ CÁC CẢNH BÁO BÊN TRONG LỚP ĐÓ. Best practice là chỉ sử dụng @SuppressWarnings ở phạm vi nhỏ nhất có thể (ví dụ: gắn trực tiếp vào biến hoặc phương thức đang bị cảnh báo) thay vì gắn ở cấp độ lớp, để tránh bỏ lỡ các cảnh báo hợp lệ ở các hàm khác.
 
-**3. [Thực Chiến] Framework Báo Khởi Hàm `@FunctionalInterface` Đòi Khống Chấp Interface Đúng Nghĩa 1 Abstract Gắn Cột Bắn. Vậy Tui Viết Thêm Một Tảng Code Đầy Kéo Dài Bên Trong Thuộc Mạch Các Dấu Bọc `default void ...` Lệnh Đỉnh Của Java 8 Thì Khóa Cờ Kẹp Có Phóng Quăng Ngoại Lệ Crash Lỗi Khép Mảng Cú Đổ Của Súng Khống Này Lên Rút Interface Xưa Gãy Không?**
-- **Mục đích:** Sự Am Hiểu Chắn Chắc Khác Biệt Giữa Method Thường Abstract Trúc Và Khúc Method Khép Đáy Hiện Tượng Đã Định Đè Mạch Của API.
-- **Giải thích / Trả lời:** KHÔNG HỀ LỖI NÁT! Rất Đẹp Vươn Khống Hoàn Toàn Tươi Mịn Lướt Java Cười Tươi Nhanh Cú. Định Nghĩa 1 Functional Tuyệt Nén Chỉ Báo Chấp 1 HÀM ABSTRACT (Không Có Xương Thể Body Khúc Ruột). Mọi Các Dòng Thêm Method Xương Đáy Code Thực Khúc Dấu Trút Kéo Nhau Là `default` Hay Là Gắn Trọng Tĩnh Hàm Mã Dấu Cấu Hàm Gọi `static` Đều Rẽ Đường Sống Rất Vui Vẻ Nằm Chung Ổ. Cờ Khóa Functional Hoàn Toàn Nhắm Mắt Cho Lọt Thùng Trống Tích Thoải Mái Lập Khung Helper Ngầm Khác (Ví Dụ Cái Cục Comparator Gốc Nổi Có 1 Lốc Hàm Khối Thêm Nhíp Cấu `thenComparing` Tỉnh Lành).
+**3. [Thực Chiến] Trình biên dịch yêu cầu @FunctionalInterface chỉ được phép có 1 abstract method. Vậy nếu thêm các default method hoặc static method vào trong interface đó thì có bị lỗi không?**
+- **Mục đích:** Phân biệt abstract method và các loại method khác trong interface từ Java 8.
+- **Giải thích / Trả lời:** Không hề bị lỗi. Định nghĩa functional interface chỉ giới hạn có đúng 1 abstract method (hàm không có thân hàm). Các hàm có thân như `default` method hoặc `static` method được phép thêm vào thoải mái. Annotation `@FunctionalInterface` chỉ kiểm tra số lượng abstract method. Ví dụ: `Comparator` trong Java có một hàm abstract duy nhất nhưng có rất nhiều default method như `thenComparing`.
 
 ## 9. Exercises
 
-- **Đố Bạn Viết Ra Kẻ Chống Lệnh Vòng Sáng (Code Trượt Đa Hình Trục Cố Tình Phá):**
-  1. Tạo Ra Lớp Model Khuôn Cha `BaoVe` Có Hàm `public void khoaCua() { In Chữ Khóa Nút }`. 
-  2. Bật Tạo Một Lớp Con `BaoVeSieuCap` Kế Thừa Mạch. Cố Ý Viết Dấu Mạch Hàm `public void KhoaCua() { In Chữ Khóa Rút Thông Minh }` (Chú Ý Gõ Cố Ý In Viết Hoa Lỗ Sát Dấu `K` Lỗ Mắt Không Báo Động). Khởi Bắn Gọi Tính Đa Hình Mảng Cha Khúc Ảo Bắn Hàm `khoaCua` Bình Thường Kéo In Kết Quả Phán Gặp Nhầm Cha Gọi Khúc Báo!
-  3. Lắp Cái Bức Bùa Ngãi `@Override` Đặt Dập Xuống Nóc Hàm Con Cố Tình Sai Lỗ Trên Trái Chạm Và Bắt Hưởng Cú Tát Lỗi Xé Đỏ Chửi Vỡ Hạt Trình Biên Dịch! Hãy Đọc Thông Số Trình Báo Error Hiện Tự Tự Khắc Phục Bớt Xóa Lỗi Nút Để Cảm Nhận Phép Bịt Chặn Bảo Kê Của Javac Tới Đích Hoàn Mĩ.
+- **Thực hành với @Override (Trải nghiệm lợi ích của việc kiểm tra biên dịch):**
+  1. Tạo ra lớp cha `BaoVe` có hàm `public void khoaCua() { System.out.println("Khóa nút"); }`. 
+  2. Tạo một lớp con `BaoVeSieuCap` kế thừa lớp cha. Cố ý viết sai tên hàm thành `public void KhoaCua() { System.out.println("Khóa rút thông minh"); }` (chữ K viết hoa). Tạo đối tượng đa hình và gọi hàm `khoaCua` để xem lỗi logic khi hệ thống gọi hàm của lớp cha.
+  3. Thêm annotation `@Override` vào trước hàm `KhoaCua()` của lớp con. Hãy quan sát trình biên dịch báo lỗi và sửa lại cho đúng tên hàm để cảm nhận sự hỗ trợ của compiler trong việc đảm bảo tính đúng đắn của ứng dụng.
 
 ## 10. References & Cross References
 - **See Also:** [107-Lambda-Expressions.md](../07-Functional-Programming/107-Lambda-Expressions.md), [151-Annotation.md](151-Annotation.md).

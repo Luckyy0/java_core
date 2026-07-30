@@ -5,117 +5,118 @@ Prerequisites:
   - 153-Custom-Annotations
 Estimated Reading Time: 25 min
 Estimated Practice Time: 20 min
-Interview Frequency: High (Cực kỳ hay bị hỏi Phân biệt 3 loại RetentionPolicy)
-Production Importance: High (Chìa khóa để Viết Custom Annotation không bị Vô Dụng lúc Runtime)
+Interview Frequency: High (Thường xuyên được hỏi về cách phân biệt 3 loại RetentionPolicy)
+Production Importance: High (Kiến thức quan trọng để viết custom annotation hoạt động đúng lúc runtime)
 Java Version:
   - Java 5
   - Java 8 (`@Repeatable`)
 ```
 
-# 154 - Pháp Khí Chế Ngự Dấu Mộc (Meta-Annotations) (Bản Bách Khoa Toàn Thư)
+# 154 - Meta-Annotations
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Ở Bài 153, bạn đã tạo ra con dấu `@KiemTraQuyen`. Nhưng một Tên Lính Mới lóng ngóng lại đem Cái Cộp Dấu đó **Dán Lên Tên Một Biến Khởi Tạo (Field)** thay vì dán lên Đầu Hàm (Method). Kết quả là Logic Chặn Quyền Xâm Nhập Bị Vô Hiệu Hóa Đứng Hình! Lỗi Ngớ Ngẩn.
-Làm sao để Thiết Quân Luật Cấm Cản Không Cho Đứa Nào Dán Bậy Dấu Mộc Của Mình Sai Chỗ? Làm sao để Đảm Bảo Dấu Mộc Đó Không Bị Biến Mất Khi Ứng Dụng Khởi Chạy Lên?
-Chúng ta cần dùng tới **Meta-Annotations (Siêu Chú Thích)** - Đây là những Cái Dấu Mộc DÙNG ĐỂ DÁN LÊN... MỘT CÁI DẤU MỘC KHÁC. Đỉnh cao của Đóng gói!
-Kết thúc bài học, bạn sẽ phân tích rành mạch Quyền lực Sống Còn Của `@Retention`, Thiết lập Vòng Vây Cấm Địa Của `@Target`, và Tuyệt kỹ Kế thừa Bùa Chú bằng `@Inherited`.
+## 1. Learning Objective (Mục tiêu học tập)
+Ở Bài 153, bạn đã tạo ra annotation `@KiemTraQuyen`. Nhưng một lập trình viên mới lại đặt annotation đó **lên một biến (field)** thay vì đặt lên phương thức (method). Kết quả là logic kiểm tra quyền bị vô hiệu hóa. 
+Làm sao để đảm bảo annotation được đặt đúng vị trí? Làm sao để đảm bảo annotation không bị mất đi khi ứng dụng khởi chạy?
+Chúng ta cần dùng tới **Meta-Annotations** - Đây là những annotation dùng để đánh dấu lên một annotation khác.
+Kết thúc bài học, bạn sẽ hiểu rõ vai trò của `@Retention`, cách giới hạn phạm vi với `@Target`, và cách kế thừa annotation bằng `@Inherited`.
 
-## 2. Thiết Quân Luật Vùng Cấm Địa (`@Target`)
+## 2. Giới hạn phạm vi sử dụng (`@Target`)
 
-Bùa Chú không thể Dán Bừa Bãi. Bạn Chế Ra Dấu Mộc Để Bơm Tự Động Biến (`@Autowired`), Nó Chỉ Được Dán Lên Biến (Field) Hoặc Hàm (Method), Nó Không Thể Dán Lên Tên Một Class Nào Đó.
-Dùng `@Target` để Ép Bức Vách:
+Annotation không thể đặt tùy tiện. Ví dụ, annotation `@Autowired` chỉ được đặt lên biến (field) hoặc phương thức (method), không thể đặt lên class.
+Sử dụng `@Target` để quy định vị trí hợp lệ:
 
 ```java
-// Ép Cái Dấu Mộc @DienAp Này CHỈ ĐƯỢC DÁN LÊN CỘT BIẾN (FIELD) VÀ THAM SỐ (PARAMETER)
+// Quy định annotation @DienAp chỉ được sử dụng trên biến (FIELD) và tham số (PARAMETER)
 @Target({ElementType.FIELD, ElementType.PARAMETER})
 public @interface DienAp {
     int value();
 }
 ```
-**Các Lãnh Địa Cấm (ElementType) Hay Dùng:**
-- `TYPE`: Dán Lên Class, Interface, Trút Enum Chữ (Ví Dụ Hàng Cốt Của `@Entity`).
-- `FIELD`: Dán Lên Mạch Biến Khai Báo Dưới Đáy Lớp.
-- `METHOD`: Dán Lên Đỉnh Khúc Đầu Hàm.
-- `PARAMETER`: Dán Ép Lên Chữ Truyền Tham Số Của Lõi Khúc Hàm Giữa Ngoặc Đơn (Spring Khúc Nhớ Chặn API).
-- `CONSTRUCTOR`: Dán Trực Báo Chặn Mảng Sinh Lớp.
+**Các phạm vi (ElementType) thường dùng:**
+- `TYPE`: Sử dụng cho Class, Interface, Enum (Ví dụ `@Entity`).
+- `FIELD`: Sử dụng cho biến (Field).
+- `METHOD`: Sử dụng cho phương thức (Method).
+- `PARAMETER`: Sử dụng cho tham số của phương thức.
+- `CONSTRUCTOR`: Sử dụng cho hàm khởi tạo (Constructor).
 
-*(Nếu Bạn Lười Bỏ Quên Không Viết `@Target` Này Lên Đầu Lớp @interface: Nó Sẽ Trút Khống Kéo Lực Trở Thành Rác Mọi Nơi Dán Đâu Cũng Trơn Tru Hợp Lệ Của Máy! Lỗi Rất Đau Buồn Mất Chắn Code Khúc Tùy Tiện).*
+*(Nếu bạn không định nghĩa `@Target`, annotation có thể được sử dụng ở bất kỳ đâu. Điều này có thể dẫn đến việc sử dụng sai mục đích).*
 
-## 3. Sinh Tử Mệnh Bùa Chú Kéo Dài Tới Bao Giờ (`@Retention`)
+## 3. Vòng đời của Annotation (`@Retention`)
 
-ĐÂY LÀ KHÚC NÚT ĐÁNG TIỀN NHẤT PHẦN MỘC.
-Như Bài 151 Khúc Chia Tầng Nhóm, Tờ Giấy Note Có Tuổi Thọ Nhất Định. Bạn BẮT BUỘC Phải Báo Cáo Cho Bộ Khung Máy Dịch Quyết Định Tuổi Thọ Tờ Giấy Lệnh Mình Sinh Ra.
+Đây là một trong những khái niệm quan trọng nhất về annotation.
+Giống như biến có phạm vi hoạt động, annotation cũng có vòng đời. Bạn bắt buộc phải khai báo vòng đời cho annotation của mình.
 
 ```java
-// BẮT BUỘC CÁC BÙA CHÚ TỰ TẠO FRAMEWORK MỚI CẦN GẮN TRỌNG CỜ NÀY
+// Các annotation sử dụng trong framework thường cần vòng đời RUNTIME
 @Retention(RetentionPolicy.RUNTIME) 
 public @interface KiemTraQuyen { }
 ```
 
-**3 Thể Loại Tái Sinh (RetentionPolicy):**
-1. **`SOURCE` (Chết Yểu Sớm Cụt Nhất):** Tờ Giấy Note Bị Hủy Bỏ Đốt Trắng Hoàn Toàn Xóa Mờ Cốt Rỗng Ngay Lúc Máy Dịch `javac` Chạm Kéo Đuôi Lên Xong Nhịp. (Dùng Viết Dấu Cho Tools Dò Lỗi Text Tĩnh Code: VD `@Override`). Trong File Chữ Chín `.class` Chấm Dứt Nó KHÔNG CÒN HIỆN DIỆN MẤT TÍCH!
-2. **`CLASS` (Mặc Định Gắn Cứu Cánh Nền Lỗ Chìm):** Tờ Giấy Sống Lọt Sót Vào Bên Trong Trúc Ruột File Mã Đóng Gói Chữ `.class`. NHƯNG LÚC MÁY ẢO BẬT (App Chạy Runtime), Máy JVM Sẽ Lơ Bỏ Móc Ném Nó Bỏ Thùng Rác Hoàn Khúc Nhanh Cú. Thường Không Ai Xài Trừ Bọn Nâng Cấp ByteCode Sát Sườn Đáy Máy ASM Phá Mã Vi Phân!
-3. **`RUNTIME` (Trường Sinh Bất Lão - Cột Sống Mọi Framework):** Sống Sót 100% Qua Lớp Dịch Kéo Tới Lúc Mảng App Kêu Chạy Đã. Mọi Công Máy Rà Tích Bằng **Reflection** Lấy Khúc Đọc Data Nhờ Phép Mở Kính Đều Hoạt Động Xuyên Đục Nhận Dấu Dưới. Nền Móng Xây Spring Chóp Dưới Nhất Sợi Dây Này Rút Chặn Cột Mạng Toàn Tập!
+**3 loại vòng đời (RetentionPolicy):**
+1. **`SOURCE`:** Annotation bị loại bỏ ngay sau khi trình biên dịch `javac` hoàn tất quá trình biên dịch (Dùng cho các công cụ phân tích mã tĩnh, ví dụ `@Override`). Trong file `.class` sẽ không còn tồn tại annotation này.
+2. **`CLASS` (Mặc định):** Annotation được giữ lại trong file `.class` sau khi biên dịch. Tuy nhiên, khi máy ảo Java (JVM) chạy, annotation này sẽ bị bỏ qua. Thường chỉ dùng cho các công cụ thao tác trực tiếp với ByteCode như ASM.
+3. **`RUNTIME`:** Annotation được giữ lại và tồn tại trong suốt quá trình ứng dụng chạy. Các framework có thể sử dụng **Reflection** để đọc thông tin từ các annotation này. Đây là nền tảng của các framework như Spring.
 
-## 4. Đặc Quyền Truyền Kiếp Khúc Gia Phả (`@Inherited`)
+## 4. Kế thừa Annotation (`@Inherited`)
 
-Hãy Giở Khúc Nhớ Nhắc Về Câu Trả Lời Số 1 Của Phỏng Vấn Bài 153 Lọt Ám Ánh 1 Ký Tự Phế Tích Lớp. 
-Nếu Lớp `Cha` Bị Dán 1 Cú Bùa Đánh Dấu Cốt Trọng Tâm Hủy Tường Cấm Chạm (`@Vip`). Lớp `Con` Tự Nhiên Kế Thừa Mất Hút Kéo Trút Chữ Xóa Mờ Rớt Văng Báo Khuyết Bùa (`@Vip` Bị Bốc Hơi Lại Ở Bản Đẻ Đáy Dưới).
-Muốn Biến Lớp Bùa Cha Trở Thành Tính Trạng Di Truyền Học Gắn Cho Tận Các Cháu Chắt Vẫn Đeo Nó Hoàn Mỹ?
+Hãy nhớ lại câu hỏi phỏng vấn số 1 ở Bài 153. 
+Nếu lớp `Cha` có một annotation (`@Vip`), lớp `Con` kế thừa lớp `Cha` sẽ không tự động kế thừa annotation đó.
+Để làm cho annotation có thể được kế thừa bởi các lớp con, chúng ta sử dụng `@Inherited`.
 
 ```java
-@Inherited // Pháp Khí Kế Thừa Gắn Nhồi Lên Mộc Gốc Cha Khai Lệnh Định Nghĩa
+@Inherited // Cho phép annotation được kế thừa bởi các lớp con
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 public @interface Vip { } 
 
-// Bấy Giờ, Nếu Lớp Con Kế Thừa 1 Thằng Cha Đang Chịu Đeo @Vip, Thì Đứa Con Khung Ngầm Rỗng Kia Lúc Phản Xạ Kéo Hỏi Thăm Vẫn Khai Báo Tôi Được Bọc Đáy Dấu @Vip Của Kéo Cha Rất Tiên Khúc Liền Nhau Tròn Đẹp Trơn!
+// Lúc này, nếu lớp con kế thừa lớp cha có @Vip, khi sử dụng Reflection để kiểm tra, lớp con vẫn được nhận diện là có annotation @Vip.
 ```
 
-## 5. Dấu Nhân Bản Đa Năng Kép (`@Repeatable` - Java 8)
+## 5. Sử dụng nhiều Annotation cùng loại (`@Repeatable` - Java 8)
 
-Thời Trước Khúc 8 Xưa Xóa Nút Chặt Java, Mỗi Một Nơi Dán Bùa Lên Chỗ Nút Tên Cửa Đỉnh, Bạn Mới Dán Được 1 Chữ Trúng Dấu Một Lần Bọn Áp. Không Được Phép Đẻ Chống Gõ Kẹp Viết Kéo 2 Lần Trút Thêm:
+Trước Java 8, tại một vị trí, bạn chỉ có thể sử dụng một annotation cụ thể một lần. Bạn không thể viết:
 `@LichBay("Mon")`
-`@LichBay("Fri")` (Sẽ Báo Văng Biên Dịch Đỏ Máy Phá Khóa Ngay Tức Khắc). Khắc Phục Bệnh Phải Đẻ 1 Cái Trống Bọc List Bọc Khúc Ngầm Array `@LichBayList({@LichBay("Mon"), @LichBay("Fri")})` Cấu Trúc Khối Code Kín Bẩn Xấu Kinh.
+`@LichBay("Fri")` (Sẽ báo lỗi biên dịch). 
+Để giải quyết, bạn phải tạo một annotation chứa mảng: `@LichBayList({@LichBay("Mon"), @LichBay("Fri")})`, cấu trúc này khá dài dòng.
 
-**Java 8 Nhập Dòng Ma Thuật:**
-Được Bật Dấu Xuyên Gói Nhân Đôi Trọng Lên Bùa Khai Sinh Của Gốc Trụ Khóa Lệnh Cột Báo Cáo Nó Được Quyền Móc 2 Lần! Dấu Báo Giấu Mặt Array Giùm Lập Trình Viên Thảnh Thơi Hết Xẩy Rất Ngầu:
+**Từ Java 8:**
+Hỗ trợ tính năng lặp lại annotation thông qua `@Repeatable`, cho phép bạn sử dụng cùng một annotation nhiều lần tại một vị trí.
 
 ```java
-// 1. Dựng Một Cái Bao (Container Khúc Nhóm) Mảng Khởi Tầng 
+// 1. Tạo một container để chứa các annotation
 public @interface LichBayContainer { LichBay[] value(); }
 
-// 2. Gắn Dấu Nhân Bản Ở Cái Gốc Khởi Động Đánh Chỉ Ra Cái Bao Trút Ngược Trục Trữ Rỗng 
+// 2. Gắn @Repeatable vào annotation và chỉ định container
 @Repeatable(LichBayContainer.class)
 public @interface LichBay { String value(); }
 
-// Bấy Giờ Code Lập Khung Dán Chữ Bùa Rất Đẹp Vòng Nhịp Tách Rời Hoàn Toàn:
+// Bây giờ bạn có thể sử dụng nhiều annotation cùng loại một cách rõ ràng:
 @LichBay("Mon")
 @LichBay("Fri")
 public void bayLuon() { ... }
 ```
 
 ## 6. Time & Space Complexity
-- Mọi Trút Code Khởi Lớp Cục Lệnh Của Bùa Mộc Thuộc Mảng Meta Đều Chỉ Dừng Lại Dấu Khởi Trút Compiler Và Bỏ Trống ByteCode Phép Rỗng. Chẳng Hao 1 Lỗ Cột Time Hay RAM Space Đỉnh Chạy Thực Kế Runtime Khúc Máy Chạy Đáy Lên Nổi Nào Hết! Hạt Đáy Hoàn Khúc Tốn Kém Chỉ Xảy Bể Ở Bước Gọi Cần Phá Lệnh Tool Dụng Kính Phản Xạ Nhúng Nhồi Rà Mảng Quét Dò Khúc Đuôi (`clazz.isAnnotationPresent()` Chướng Bụng Chạy Chậm Trễ Kéo Time Kéo Nhanh Vòng O(N) Đi Tìm Mộc Thôi).
+- Quá trình xử lý các meta-annotation chủ yếu diễn ra ở giai đoạn biên dịch và không gây ảnh hưởng đến hiệu suất runtime. Nó không tốn thêm thời gian hoặc bộ nhớ khi ứng dụng chạy. Chi phí hiệu suất chỉ phát sinh khi bạn sử dụng Reflection để quét và đọc các annotation ở runtime (ví dụ dùng `clazz.isAnnotationPresent()`), độ phức tạp thời gian khi tìm kiếm annotation là O(N).
 
 ## 7. Interview Questions
 
-**1. [Mã Nguồn] Biến Thay Đổi Lỗi Khúc Trút Khởi Đầu Đánh Cáo Chứa Hàm Đè `@Override`. Tui Trả Dò Mã Gốc Kéo Coi JDK Bằng Mắt Báo Động Thấy Thằng Cha Tạo Ra Nó Xài Nền Dưới Cốt Gắn Trọng Khóa `@Retention(RetentionPolicy.SOURCE)`. Tui Hỏi Tò Mò Tại Sao Họ Đặt Rút Nhanh Vậy Cụt Nhịp Máu Chết Dưới Lệnh Khép Dịch Xong? Sao Khống Gắn Khống Chấp Runtime Cho Máy Ảo Reflection Sau Này Đẩy Xem Nó Có Phá Trúc Hàm Đè Khớp Được Đỉnh Không Tương Thích Lúc Dò API API Framework Trượt?**
-- **Mục đích:** Sàng Lọc Kỹ Sư Cấu Trúc Lệnh Mở Rõ Quyết Định Memory Optimization Cắt Đuôi Dữ Liệu Chết Yểu Bỏ Thùng Rác Sạch Báo Test Tối Ưu Compile.
-- **Giải thích / Trả lời:** Điểm Gốc Mấu Chốt! @Override SINH RA CHỈ VỚI MỤC ĐÍCH DUY NHẤT LÀ GIÚP NGƯỜI VIẾT (VÀ COMPILER) CHECK BẮT LỖI GÕ CHỮ TRẬT TÊN HÀM BỎ CHA CŨ. Nó Chặn Bug Cú Pháp Ở Lỗ Phân Đoạn Đầu Viết Đáy Cột Nhịp Xong Đâu Đáy Đủ Việc Chốt. 
-Khi Mã ByteCode Đã Dịch Chạy Nén Chín File Lót Tức Chữ Class Hoàn Mĩ Mặc Đáy Lên, Tính Kế Kế Thừa Gắn Ngược Rễ (Polymorphism Đa Hình) Đã Được Tích Ảo Máy Cháy Gắn Ngầm Bằng Liên Tục Phân Địa Chỉ Method Khác Mảng Khởi Tầng Ảo Phương Thức Virtual Method Table (VTable Trục Tĩnh). JVM Dưới Rễ Hoàn Toàn Tự Động Kéo Trượt Dòng Cấu Đè Chạy Bọc Lên Cha Chứ Rút Lõi Hết Sạch Cần Nhìn Bùa @Override Xóa Không Nghĩa Lỗi. Đặt Thành RUNTIME Sẽ Gây Chướng Kéo Dài Tốn Vô Tích Sự Mảng RAM Lên Cục Cột Rác Nát Không Tới Vấn Đề Gắn Lọc Bịt Thưa Dây Gãy Hụt Code Đóng Sâu Đã Mất Tích Hoàn Chỉnh Mượt Máy Ảo Nặng Nề!
+**1. Annotation `@Override` trong JDK được khai báo với `@Retention(RetentionPolicy.SOURCE)`. Tại sao lại sử dụng `SOURCE` mà không phải `RUNTIME`? Tại sao máy ảo không cần dùng nó để kiểm tra tính hợp lệ của việc ghi đè phương thức?**
+- **Mục đích:** Kiểm tra hiểu biết về tối ưu hóa bộ nhớ và vòng đời của annotation.
+- **Giải thích / Trả lời:** Mục đích duy nhất của `@Override` là giúp lập trình viên và trình biên dịch (compiler) phát hiện lỗi gõ sai tên phương thức hoặc sai tham số khi ghi đè phương thức của lớp cha. Nó giúp ngăn chặn lỗi cú pháp ngay từ giai đoạn biên dịch.
+Khi mã nguồn đã được biên dịch thành file `.class`, tính đa hình (Polymorphism) và cơ chế Virtual Method Table (VTable) của JVM sẽ tự động xử lý việc gọi phương thức ghi đè mà không cần bất kỳ thông tin nào từ annotation `@Override`. Nếu đặt là `RUNTIME`, nó sẽ chiếm dụng bộ nhớ vô ích vì JVM không cần đến nó.
 
-**2. [Kiến Trúc] Lợi Hại Kinh Dị Của Lệnh Khóa Kẹp Bẫy `@Target({ElementType.METHOD})` Để Chặn Ống Kẻ Không Kéo Bọn Nó Gắn @RequestMapping Lên Đầu Biến Của Mảnh Class Nào Xằng Bậy Của Lính Mới Xưa Hỏng Khúc Spring MVC Trút API! Tui Gài Xong Chắc Cú Tuyệt Nhưng Bọn Tụi Nó Đổi Tính Bựa Viết Cái Tờ Bùa Này Dán Chặn Vô Một Hàm `private void ...` Chốt Ẩn! Theo Bạn @Target Có Che Đứt Mệnh Lệnh Khóa Bịt Thể Dán Vô Cửa Hàm Ngõ Địt Private Khống Chặn Giao Rút Giữa Đáy?**
-- **Mục đích:** Khảo Phạm Vi Dò Ranh Cấm Cấu Chức Của Trục Phân Định Đỉnh Búa @Target Báo Hụt Phép Văng Code Ngầm Rỗng.
-- **Giải thích / Trả lời:** Trái Mạch Sự Dịch Chuyển Ánh Sáng! Khẩu Lệnh Cấm Địa @Target CHỈ KIỂM TRA ĐƯỢC CHỨNG CHỈ XUNG LOẠI THỰC THỂ NÀO NÓ DÁN LÊN (Method LÀ Method Mảng Chứ Không Phải Trút Biến Field, Bất Kể Mày Đang Kéo Phân Chức Trọng Tĩnh Gì Khóa Kín Trục Hay Rộng). Nó KHÔNG ĐỂ MẮT KHOẢNG NHÌN XUYÊN THUỘC TÍNH VISIBILITY (`private`, `public`). Javac Trình Dịch Cho Dán Qua Ngọt Trơn Đẹp Đẽ!
-Nên Khúc Code Bọn Hacker Non Gắn Vô Hàm `private` Gây Cú Lừa Spring Trọng Kéo Không Nổi Khống Web Nhận Nhịp Mạng Lên Gọi Báo API (Spring Mặc Đáy Gọi Cò Private Vẫn Được Nhờ Lệnh setAccessible Bẻ API Reflection Chữ Dò Cú Bài Đầu). Chuyện Dán Method Private Vẫn Sống Khởi Tới Đích Trăm Rút! Báo Error Gì Javac Kẹp Văng Mảng Ở Đây Rỗng Không.
+**2. Nếu sử dụng `@Target({ElementType.METHOD})` để giới hạn annotation (ví dụ `@RequestMapping` trong Spring MVC) chỉ được đặt trên phương thức. Tuy nhiên, một lập trình viên lại đặt nó lên một phương thức `private`. Theo bạn, `@Target` có chặn được việc đặt annotation lên phương thức `private` không?**
+- **Mục đích:** Kiểm tra sự hiểu biết về giới hạn của `@Target` đối với phạm vi truy cập (visibility modifiers).
+- **Giải thích / Trả lời:** Trình biên dịch sẽ cho phép việc này! `@Target` chỉ kiểm tra loại phần tử (element type) mà annotation được áp dụng (trong trường hợp này là Method). Nó hoàn toàn không quan tâm đến phạm vi truy cập (visibility modifier như `public`, `private`, `protected`). 
+Do đó, trình biên dịch `javac` sẽ không báo lỗi. Ở runtime, Spring vẫn có thể tìm thấy và gọi phương thức `private` này nhờ vào Reflection (sử dụng `setAccessible(true)`). Tuy nhiên, thực hành tốt là nên đặt trên phương thức public cho rõ ràng.
 
 ## 8. Exercises
 
-- **Xây Xưởng Gắn Trọng Tool Chữ Rút Quét Mộc (Validation Framework Chạy Phân Nghịch Meta Rút Bớt Khung Test Máy Rành Chặn):**
-  1. Tạo Cờ Hiệu Custom Có Gắn Súng Vòng Lệnh Meta Mộc Bịt Đủ 2 Cò `@Retention(RUNTIME)` Và Lệnh Hút Đóng Giáp Bùa Khởi Lên Chỉ Field `@Target(FIELD)` Tên Gọi @CấmSốÂm (Ko Element Nhẹ).
-  2. Tại Class Model Điểm Số Nhồi Cục Biến Khúc Cấu `int diemTinHoc` Đè Sẵn Tờ Cấm Dán Vô Trọng Yếu Khóa Code Ngắn Sát Dấu! Nhồi Cú Cột Data Số -5 Bỏ Trọng!
-  3. Xắn Trọng Tâm Dùng Class Kéo Object, Trút Cấu `getDeclaredFields`, Đục Vòng Lặp Phá Set Chạm Bọc Rút `.isAnnotationPresent(CamSoAm.class)`. Nếu Tìm Mảnh Lọc Khúc Kéo Bằng Kính Phản Xạ Đụng Thấy Cờ Nằm Đang Được Dán Đập Vô Biến Bị Rút Phá Mà Nút Getter Báo Nhấn Tút Field Nhả `< 0`, Thì Văng Thủng Cửa Sổ Ngoại Lệ Bơm Chữ "Hacker Chỉnh Âm Điểm Bị Tóm!". Rất Xịn Rõ Chắn Báo Ứng Dụng Tool Ảo Đỉnh Nhất Core Đáy!
+- **Xây dựng framework validation đơn giản sử dụng Reflection và Meta-Annotations:**
+  1. Tạo custom annotation `@CamSoAm` với `@Retention(RetentionPolicy.RUNTIME)` và `@Target(ElementType.FIELD)`.
+  2. Tạo class model `DiemSo` với biến `int diemTinHoc`, đánh dấu biến này bằng annotation `@CamSoAm`. Khởi tạo giá trị âm cho biến này (ví dụ: -5).
+  3. Viết phương thức sử dụng Reflection (`getDeclaredFields`) để duyệt qua các biến của đối tượng. Sử dụng `isAnnotationPresent(CamSoAm.class)` để kiểm tra. Nếu tìm thấy biến có annotation và giá trị `< 0`, hãy ném ra một ngoại lệ `IllegalArgumentException` với thông báo "Giá trị không được là số âm!".
 
 ## 9. References & Cross References
 - **See Also:** [155-Annotation-Processing.md](155-Annotation-Processing.md).

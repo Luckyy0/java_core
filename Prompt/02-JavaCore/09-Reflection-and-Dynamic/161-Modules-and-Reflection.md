@@ -11,102 +11,117 @@ Java Version:
   - Java 9+
 ```
 
-# 161 - Cánh Cửa Sắt Của Kỷ Nguyên Mới (Modules & Reflection) (Bản Bách Khoa Toàn Thư)
+# 161 - Modules và Reflection trong Java 9+
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Trước năm 2017 (Thời đại Java 8 trở xuống), Kính Chiếu Yêu Reflection là **Kẻ Bất Bại**. Lệnh `setAccessible(true)` có thể đập nát Mọi Bức Tường `private` của mọi Class trong hệ thống, bao gồm cả Class lõi của JDK (như biến `value` của `String`).
-NHƯNG, từ Java 9 trở đi (Dự án Jigsaw - Module System), Cha đẻ Java đã quyết định chấm dứt trò chơi Vô Trật Tự này. Họ dựng lên những Lô Cốt Bê Tông Cốt Thép Mang Tên **Modules**. Nếu bạn Đóng Cửa Module, Không một Lệnh Reflection Nào Có Thể Chạm Vào Dù Là Trầy Một Vết Xước!
-Kết thúc bài học, bạn sẽ hiểu thấu Sự Gãy Đổ Crash App Cổ Điển mang tên `InaccessibleObjectException`, phân biệt rạch ròi 2 Khóa Chìa Sinh Tử `exports` và `opens`, cùng Bí kíp Lách Cửa Hậu `--add-opens` vô giá khi Nâng cấp Phiên Bản.
+## 1. Mục Tiêu Học Tập (Learning Objective)
 
-## 2. Lệnh Cấm Đoán Bức Tường Thép (The Encapsulation Boundary)
+Trước năm 2017 (từ Java 8 trở xuống), Reflection hoạt động rất tự do. Lệnh `setAccessible(true)` có thể bỏ qua mọi phạm vi truy cập `private` của bất kỳ class nào trong hệ thống, bao gồm cả các class lõi của JDK (như thuộc tính `value` của `String`).
 
-Ở Java Kỷ Nguyên Cũ (Classpath): Tất Cả Class Của Bạn Vứt Trút Đổ Đống Lên RAM. Chẳng Ai Che Chắn Ai. Ai Chọc Phá API Nhau Cũng Được!
-Ở Java 9+ (Module Path): Các Nhóm Class Bị Nhốt Vào Từng Gói Không Gian Module Kín Mít (Cái Hộp Có Khóa).
-Nếu Trút Module `A` Có Lớp `Secret` Kéo Sóng Tĩnh Kín Cửa. Khúc Module `B` (Của Khách Web) Dùng API Reflection Mò Kéo Chạy Hàm Mảng Đáy Bằng Bùa Code:
+Tuy nhiên, từ Java 9 trở đi (thông qua dự án Jigsaw - Module System), ngôn ngữ Java đã được thiết kế lại để áp dụng tính bao đóng chặt chẽ hơn (Strong Encapsulation). Hệ thống Module được giới thiệu. Nếu một module không mở quyền truy cập, Reflection sẽ không thể can thiệp vào các thành phần nội bộ của nó.
+
+Kết thúc bài học, bạn sẽ hiểu rõ nguyên nhân gây ra ngoại lệ `InaccessibleObjectException`, phân biệt được sự khác nhau giữa từ khóa `exports` và `opens`, cùng với cách sử dụng tùy chọn dòng lệnh `--add-opens` khi nâng cấp phiên bản Java.
+
+## 2. Tính Bao Đóng Kép (The Encapsulation Boundary)
+
+- **Trong các phiên bản Java trước đây (sử dụng Classpath):** Tất cả các class được tải lên cùng một không gian bộ nhớ mà không có rào cản truy cập rõ ràng giữa các thư viện.
+- **Trong Java 9+ (sử dụng Module Path):** Các class được nhóm lại và bao đóng trong các module.
+
+Ví dụ, nếu module `A` có class `Secret` và không cấu hình chia sẻ ra bên ngoài, thì module `B` không thể dùng Reflection để truy cập vào các thành phần của `Secret`:
 
 ```java
 Field f = Secret.class.getDeclaredField("password");
-f.setAccessible(true); // JAVA 9+ SẼ QUĂNG BẢN ÁN TỬ HÌNH NỔ APP!
+f.setAccessible(true); // Lỗi tại thời điểm runtime (Java 9+)
 // Lỗi: java.lang.reflect.InaccessibleObjectException: 
 // Unable to make field private String Secret.password accessible: 
 // module A does not "opens" package... to module B
 ```
-Cỗ Máy JVM Chặn Đứng Khống Cho Đập Khóa (Dù Bạn Đã Cầm Trong Tay Gậy setAccessible). Đây Là Tính Ép Buộc Trút Kéo Strong Encapsulation (Đóng Gói Chặt Code) Cao Nhất!
 
-## 3. Cứu Cánh 1: Cửa Mở Trưng Bày (`exports`)
+Máy ảo JVM sẽ ngăn chặn truy cập ngay cả khi bạn đã gọi `setAccessible(true)`. Đây là cơ chế Strong Encapsulation (bao đóng mạnh mẽ) được áp dụng từ Java 9.
 
-Để Module B Khúc Bắn Rút Vào Cửa Thăm Quan Được. Chủ Hộp Hàng Module A Phải Viết Mạch Báo Lệnh Rõ Ràng Vào Lớp Tệp `module-info.java` Nằm Ở Gốc File Của Nó:
+## 3. Xuất Các Thành Phần Public (`exports`)
+
+Để module `B` có thể truy cập vào các class của module `A`, module `A` phải khai báo tường minh trong file `module-info.java` nằm ở thư mục gốc:
 
 ```java
-// Trong module-info.java Của Đội Khúc A
+// Trong file module-info.java của module A
 module modulA {
     exports com.app.secrets; 
 }
 ```
-**Chữ `exports` Có Ý Nghĩa Gì?**
-Nó Cho Phép Các Module Khác KHÔNG BỊ LỖI KHI GÕ CHỮ CODE (Compile-Time Khúc Chạy Lệnh `new Secret()`). VÀ ĐƯỢC PHÉP Reflection Bọn Dấu `public`!
-**NHƯNG Lệnh Này Không Cho Reflection Phá Bức Tường `private`!**
-Nếu Bạn Bắn `setAccessible(true)` Vô 1 Biến Private Ở Gói Này, Máy Trượt Javac Vẫn Dội Án Tử Exception Như Mục Số 2. `exports` CHỈ BÁN VÉ CHO NHÌN MẶT TIỀN (Public), KHÔNG CHO ĐỤC PHÁ KHO TÀNG ẨN (Private).
 
-## 4. Cứu Cánh 2: Mở Cửa Phẫu Thuật Rút Đáy Tới Ngọn (`opens`)
+**Từ khóa `exports` có ý nghĩa gì?**
+Nó cho phép các module khác có quyền truy cập vào các thành phần `public` và `protected` trong package được xuất khẩu, giúp mã nguồn có thể biên dịch thành công (ví dụ: `new Secret()`). Nó cũng cho phép sử dụng Reflection đối với các thành phần `public`.
 
-Đây Mới LÀ CHÌA KHÓA VÀNG MÀ CÁC THƯ VIỆN HIBERNATE, SPRING CẦN BẠN CẤP CHO NÓ!
-Spring Cần Chọt Data Database Trút Gắn Khúc Vào Biến Tĩnh Private Entity Của Bạn. Dùng Khóa Khác Bọc:
+**Tuy nhiên, `exports` không cho phép Reflection truy cập vào các thành phần `private`!**
+Nếu bạn cố gắng gọi `setAccessible(true)` trên một thành phần `private` của package này, chương trình vẫn sẽ ném ra ngoại lệ như mục số 2. Từ khóa `exports` chỉ áp dụng cho quyền truy cập thông thường (public/protected), không cho phép phá vỡ giới hạn đóng gói của thành phần private.
+
+## 4. Mở Quyền Truy Cập Sâu Bằng Reflection (`opens`)
+
+Đây là cơ chế cần thiết để các framework như Hibernate hay Spring có thể hoạt động.
+Các framework này cần sử dụng Reflection để đưa dữ liệu vào các thuộc tính `private` của các class Entity. Để hỗ trợ điều này, bạn cần khai báo:
 
 ```java
-// Trong module-info.java Của Đội Bạn Đang Code Entity User
+// Trong file module-info.java của dự án có chứa class Entity
 module myapp.entity {
-    // Không Mở Ra Public (Giữ Sạch Lớp Chạy Mảng Code Cấm Bọn Khác Kéo Khúc App Tĩnh Code Bừa Code Của Tui Khai Báo)
-    // MÀ CHỈ MỞ KHO TÀNG CHO KHÁCH VIP XUYÊN TƯỜNG (Dành Cho Khung Tool Framework Bọc Cửa Hibernate / Spring)
+    // Không mở công khai package, tránh các module khác truy cập thông thường
+    // Chỉ cấp quyền sử dụng Reflection sâu (Deep Reflection) cho các framework
     opens com.myapp.model; 
     
-    // (Hoặc Mở Chỉ Định Cho Đích Danh Khung 1 Thằng Báo)
+    // (Hoặc chỉ cấp quyền cụ thể cho một framework)
     // opens com.myapp.model to spring.core;
 }
 ```
-**Chữ `opens` Làm Trục Gì?**
-Khúc Nút Rút Chữ Lệnh Này KHÔNG CHO PHÉP Thằng Module Khác Dùng Mã Chữ Gõ Gọi Compile Nén Trực `new User()`. NÓ BẢO MẬT TUYỆT ĐỐI GIAO ĐỊNH CODE COMPILER.
-NHƯNG NÓ LẠI CHO PHÉP Các Thằng Cầm Khẩu Reflection Bắn `setAccessible(true)` Xuyên Kép Kính Phá Khóa Điểm Đáy Ruột Dò Dò Cấu Gãy Mảng Đáy Bằng Tự Do Không Giới Hạn Tĩnh Tốn!!!
 
-*(Luật Rất Hay Khúc Module: Nếu Bạn Ghi Lệnh Khúc Code Viết Tĩnh: `open module myapp { ... }` Thì Tức LÀ Bật Bảng Cờ Trắng Xin Phép Cho Bọn Phản Xạ ĐỤC NÁT TẤT CẢ Gói Ruột Ở Mọi Chỗ Trong Mạch Kéo Phân Chức Trọng Này Không Cần Khai Khúc Kéo Từng Cái!)*
+**Từ khóa `opens` có vai trò gì?**
+Từ khóa này KHÔNG cho phép các module khác truy cập package bằng mã nguồn thông thường lúc biên dịch (compile-time, không thể khởi tạo `new User()`). Nó bảo toàn tính bao đóng trong quá trình biên dịch.
 
-## 5. Cú Nhảy Vượt Ngục Lách Kẽ Hở Rút JVM (`--add-opens`)
+Tuy nhiên, nó lại cho phép các module khác hoặc framework sử dụng Reflection gọi `setAccessible(true)` để truy cập và sửa đổi các thành phần `private` bên trong (Deep Reflection).
 
-Có 1 Bi Kịch Tệ Hại: 
-Bạn Khai Báo Chạy Lên Java 11 Khúc Máy. Dự Án Bạn Xài 1 Khung Thư Viện Xưa Code (Ra Đời Trúc 2015 Trọng Không Sửa). Thằng Framework Khúc Đó Cần Đục Đáy Biến Kéo Khởi Vào Bộ Lõi Mảng String Array Khởi Điểm Báo Java Gốc Của JDK (`java.lang`).
-Nhưng Đội Java Khẳng Định Đóng Chết Cửa Bộ Lõi Này! JVM Chết Lệnh Tắt App Đỏ Khép Máy. Bạn Chẳng Thể Thò Tay Sửa Lớp File Khởi Máy `module-info.java` Của Thằng Mảng Lõi Hệ Thống Cha Java Được! Cứu Bằng Gì?
+*(Lưu ý: Nếu bạn định nghĩa toàn bộ module với cú pháp `open module myapp { ... }`, điều đó đồng nghĩa với việc bạn cấp quyền truy cập Deep Reflection cho toàn bộ các package bên trong module đó mà không cần phải khai báo `opens` cho từng package lẻ.)*
 
-**Đục Lỗ Bằng Cờ Lệnh Kéo Khởi Dậy Trực Nén Dòng Lệnh Khởi Khách Khi Build/Run:**
-Bạn Quăng Truyền Cục Lệnh Này Vào Dòng Console Đen Chạy JVM Ngầm Báo:
+## 5. Cấu Hình Khởi Chạy JVM Với Tùy Chọn `--add-opens`
+
+Một tình huống thực tế thường gặp khi nâng cấp dự án cũ:
+Bạn nâng cấp dự án lên Java 11+, nhưng dự án của bạn đang sử dụng một thư viện hoặc framework cũ (phát triển trước khi có Jigsaw). Framework đó sử dụng Reflection để truy cập vào các thành phần nội bộ của JDK, ví dụ package `java.lang`.
+
+Tuy nhiên, JDK đã đóng quyền can thiệp Reflection vào các package nội bộ của nó. Vì bạn không thể sửa đổi file `module-info.java` của JDK, bạn sẽ phải đối mặt với ngoại lệ khi chạy. Để giải quyết, Java cung cấp tham số dòng lệnh `--add-opens`.
+
+**Sử dụng tùy chọn dòng lệnh `--add-opens` khi khởi chạy JVM:**
+Bạn cần truyền tham số này vào dòng lệnh chạy chương trình:
+
 ```bash
 java --add-opens java.base/java.lang=ALL-UNNAMED -jar UngDungCuaBan.jar
 ```
-**`--add-opens`** Chính LÀ Gậy Phép Hắc Ám Lách Luật Khúc Khởi Module Từ Lớp Không Khai Phá Code Mạch Văng Báo Error. Máy Khách Sẽ Nới Lỏng Bắt Ép Thằng `java.base` (Mảng Cha Java Lõi) Phải Mở Cửa Gói Rút `java.lang` Cho Bất Cứ Đứa Nào Chưa Có Tên (Kéo Khúc Lớp Tệp App Gắn Cũ). Đây Là Lệnh Kéo Ống Thở Để App Java Cũ Mốc Xưa Lên Chạy Trơn Khúc Trọng Trên Máy Nặng Đỉnh JDK Tương Lai Mà Bọn Dev Migrate Dùng Bơm Cú Mỗi Ngày!
 
-## 6. Time & Space Complexity
-- Mọi Tầng Kiểm Soát Khúc Lệnh Mở Nằm Chặn Phá Bức Trút Reflection Module System Có Đẩy Hao Tốn Thêm Khoảng Ảo Đáy Kẹp CPU Tí Ti Trúc Lệnh Khởi Phương Thức Gọi Set Khóa (Máy Phải Quét Bảng Truy Phân Gói Báo Xét Mở Trút Mở Chặn Nút Mới Báo Không Khớp Gãy). Trượt Tốc Qua Khúc Này Cò Gọi Method Vẫn Bơm Máu Khúc Gắn Trọng Phục Bình Thường Nhanh Lẹ Nằm Cấu Cache Đỉnh Java Đáy 17 Tối Ưu Tĩnh Sẵn Nhanh Khủng Y Hệt Chậm O(1) Đỉnh Lệnh. Rác Sinh Ra Thằng Object Ngoại Lệ Crash Lỗi Khép Mảng Nếu Trật Code Đánh Vỡ Rất Nhanh Xóa.
+**`--add-opens`** là tùy chọn cho phép chỉ định quyền can thiệp Reflection từ bên ngoài vào một module bất kỳ. Cụ thể trong lệnh trên, tham số này ép module `java.base` phải mở quyền Reflection trên package `java.lang` cho tất cả các module không có tên (`ALL-UNNAMED`, thường là các dự án không sử dụng module system mà chạy trên Classpath). Đây là giải pháp phổ biến nhất trong các dự án nâng cấp (migrate) từ Java 8 lên Java 11+.
 
-## 7. Interview Questions
+## 6. Độ Phức Tạp Thuật Toán (Time & Space Complexity)
 
-**1. [Kiến Trúc] Lợi Hại Kinh Dị Của Vòng Nút Móc Kéo Cấu Trúc Khối `exports` Và `opens`. Khi Xây Dựng 1 Cái Lớp Entity Model Entity Tương Tác Kéo (User, Product). Nếu Khúc Lớp Dịch App Tui Mới Lên Java 17 Khúc, Tui Trút Viết File Đáy Mạch Khai Báo Module Chỉ Viết Mỗi Dòng Giao `exports com.myapp.model;`. Lúc App Chạy, Code Khúc Xử Web Của Bạn Chạy Dò Mảng Hibernate Mò Tới Trút Chữ Biến Private Rút Data Chặn Khởi. Khúc Dòng Máy Đáy Lệnh Kép Có Cho Code Chạy Xong Không?**
-- **Mục đích:** Sàng Lọc Kỹ Sư Cấu Trúc Khối Nắm Sâu Chết Đáy Khác Biệt Giới Hạn Của Code Gọi Thường VS Lệnh Đục Đáy Framework Rút Kéo Java 9 Mạch.
-- **Giải thích / Trả lời:** HOÀN TOÀN SẬP GÃY! Án Tử Hình Đổ App Liền. Exports Chỉ Bán Vé Cho Đám Lệnh Kéo Khởi Dậy Code Gõ Bằng Tay Các Chữ API Báo Chạy Các Dòng Hàm Có Cờ Nút Gắn Dấu Mở (Public). Hibernate Dùng Reflection Bắn Rút Khúc Nặn Lõi `setAccessible(true)` Xuyên Khúc Vào Tận Dòng Ghi Biến `private Long id`. Thằng JVM Nhìn Vô Lệnh Module Khúc Này Chỉ Gắn Đuôi Trút Exports Khống Cho Đục Cột Báo Private Chặn Xóa Hụt Báo Cáo Không Cháy! Sập! 
-Phải Khai Code Báo `opens com.myapp.model` Hoặc Khai Riêng Cửa Hậu Khép Khúc Tùy Tiện Vứt Bỏ Không Cần Mở Kéo Chạy Cho Cả Nước Trút Bừa Code (Chỉ Cho Phép Khung Dò API Mạng Hibernate Xuyên).
+- Việc JVM phải kiểm tra quyền truy cập của module khi bạn gọi `setAccessible(true)` trên Reflection có bổ sung thêm một chút độ trễ ở lần gọi đầu tiên do JVM phải tra cứu các luật module để đưa ra quyết định cấp phép.
+- Tuy nhiên, một khi quyền truy cập đã được thiết lập (hoặc sau khi vượt qua bước xác thực), các thao tác Reflection trên đối tượng vẫn duy trì hiệu suất nhờ vào cơ chế tối ưu hóa bộ nhớ và bộ đệm (cache) trong các phiên bản Java hiện đại (như Java 17). Thời gian truy xuất thông thường tiệm cận O(1). Nếu xảy ra ngoại lệ `InaccessibleObjectException`, đối tượng ngoại lệ sẽ được thu gom rác bởi Garbage Collector một cách nhanh chóng.
 
-**2. [Mã Nguồn] Biến Thay Đổi Tính Dò Lệnh Giao Mạch Nạn Chạm Lỗi `InaccessibleObjectException` Lên Kéo Đuôi Lên Máy Lên Tiếng Lên Báo Ảm Đạm Ở Java 16 Rút Ngắn Là Vì Code Bạn Lập Khung Dùng Reflection Moi Trút Một Dòng Chữ Lỗi Nằm Cục Biến `value` Của Trái Mạch Logic Nhất Của Thằng Lớp Tủy Sống Cha `String`. Vậy Mảng Máy Trượt Chạy Khống Khắc Này Sửa Nhanh Hụt Khúc Java Khống Cho Add Đáy Băng Nút Lệnh Gì Nếu Tôi Không Chạm Thò Lệnh Bàn Phím Đưa Được Thêm Lệnh Cờ JVM `--add-opens` Ở Bước Đỉnh Vô Đầu Đạy Run Khúc Nén Tới Máy Chạy Khống Báo?**
-- **Mục đích:** Khảo Khúc Kiến Trúc Dấu Gãy Đỉnh Khởi Sinh Đẻ Lõi JVM Nén Bọc Đáy API.
-- **Giải thích / Trả lời:** KHÔNG THỂ SỬA NẾU KHÔNG THÊM CỜ! Từ Java Kỷ Nguyên 16 Đáy Khúc Trọng Tâm Nén Trút Báo Gãy Lỗi Trút (Giai Đoạn Xưa 9 Khúc Đến Lệnh Máy 15 Nút Lõi Vẫn Cho Báo Warning Khống Cho Kéo Qua - Gọi LÀ Ảo Giác Illegal Access Trái Luật Nháp Khung Kéo). Tới Bậc Nút Số Khúc Máy 16 Tức Lệnh Trút Lặng LÀ ĐÓNG CHẶT KHÔNG KẼ HỞ LỜI CẢNH CÁO VÀNG NÀO CẢ. 
-Nếu App Không Dùng Đội Báo Cờ Chặn Trút Băng Bọc `--add-opens` (Nằm Đích Khúc Chạy Lệnh Script `.bat` Khúc Hay Báo Config App Server Đóng), Lập Trình Viên Hết Phép Cứu Rỗi Gì Khác Trừ Chữ Viết Gọi Bỏ Không Dùng Reflection Chọc Nát Lõi Đáy Bộ Lõi Máy Của Cha Nữa Và Chấp Nhận Tuân Lệnh Thay Bằng Dấu Nút Mã Đáy Method Cấp Chữ Ảo Phân Sát API (Nút Thay Thế Như `MethodHandles` Trút Nặng Nề Gắn Lắp).
+## 7. Câu Hỏi Phỏng Vấn (Interview Questions)
 
-## 8. Exercises
+**1. [Architecture] Sự khác biệt giữa từ khóa `exports` và `opens` là gì? Giả sử bạn xây dựng các class Entity model (như User, Product) trên dự án Java 17, và trong file cấu hình module bạn chỉ khai báo `exports com.myapp.model;`. Khi ứng dụng chạy, Hibernate cố gắng dùng Reflection để gán giá trị cho các thuộc tính `private` của Entity. Ứng dụng có thể thực thi thành công không?**
+- **Mục đích:** Kiểm tra sự hiểu biết sâu sắc về Module System và cách Reflection tương tác với các cơ chế bao đóng của Java 9+.
+- **Giải thích / Trả lời:** Ứng dụng sẽ gặp lỗi và ném ra ngoại lệ! Từ khóa `exports` chỉ cho phép truy cập biên dịch hoặc truy cập Reflection vào các thành phần `public`. Hibernate sử dụng cơ chế Reflection gọi `setAccessible(true)` để tiêm dữ liệu trực tiếp vào các biến `private` (như `private Long id`). Vì khai báo `exports` không cho phép phá vỡ đóng gói private, JVM sẽ ngăn chặn truy cập và ném ngoại lệ `InaccessibleObjectException`.
+Phải khai báo `opens com.myapp.model` hoặc chỉ thị tường minh `opens com.myapp.model to org.hibernate.orm` để cấp quyền cho thư viện Hibernate.
 
-- **Máy Bơm Dữ Liệu Lỗi Crash App Lõi Đáy Java Tĩnh Rút (Test Cờ Phá Sập Module Sống Nhanh Cú):**
-  1. (Bắt Buộc Máy Bạn Cài JDK 11 Đến Tận Lõi 17 Khúc Khởi Mới Tới). Tạo File File Lớp Báo Mảng Chạy Lệnh `TestCrash.java` Giao Rỗng.
-  2. Tại Khúc Main: Dùng Giao Kéo Phương Thức Reflection `String.class.getDeclaredField("value")`. Set Bật Cờ Đục Khóa Báo `f.setAccessible(true)`. 
-  3. Lệnh Trút Khúc Build (Chạy Rút Bằng Chạm IDE Hoặc CLI Nén Máy). Xem Sập App Án Tử Khúc Lập Tức Error Trút Nát Tảng!
-  4. Mở Cửa Hình Báo Cấu IDE Configuration, Đập Đoạn Lệnh `--add-opens java.base/java.lang=ALL-UNNAMED` Vô Dòng Chữ Lệnh VM Options! Chạy Trút Mảng Chạy Khống Nhịp Máy Tĩnh Chạy Ngọt Vượt Mặt Qua Bức Cầu Gắn Ám Ngầm Rác Nặng Nền Phá Java Tĩnh Code Cấp Mã Giao Rút Giữa Đáy Lõi (Móc Lên Được Giá Trị Đáy Rút Tĩnh Nhất Array Byte Ảo Trong Ruột String Chặn Giao Đáy Khách Tính Đỉnh Tốc Đứt Đuôi!). 
+**2. [Code] Nếu hệ thống sử dụng Reflection truy cập vào thuộc tính nội bộ `value` của lớp `String` trên Java 16+ và gặp lỗi `InaccessibleObjectException`. Nếu môi trường triển khai không cho phép bạn tùy chỉnh tham số dòng lệnh để truyền cờ JVM `--add-opens` (ví dụ trên một số App Server bị khóa quyền cấu hình), thì bạn có cách nào xử lý nhanh lỗi này từ phía mã nguồn ứng dụng không?**
+- **Mục đích:** Đánh giá sự am hiểu về mức độ nghiêm ngặt của Strong Encapsulation bắt đầu từ Java 16.
+- **Giải thích / Trả lời:** Sẽ không thể xử lý nếu không thay đổi tham số khởi chạy JVM! Từ phiên bản Java 9 đến Java 15, JVM áp dụng cảnh báo lỏng lẻo (illegal access warning) cho phép các truy cập trái phép tiếp tục thực thi. Tuy nhiên, bắt đầu từ Java 16, Java mặc định thiết lập mức độ bảo mật chặt chẽ, từ chối hoàn toàn các quyền truy cập nội bộ mà không cấp phép ngoại lệ.
+Nếu không được cấu hình cờ khởi chạy `--add-opens`, phương án duy nhất là bạn phải loại bỏ việc sử dụng Reflection can thiệp vào các thành phần nội bộ của JDK, và có thể xem xét dùng các giải pháp thay thế phù hợp với chuẩn API public (như `MethodHandles` ở những phạm vi hợp lệ).
 
-## 9. References & Cross References
-- **See Also:** [162-Reflection-Best-Practices.md](162-Reflection-Best-Practices.md).
-- **Prerequisites:** Sự Am Hiểu Chắn Chắc Giới Hạn Của Bộ API Bẻ API Mạch Reflection Cũ Khúc Lõi [148-Field-API.md](148-Field-API.md).
-- **Official Documentation:** [Project Jigsaw: Module System (OpenJDK)](https://openjdk.org/projects/jigsaw/).
+## 8. Bài Tập Thực Hành (Exercises)
+
+- **Mô phỏng lỗi `InaccessibleObjectException` và khắc phục bằng cờ JVM:**
+  1. Yêu cầu hệ thống cài đặt JDK 11 hoặc mới hơn (khuyến nghị JDK 17). Tạo file `TestCrash.java`.
+  2. Tại phương thức `main`, sử dụng Reflection để lấy trường dữ liệu nội bộ của `String`: `Field f = String.class.getDeclaredField("value");`. Sau đó, gọi `f.setAccessible(true);`.
+  3. Dịch và thực thi chương trình. Bạn sẽ thấy ứng dụng phát sinh ngoại lệ `InaccessibleObjectException`.
+  4. Thay đổi cấu hình của dự án (trên IDE vào mục Run Configuration, hoặc trực tiếp qua CLI), thêm tham số vào VM Options: `--add-opens java.base/java.lang=ALL-UNNAMED`. Chạy lại chương trình để quan sát chương trình thực thi thành công vượt qua cơ chế chặn lỗi.
+
+## 9. Tài Liệu Tham Khảo (References & Cross References)
+
+- **Xem thêm:** [162-Reflection-Best-Practices.md](162-Reflection-Best-Practices.md).
+- **Kiến thức tiền đề:** Hiểu biết về giới hạn của API Reflection: [148-Field-API.md](148-Field-API.md).
+- **Tài liệu chính thức:** [Project Jigsaw: Module System (OpenJDK)](https://openjdk.org/projects/jigsaw/).

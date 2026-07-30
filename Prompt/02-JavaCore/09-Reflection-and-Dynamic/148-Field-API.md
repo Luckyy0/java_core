@@ -11,127 +11,127 @@ Java Version:
   - Java 1.1
 ```
 
-# 148 - Kẻ Trộm Cửa Sổ Mở (Field API) (Bản Bách Khoa Toàn Thư)
+# 148 - Field API
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu Lớp `Class` là Bức Tranh Tổng Thể (X-Quang), thì Lớp **`java.lang.reflect.Field`** chính là Cánh Tay Robot có thể Chọc Thẳng vào từng Tế Bào (Biến, Thuộc Tính) trên bức tranh đó.
-Mỗi Object `Field` đại diện cho MỘT Biến (Member Variable) duy nhất của một Lớp. Nó cho bạn quyền năng Rà Soát (Tên biến là gì, Kiểu dữ liệu gì), và Sức Mạnh Hắc Ám: Rút trộm Dữ Liệu hoặc Ghi đè Dữ liệu bất chấp Quyền riêng tư (Private).
-Kết thúc bài học, bạn sẽ rạch ròi được sự khác nhau chết người giữa `getFields()` và `getDeclaredFields()`, nắm vững chiêu bài `setAccessible`, và học được Cú Trick bóc tách Generic Type (Tham số Cấu trúc) - Điều mà Compile-time Java đã xóa sổ.
+## 1. Learning Objective (Mục tiêu học tập)
+Nếu đối tượng `Class` đại diện cho thông tin cấu trúc của một lớp, thì đối tượng **`java.lang.reflect.Field`** đại diện cho một thuộc tính (field/variable) cụ thể trong lớp đó.
+Mỗi đối tượng `Field` đại diện cho một biến thành viên (member variable) duy nhất của một lớp. Nó cho phép bạn truy xuất siêu dữ liệu (tên biến, kiểu dữ liệu), và cung cấp khả năng đọc hoặc ghi dữ liệu ngay cả với các thuộc tính private.
+Kết thúc bài học, bạn sẽ phân biệt rõ ràng giữa `getFields()` và `getDeclaredFields()`, nắm vững phương thức `setAccessible`, và học cách lấy thông tin kiểu Generic (Generic Type) tại runtime - điều mà thường bị xóa bỏ bởi cơ chế Type Erasure.
 
-## 2. Tìm Rà Radar Biến (Getting Fields)
+## 2. Lấy thông tin các thuộc tính (Getting fields)
 
-Từ đối tượng `Class`, bạn sẽ gọi Radar để quét ra các Biến. Có 2 Chế độ Quét Hoàn Toàn Khác Nhau:
+Từ đối tượng `Class`, bạn có thể truy xuất các thuộc tính. Có 2 nhóm phương thức khác nhau:
 
-**1. Chế Độ Quét Public Khắp Nhà Cha Con (`getFields`)**
-- `clazz.getFields()`: Trả về Mảng tất cả các Biến **`public`** của Lớp đó, VÀ MỌI BIẾN `public` CỦA TẤT CẢ CÁC LỚP CHA TỔ TIÊN kế thừa. (Nó Không bao giờ nhìn thấy Private).
-- `clazz.getField("tenBien")`: Lấy chính xác 1 biến `public` theo tên.
+**1. Lấy tất cả thuộc tính public (`getFields`)**
+- `clazz.getFields()`: Trả về mảng tất cả các thuộc tính **`public`** của lớp hiện tại và toàn bộ thuộc tính `public` của các lớp cha kế thừa (không bao gồm private).
+- `clazz.getField("tenBien")`: Lấy chính xác 1 thuộc tính `public` theo tên.
 
-**2. Chế Độ Quét Tổng Lực Của Riêng Mình (`getDeclaredFields`) - Hắc Ám Thường Dùng Nhất**
-- `clazz.getDeclaredFields()`: Trả về Mảng TẤT CẢ các Biến của Lớp Này (`public`, `private`, `protected`, Không Từ Một Ai). NHƯNG NÓ KHÔNG QUÉT LÊN LỚP CHA! Nó chỉ soi đúng Đứa Con hiện tại.
-- `clazz.getDeclaredField("tenBien")`: Chỉ điểm thẳng đầu 1 Biến bất kỳ bằng tên.
+**2. Lấy tất cả thuộc tính được khai báo trong lớp (`getDeclaredFields`)**
+- `clazz.getDeclaredFields()`: Trả về mảng tất cả các thuộc tính được khai báo trong lớp hiện tại (bao gồm `public`, `private`, `protected`, default). Tuy nhiên, phương thức này không trả về các thuộc tính của lớp cha.
+- `clazz.getDeclaredField("tenBien")`: Lấy một thuộc tính được khai báo trong lớp hiện tại theo tên.
 
 ```java
 Class<?> clazz = User.class;
-// Bắt Gọn Biến Private Khóa Kín:
+// Truy xuất thuộc tính private:
 Field passwordField = clazz.getDeclaredField("password"); 
 ```
 
-## 3. Nội Soi Cấu Trúc Biến (Inspecting Field Metadata)
+## 3. Truy xuất siêu dữ liệu của thuộc tính (Inspecting field metadata)
 
-Một khi đã Kẹp Cổ được biến `Field`, Khảo Tra Nguồn Gốc Nó Bằng Code Mạch:
+Khi đã có đối tượng `Field`, bạn có thể lấy các thông tin chi tiết của nó:
 
 ```java
 Field f = clazz.getDeclaredField("age");
 
-System.out.println("Tên Biến: " + f.getName()); // age
+System.out.println("Tên biến: " + f.getName()); // age
 
-// Trả về Object Class của Kiểu Dữ Liệu:
+// Trả về đối tượng Class của kiểu dữ liệu:
 Class<?> type = f.getType(); 
 System.out.println("Kiểu của biến: " + type.getSimpleName()); // int
 
-// Khảo Sát Tính Chất (Static, Final, Transient...)
+// Lấy các modifier (static, final, transient...)
 int modifiers = f.getModifiers();
-System.out.println("Có Dấu Cấm Đổi Final Không? " + Modifier.isFinal(modifiers));
+System.out.println("Có phải là final không? " + Modifier.isFinal(modifiers));
 ```
 
-## 4. Hành Vi Đoạt Chữ Sửa Mạng Đè (Reading & Writing Values)
+## 4. Đọc và ghi giá trị của thuộc tính (Reading & writing values)
 
-Phần này là Kỹ thuật Mấu Chốt của Hibernate ORM (Chép dữ liệu SQL Trút vào Model Không Cần Setter).
-Lưu ý Sinh Tử: Đối Tượng `Field` Nó Chỉ Là Tờ Giấy Đại Diện Của Cấu Trúc Xương (Nó Chẳng Chứa Data Của Ai Cả). Nên Lệnh Get/Set Bắt Buộc Bạn Phải Ném Cho Nó 1 Object Thực Thể Xác Nhận Cần Lấy Của Thằng Cụ Thể Nào!
+Kỹ thuật này được sử dụng phổ biến trong các framework như Hibernate ORM (gán dữ liệu từ SQL vào model mà không cần gọi hàm setter).
+Lưu ý: Đối tượng `Field` chỉ đại diện cho cấu trúc của thuộc tính, không lưu trữ dữ liệu thực tế. Do đó, khi gọi hàm get() hoặc set(), bạn bắt buộc phải truyền vào một đối tượng thực thể (instance) chứa giá trị tương ứng.
 
 ```java
 User thietMocLan = new User("Lan", 25);
-Field ageField = User.class.getDeclaredField("age"); // Cây Kẹp Cổ
+Field ageField = User.class.getDeclaredField("age");
 
-// 1. MỞ KHÓA PHÒNG RIÊNG (NẾU LÀ BIẾN PRIVATE)
-ageField.setAccessible(true); // Bẻ Khóa Bất Bại OOP
+// 1. Bỏ qua kiểm tra giới hạn truy cập (nếu là thuộc tính private)
+ageField.setAccessible(true);
 
-// 2. LẤY TRỘM DỮ LIỆU (Đọc Rút Ra)
-// Chọc Vào Bụng Bà "Lan", Bóc Khúc Tuổi Ra. 
+// 2. Đọc giá trị của thuộc tính
+// Lấy giá trị tuổi từ đối tượng thietMocLan
 Object value = ageField.get(thietMocLan); 
-System.out.println("Tuổi Đang Bị Trộm: " + value); // 25
+System.out.println("Giá trị lấy được: " + value); // 25
 
-// 3. GHI ĐÈ TRỘN MẠNG DỮ LIỆU GIẢ (Ghi Vào)
-// Bắt Ép Đổi Tuổi Bà Lan Lên Thành Khúc 18 Bất Chấp Hàm Set Khóa Chặn Trẻ Con.
+// 3. Thay đổi giá trị của thuộc tính
+// Thay đổi giá trị tuổi thành 18, bỏ qua việc không có hàm setter.
 ageField.set(thietMocLan, 18); 
-System.out.println("Tuổi Thay Đổi Bị Hacker Sửa Khép: " + thietMocLan.getAge()); // Ra Bão Táp 18!
+System.out.println("Giá trị sau khi thay đổi: " + thietMocLan.getAge()); // 18
 ```
 
-*(Lưu ý về Primitive: Nếu Đã Biết Rõ Biến Kiểu `int`, Hãy Dùng `ageField.setInt(obj, 18)` Thay Vì Set Object, Giúp HĐH Máy Tránh Được Quá Trình Bọc Ép Đóng Hộp Số Lên Box AutoBoxing Chậm Mạch Chướng Bụng RAM Tối Ưu Cực Định).*
+*(Lưu ý về kiểu nguyên thủy: Nếu thuộc tính là kiểu `int`, hãy dùng `ageField.setInt(obj, 18)` thay vì truyền object để tránh chi phí autoboxing).*
 
-## 5. Móc Lõi Dữ Liệu Bị Xóa Của Danh Nghĩa Generics
+## 5. Truy xuất thông tin kiểu Generic
 
-Compile-time (Lúc Gõ Chữ), Tính Năng Generics (Khuôn Đúc Danh Nghĩa) Của Java Rất Gắt.
-Ví Dụ Biến Khai Báo Là: `List<String> danhsach;`.
-Nhưng (Như Cấu Ở Phần 6 Generics Học Rồi), Khi Máy Ảo Chạy Trượt Tới Đích Runtime (Lúc Ứng Dụng Chạy), Cục `<String>` Sẽ Bị Tẩy Não Tẩy Xóa Xạch (Type Erasure), Dịch Xuống Đuôi Chỉ Còn Lại Đúng Cục Mảng Dài Đuôi `List` Thô Kệch!
-Hỏi: Làm Sao Thư Viện Đọc File Jackson Biết Đây Là List Của Chữ `String` Chứ Không Phải List Của Hình Ảnh Để Ép Dữ Liệu Thành Text JSON Đúng?
+Tại thời điểm biên dịch (compile-time), Java kiểm tra kiểu Generic rất nghiêm ngặt.
+Ví dụ, với khai báo biến: `List<String> danhsach;`.
+Tuy nhiên, tại thời điểm thực thi (runtime), cơ chế Type Erasure sẽ loại bỏ thông tin tham số kiểu, biến đổi kiểu thành `List` thông thường.
+Làm thế nào để các thư viện (như Jackson) có thể biết được đây là `List<String>` thay vì `List<Object>` để phân tích cú pháp JSON chính xác?
 
-**Cú Trick Tuyệt Sắc Nhờ API Reflection Lục Quá Khứ Ký Ức Biến Của Field:**
+**Giải pháp bằng cách sử dụng Reflection API để lấy kiểu dữ liệu Generic của thuộc tính:**
 
 ```java
-// Khai Báo Ở Trong Lớp Data
+// Khai báo trong lớp dữ liệu:
 // private List<String> userNames;
 
 Field field = DataClass.class.getDeclaredField("userNames");
-System.out.println("Kiểu Hiện Tại Bị Mờ: " + field.getType()); // Chỉ Trả Về Dáng Cuối Interface java.util.List
+System.out.println("Kiểu dữ liệu bị xóa (erasure): " + field.getType()); // java.util.List
 
-// MA THUẬT RÚT HỒ SƠ TYPE (Trích Xuất Chữ Xóa Mạch Erasure Trước Biên Dịch)
+// Lấy thông tin kiểu Generic
 Type genericType = field.getGenericType();
 if (genericType instanceof ParameterizedType) {
     ParameterizedType pType = (ParameterizedType) genericType;
     Type[] typeArgs = pType.getActualTypeArguments();
-    System.out.println("Cục Kiểu Ruột Ở Trong Ruột List Lõi Bị Xóa Là Gì? " + typeArgs[0]); // java.lang.String
+    System.out.println("Tham số kiểu của List là: " + typeArgs[0]); // java.lang.String
 }
 ```
-Nhờ API Gỡ Xác Đáy Ký Ức Khai Báo Biến Lưu `getGenericType()` Này Nhóm Lập Trình Framework Jackson JSON Hoàn Toàn Giải Ngược Chẻ Đôi Map Generics Rắc Rối Chống Type Erasure Ép Tự Sinh Trả. ĐỈNH CAO!
+Nhờ phương thức `getGenericType()`, các thư viện như Jackson có thể lấy lại được thông tin cấu trúc Generic vốn bị che khuất bởi Type Erasure.
 
 ## 6. Time & Space Complexity
-- Cấp Bậc Giải Thuật Gọi Súng Ép `field.set()` Vắt Quá Đắt Đỏ Tầng Code. Vì Đè Ép Phải Xuyên Trải Vượt Cửa Ải Xét Tuyệt (Security Manager Check) -> Đập Xác Nhận Mạch Ký Cầm Ép Kiểu -> Mới Kéo. Tốc Độ Dội Chậm Dài Khốn Khổ Hơn Cấu Tốc Đề Hàm Gán 20 Tới 50 Lần CPU. Giải Pháp Các Framework Xịn Hiện Đại Là Dùng Cờ Lập Dụng Phép Thuật Code Mã Byte Động Ép Thành Phương Thức Code Mới Mảng Thẳng, Tránh Phản Xạ Kép Kẹt Trực Chạy Liên Tục Vòng Khách Lặp. 
+
+- Sử dụng Reflection (như hàm `field.set()`) tốn nhiều chi phí hiệu năng hơn so với việc gán biến trực tiếp. Điều này do phải trải qua nhiều bước kiểm tra an toàn (security checks) và kiểm tra kiểu động tại runtime. Việc gọi hàm qua Reflection có thể chậm hơn nhiều lần so với gọi trực tiếp. Các framework hiện đại thường sử dụng công nghệ thao tác mã byte (bytecode manipulation, như ASM, CGLIB) để sinh ra mã Java trực tiếp, tối ưu hóa hiệu năng vòng lặp. 
 
 ## 7. Interview Questions
 
-**1. [Kiến Trúc] Spring Framework Cung Cấp Tính Năng Quét Kéo @Value Lên Đầu Biến Của Đối Tượng Mạng Lưới Nhận Data Dây Cáp (Properties). Và Spring Tự Tích Cài Đặt Trị (Set) Thẳng Nó, Kể Cả Các Biến Ký Hiệu Dáng Final Bất Bại Trọng. Bằng Cách Gì Reflection Có Khả Năng Thao Túng Xoay Thay Trút Được Tảng Dấu Final Ở Runtime Phá Vỡ Ổ Khóa Hoàn Chỉnh Của Cỗ Máy Của Tổ Mảng?**
-- **Mục đích:** Sàng Lọc Sự Phá Lệ Biến Bất Ngờ Nhất Của Ngôn Ngữ Bật Nút Kín Phản Xạ Cầm Đầu Máy Phá Khóa Reflection Sóng Lõng.
-- **Giải thích / Trả lời:** Trái Mạch Logic Nhất Của Dấu Khóa Cắt Máy Ảo! Dấu Ấn Cứng `final` Ngăn Hàm Gán Đè Chữ `X = ...` Khống Bằng Code Bàn Phím, VÀ Sẽ Cấm Thẳng Phản Xạ Khi Phản Xạ Đi Dò Bằng Vòng Sáng Get Đè Lên Dấu Final Đó! Nhưng Để Lắp Giá Trị Biến Injection Lần Chóp Cốt, Các Thư Viện Chạy Thẳng 1 Cửa Ngầm Gỡ Mảng. 
-Đầu Tiên Gọi Hàm `field.setAccessible(true)` Giật Xóa Biến Khóa Mật (Private), TIẾP TỤC BƯỚC ĐÁNH LỚN: Nó Đi Tìm Biến Lọc Phá Field Đại Diện Thuộc Tính Tên "modifiers" ẨN Ở TRONG CHÍNH CLASS Của Java Reflection. Và Chỉnh Lại Cái Sổ Modifiers Đó Loại Bỏ Con Chữ `final` Đi!! Bằng Trò Đổi Sổ Hack Ngay Sổ Lõi Của Field Khung Máy Áo, Cửa Ngõ Đứt Còi Báo Động, Nó Mượt Mà Ghi Gán `.set()` Khúc Value Chìm Khớp Nhu Cầu Final Tiện Cho Xài Hoàn Toàn Tuyệt Sát Bảo Mật Khóa Nhóm Singleton Bị Sợ!
+**1. [Kiến trúc] Spring Framework hỗ trợ annotation @Value để tiêm (inject) giá trị vào các biến, kể cả các biến final. Bằng cách nào Reflection có thể thay đổi giá trị của một biến final tại runtime?**
+- **Mục đích:** Kiểm tra hiểu biết về khả năng can thiệp sâu của Reflection vào giới hạn ngôn ngữ.
+- **Giải thích / Trả lời:** Từ khóa `final` thông thường sẽ ngăn chặn mọi phép gán giá trị sau khi đã khởi tạo. Tuy nhiên, các framework có thể sử dụng cơ chế nội bộ của Reflection để can thiệp. Đầu tiên, họ gọi `field.setAccessible(true)` để vượt qua giới hạn private. Sau đó, họ lấy đối tượng `Field` đại diện cho thuộc tính "modifiers" bên trong class `java.lang.reflect.Field`. Cuối cùng, họ thay đổi giá trị của "modifiers" này để loại bỏ cờ `final`. Khi cờ `final` đã bị xóa bỏ trong dữ liệu nội bộ, Reflection có thể thực hiện hàm `.set()` để ghi đè giá trị mà không bị ném ngoại lệ. (Lưu ý: kỹ thuật này có thể không hoạt động hoặc bị hạn chế trên các phiên bản Java mới do hệ thống module).
 
-**2. [Mã Nguồn] Biến API Bị Cảnh Cáo Ổ Khóa Mất Dấu `getDeclaredField()` CHỈ TÌM Biến Khai Ở Lớp Chính Hiện Khúc Object (Lớp Con). Nó Không Kéo Tới Các Biến Private Khai Ở Đỉnh Lớp Cha Được Truy Kế Thừa Trút Xuống Hút Đọng Dưới Object Của Lớp Này! Vậy Làm Sao Tui Rút Hút Nó Vô Mạch Trọng Kéo Cho Quét Trọn Object 2 Đời Này Bây Giờ?**
-- **Mục đích:** Khảo Khúc Vấn Đề Lỗi Kẹt Tầng Bọc Mắc Bẫy Do Kế Thừa Gây Chướng Chạy Cho Tool Dò API Mạng Đụng Cột Phân Đời Kéo Tuột.
-- **Giải thích / Trả lời:** Điểm Chết Hụt Thường Ngày Gây Thất Thoát Dò ORM Ghi. Bạn Không Thể Gửi Mệnh Lệnh 1 Lần Trút Thâu Được Ở Lớp Dòng Dò Chuyên `getDeclaredField`. Lập Trình Phải Bật Gọi Phép Lấy Mỏ Vòng Lặp. Đầu Tiên Móc Rút Căn Đáy Mảng Class Của Chính Chút Chạm Nút `.getDeclaredFields()`. Sau Lệnh Trích Ra Mảnh Lưu List Xong. Lấy Mã Lệnh Yêu Cầu Ép Tụt Đẩy Lớp `clazz = clazz.getSuperclass()` Vòng Trục Lộn Ngược Khúc Cha Móc Xả Dọc Cho Đến Đỉnh Bức Dội Vách Vô Nghĩa Kiểu Đụng (`Object.class` Hoặc Trúng Lớp Null Giới Đỉnh Hết Khúc) Xong Trút Nhóm Lại Tạo Thành Bảng Dò Rà Soát Siêu Chuẩn Cấu Trúc Nguyên Bức.
+**2. [Mã nguồn] Phương thức `getDeclaredField()` chỉ tìm kiếm các thuộc tính được khai báo trong lớp hiện tại, không bao gồm các thuộc tính của lớp cha. Làm thế nào để lấy được toàn bộ thuộc tính, bao gồm cả các thuộc tính private kế thừa từ lớp cha?**
+- **Mục đích:** Kiểm tra kỹ năng xử lý thao tác với lớp cha thông qua Reflection.
+- **Giải thích / Trả lời:** Bạn không thể dùng một hàm duy nhất để lấy tất cả. Bạn cần sử dụng vòng lặp: bắt đầu từ lớp hiện tại, gọi `.getDeclaredFields()` và lưu kết quả vào một danh sách. Sau đó, chuyển sang lớp cha bằng phương thức `clazz.getSuperclass()`. Lặp lại quá trình này cho đến khi lớp cha là `null` hoặc `Object.class`. Cuối cùng, tổng hợp các thuộc tính thu thập được từ tất cả các cấp độ kế thừa.
 
-**3. [Thực Chiến] Bạn Lệnh Truy Rút Một Biến Tĩnh Gọi Ký Danh Chung Có Dấu `static` Bằng Gỡ Súng Field. Kéo Bắn `.get(obj)`. Tui Hỏi Có Cần Nhất Quyết Phải Ném Thực Thể Cầm Xác Cục `obj` (Lúc Get/Set Dữ Liệu Mảng) Vô Khúc Truyền Tham Số Hay Không Khi Mà Cái Đống Kia Là Biến Của Tập Lớp Chung Rồi Gì Đâu Chứa Dính Thằng Nào Dài Dòng Mà Yêu Lọc Kênh Nhập Cái Đích Ngắn?**
-- **Mục đích:** Độ Nhạy Cảm Ngành Giao Tiếp Tĩnh Ảo Cấu Cấp Đời Bật.
-- **Giải thích / Trả lời:** Điểm Khác Biệt Rõ Chốt Bậc Kép Ở Cấu Trúc Khối `static`! Máy Tính Thiết Lập Biến Nằm Không Thuộc Trọn Dính Đỉnh Vô Khu Xác Thực Nào (`Instance`) Mà Mảnh Gắn Vô Đầu Class! Do Thế, Trọng Tuyến Code Rẽ Nhánh Bạn Sẽ Truyền Ném Kéo Giá Trị Khống `null` Vô Vị Trí Đó Vừa Đẹp (VD: `field.get(null)` Móc Tuốt Khúc Hoàn Hảo Nhả Mạng Data Tĩnh Ra Nền Không Sợ Rớt Văng Sai Xác Đối Tượng Lệnh Lỗi Gì)! Lệnh Bỏ Xác Nhận Mạch Vô Khớp Thích Hợp. Rất Sạch Báo Test.
+**3. [Thực chiến] Khi làm việc với thuộc tính static thông qua `Field.get(obj)`, chúng ta có bắt buộc phải truyền vào một đối tượng thực thể (instance) hợp lệ không?**
+- **Mục đích:** Kiểm tra hiểu biết về cách Reflection xử lý các thuộc tính cấp độ lớp (static).
+- **Giải thích / Trả lời:** Thuộc tính static phụ thuộc vào lớp, không phụ thuộc vào bất kỳ đối tượng cụ thể nào (instance). Do đó, bạn không cần phải truyền một object vào hàm `get()` hay `set()`. Thay vào đó, bạn có thể truyền tham số `null` (ví dụ: `field.get(null)`). Reflection API được thiết kế để tự động bỏ qua object này và thao tác thẳng trên lớp tĩnh.
 
 ## 8. Exercises
 
-- **Máy Bơm Dữ Liệu Tự Động (Auto-Injector Fake Spring):**
-  1. Tạo Ra Text Dưới Đầu 1 Lớp Model Bất Kì `class SinhVien { private String hoTen; private int diemSo; }` KHÔNG CÓ HÀM GET SET NÀO CẢ. 
-  2. Bật Tạo Một Hàm Khác Chứa Trí Tuệ Khung Framework Bơm Đổ Bằng Reflection Xây Có Tên LÀ Hàm: `public static void napData(Object obj, Map<String, Object> dataBaseMap)`
-  3. Xắn Mã Code Trong Khung: Lấy Lớp `obj.getClass()`, Quét Duyệt Từng Field Trong Đám `getDeclaredFields()`. Gỡ Khóa `setAccessible(true)` Xong Ép Hàm Set Data Từ Mã Chữ Trọng Tâm Nạp Kéo Vô Nếu Tên Nó Trùng Key Map Bỏ Vô Khớp Giá Trị Kéo (Giả Thiết Không Lỗi Chữ Cứng Nhấn Box Tùy Loại) Đập Đè Set Sát Dấu!
-  4. Test Dòng Kêu Gọi Đóng Nhập Sinh Ra Đẹp Lõi Đổ Dữ Liệu Ra Biến In Băng Rộng Console Chạy Code Siêu Cứng Kép!
+- **Bài tập thực hành: Tự động gán dữ liệu (Dependency Injection cơ bản):**
+  1. Tạo một lớp model, ví dụ: `class SinhVien { private String hoTen; private int diemSo; }` (không có các phương thức getter/setter).
+  2. Viết một phương thức injection sử dụng Reflection: `public static void napData(Object obj, Map<String, Object> dataBaseMap)`.
+  3. Xây dựng nội dung hàm: Lấy `obj.getClass()`, lặp qua tất cả `getDeclaredFields()`. Với mỗi thuộc tính, gọi `setAccessible(true)`. Kiểm tra nếu tên thuộc tính trùng với key trong Map, hãy gán giá trị tương ứng từ Map vào đối tượng.
+  4. Viết hàm main để kiểm thử và in kết quả ra màn hình (console) để xác nhận việc truyền dữ liệu thành công.
 
 ## 9. References & Cross References
 - **See Also:** [147-Class-API.md](147-Class-API.md), [149-Method-API.md](149-Method-API.md).
-- **Prerequisites:** [100-Recursive-Type-Bounds.md](../06-Generics/100-Recursive-Type-Bounds.md) Xem Hiểu Lại Type Erasure Đỉnh Xóa Ở Quá Khứ Bài Field Generics Trị Căn Này.
+- **Prerequisites:** [100-Recursive-Type-Bounds.md](../06-Generics/100-Recursive-Type-Bounds.md) - Ôn tập lại kiến thức về Type Erasure.
 - **Official Documentation:** [Field API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/Field.html).

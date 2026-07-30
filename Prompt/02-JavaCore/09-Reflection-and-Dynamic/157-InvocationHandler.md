@@ -11,16 +11,16 @@ Java Version:
   - Java 1.3
 ```
 
-# 157 - Bộ Não Kẻ Lừa Đảo (InvocationHandler API) (Bản Bách Khoa Toàn Thư)
+# 157 - Bộ não xử lý trung tâm (InvocationHandler API) (Bản bách khoa toàn thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Ở bài trước, ta biết Kẻ Đóng Thế (Dynamic Proxy) đứng ra hứng chịu mọi cú gọi Hàm của Khách hàng. NHƯNG bản thân Kẻ Đóng Thế Rất Ngu Đần, nó là cái xác Không Hồn. Khi Khách hàng gọi hàm `chuyenTien()`, Kẻ đóng thế không tự biết phải làm gì, nó Lập Tức Nhấc Điện Thoại Lên Gọi Cho **Bộ Não Xử Lý Đứng Sau Lưng Nó**.
-Bộ Não đó chính là **`java.lang.reflect.InvocationHandler`**.
-Kết thúc bài học, bạn sẽ hiểu rõ cách mổ xẻ Tham số đầu vào của Hàm `invoke`, nắm vững bí kíp Trích xuất thông tin Đạn bắn, và đặc biệt né Tránh Bẫy Sập Đệ Quy Vô Hạn (Infinite Recursion) cực kỳ ngớ ngẩn mà hầu hết các Kỹ sư yếu nghề đều mắc phải khi đụng vào cái API này.
+## 1. Learning Objective (Mục tiêu học tập)
+Ở bài trước, ta biết Dynamic Proxy đứng ra nhận mọi lời gọi hàm của client. Nhưng bản thân Proxy không tự biết phải xử lý như thế nào. Khi client gọi hàm `chuyenTien()`, Proxy không tự thực thi mà sẽ chuyển tiếp yêu cầu đến **bộ xử lý đứng sau nó**.
+Bộ xử lý đó chính là **`java.lang.reflect.InvocationHandler`**.
+Kết thúc bài học, bạn sẽ hiểu rõ cách xử lý tham số đầu vào của hàm `invoke`, nắm vững cách trích xuất thông tin phương thức, và đặc biệt là cách tránh lỗi đệ quy vô hạn (Infinite Recursion) mà nhiều lập trình viên mắc phải khi sử dụng API này.
 
-## 2. Giải Mã Giao Diện Trung Tâm (`invoke`)
+## 2. Giải mã giao diện trung tâm (`invoke`)
 
-Lớp `InvocationHandler` là một Giao diện (Interface) CHỈ CÓ DUY NHẤT 1 HÀM. Dù Khách Hàng gọi Hàm Gì Lên Thằng Proxy (`chuyenTien`, `rutTien`, `xemSoDu`), Máy ảo cũng Dồn Hết Phễu Chảy Về 1 Lỗ Thoát Nước Báo Này Duy Nhất:
+Lớp `InvocationHandler` là một interface chỉ có duy nhất 1 phương thức. Dù client gọi hàm gì trên Proxy (`chuyenTien`, `rutTien`, `xemSoDu`), JVM cũng sẽ chuyển hướng tất cả về phương thức duy nhất này:
 
 ```java
 public interface InvocationHandler {
@@ -28,19 +28,19 @@ public interface InvocationHandler {
 }
 ```
 
-Hãy Tưởng Tượng Bạn Là Thư Ký Chặn Mạch Phễu Gọi, Giải Mã 3 Cái Bọc Đạn Bơm Này Dội Xuống:
-1. **`Object proxy`:** CHÍNH LÀ THẰNG ĐÓNG THẾ! (Tấm Thân Cái Xác Không Hồn). Tí Trút Mạch Tối Quan Trọng Lỗi Tại Đây.
-2. **`Method method`:** Dấu Mộc Tượng Trưng Cho Hàm Mà Khách Hàng Muốn Gọi (Khách Đang Muốn Kéo Hàm Nào? Bốc Dây Hàm Đó Nhét Qua Đây Rút Ra).
-3. **`Object[] args`:** Dữ Liệu Tham Số Khách Quăng Khúc Nút Đáy Vô (Khách Gõ Code Khống Rút Truyền Vô Mạch Nhét Vào Khớp Nhau Trọn Vòng Gọi Băng Array Này).
+Bạn có thể coi đây là điểm đánh chặn (interceptor) mọi lời gọi hàm, nhận 3 tham số quan trọng:
+1. **`Object proxy`:** Chính là đối tượng Proxy.
+2. **`Method method`:** Đối tượng `Method` đại diện cho phương thức mà client đang gọi.
+3. **`Object[] args`:** Mảng chứa các tham số mà client truyền vào phương thức đó.
 
-## 3. Tự Thiết Kế Một Bộ Não Đọc Dấu (Logging Handler)
+## 3. Tự thiết kế một bộ xử lý (Logging Handler)
 
-Hãy Tạo Trút Mạch Nặn Bộ Não Cụ Thể Xác Này Dưới:
+Hãy tạo một lớp cài đặt `InvocationHandler` cụ thể như sau:
 
 ```java
 public class GhiHinhHandler implements InvocationHandler {
     
-    // 1. Phải Nắm Giữ Bản Tôn (Real Object) Khúc Lõi Báo Trong Nắm Mảng Lòng Bàn Tay
+    // 1. Phải tham chiếu đến đối tượng thực (Real Subject)
     private final Object realSubject;
 
     public GhiHinhHandler(Object realSubject) {
@@ -49,89 +49,92 @@ public class GhiHinhHandler implements InvocationHandler {
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-        // TẦNG 1: KIỂM TOÁN VÀ ĐÓNG DẤU TRƯỚC HÀNH ĐỘNG
-        System.out.println(">>> MÁY GHI LOG BÁO: Bắt Chạm Hàm Tên: " + method.getName());
+        // TẦNG 1: XỬ LÝ TRƯỚC KHI GỌI PHƯƠNG THỨC (BEFORE ADVICE)
+        System.out.println(">>> Bắt đầu gọi hàm: " + method.getName());
         
-        // Khảo Vấn Nạp Tham Số Xem Có Trọng Lỗi Gì Không
+        // Kiểm tra tham số truyền vào
         if (args != null) {
-            System.out.println(">>> Dữ Liệu Mạng Bắn Kèm Kéo Vô Trọng Kẹp Lõi Kéo: " + Arrays.toString(args));
+            System.out.println(">>> Tham số truyền vào: " + Arrays.toString(args));
         }
 
-        // TẦNG 2: THẢ RÔNG CHO BẢN TÔN XỬ LÝ 
-        // Bắt Buộc Kéo Hút Reflection Đập Method Chạy Kéo Vô (RealSubject Cứng)
+        // TẦNG 2: CHUYỂN TIẾP LỜI GỌI ĐẾN ĐỐI TƯỢNG THỰC 
+        // Sử dụng Reflection để gọi hàm trên đối tượng thực (realSubject)
         Object result = method.invoke(realSubject, args); 
 
-        // TẦNG 3: BỌC CHUỖI XÓA LỖI ĐÓNG GÓI HẬU SỰ
-        System.out.println("<<< TRẢ DATA KẾT QUẢ VỀ KHÁCH: Lệnh Xử Lý Trơn Mượt Vòng Dây!");
+        // TẦNG 3: XỬ LÝ SAU KHI GỌI PHƯƠNG THỨC (AFTER ADVICE)
+        System.out.println("<<< Trả kết quả về client: Thực thi thành công!");
         return result; 
     }
 }
 ```
 
-Bất Cứ Lớp Lõi Dây Lệnh Nào Đắp Gắn Chức Bộ Não Này Đều Tự Dưng Sở Hữu Kỹ Năng Đo Dấu Chữ In Kính Xuyên Tường Trước Và Hậu Mà Không Cần Xắn Tay Bôi Máu Khúc Code Vào Ruột Business Trái Lệnh Tĩnh Cốt Bọn Java Chặn Sâu Đáy (Nguyên Lý AOP Chính Là Đây).
+Bất cứ lớp nào sử dụng bộ xử lý này đều sẽ tự động có thêm chức năng ghi log trước và sau khi thực thi phương thức mà không cần sửa đổi mã nguồn gốc của nghiệp vụ (Business logic). Đây chính là nền tảng của lập trình hướng khía cạnh (AOP - Aspect Oriented Programming).
 
-## 4. Cái Bẫy Tử Thần: Đệ Quy Vô Hạn Nổ Tung RAM (Infinite Recursion)
+## 4. Cạm bẫy: Đệ quy vô hạn (Infinite Recursion) gây lỗi bộ nhớ
 
-Lúc Khảo Vấn 3 Tham Số Đáy Trọng Tâm Chạy Ở Đầu Bài. Hãy Cẩn Thận Mảnh Biến Dòng Dây `proxy` (Biến Đầu Tiên). Lính Mới Rất Hay Gây Bể Mạch Trút Nhận Ra Bức Tường Crash Cú Đổ Của Lệnh Khởi Kéo Dây Như Sau Mất Đầu Trượt:
+Khi sử dụng 3 tham số truyền vào hàm `invoke`, hãy cẩn thận với tham số `proxy` (tham số đầu tiên). Lập trình viên mới rất hay mắc lỗi gây ra `StackOverflowError` như sau:
 
 ```java
 public Object invoke(Object proxy, Method method, Object[] args) {
-    // Đứa Trẻ Code Viết In Dòng Dấu Báo Class Vô Tình Kêu:
-    System.out.println("Proxy Đang Xử Lý Nè Khách Ơi: " + proxy.toString()); 
-    // ... Khúc Này Sập Ảo Đáy Đóng Ngay Liền!
+    // Vô tình gọi phương thức trên đối tượng proxy
+    System.out.println("Đang xử lý: " + proxy.toString()); 
+    // Lỗi đệ quy vô hạn xảy ra ở đây!
 }
 ```
 
-**TẠI SAO LẠI NỔ BUNG ĐỆ QUY TỤT BỘ NHỚ LỖI `StackOverflowError`?**
-Vì Kẻ `proxy` Là Kẻ Đóng Thế Xuyên Suốt. Khi Bạn Khởi Kéo Gọi Lệnh Hút Báo Chạm Khúc Hàm Của Nó `proxy.toString()`. Cái Gọi Chữ Lệnh `.toString()` ĐÓ SẼ LẬP TỨC NHẤC ĐIỆN THOẠI TRÚT ĐÁY DÂY GỌI LẠI TRỞ VỀ HÀM `invoke()` CỦA CHÍNH BỘ NÃO CỦA NÓ ĐANG NẰM Ở ĐÂY VÌ MỌI CUỘC GỌI VÔ NÓ ĐỀU TRỞ VỀ ĐÂY!!!!
-Thế Là `invoke` -> Gọi `toString` -> Bị Bẻ Kéo Nhấc Máy Quăng Khớp Quay Về `invoke` -> Gọi Cú Nút Báo `toString` ... Chạy Kẹt Vòng Đít Trượt Nhau Cổ Lỗ Khống Chướng Cấu Lệnh Ngược Ảo Crash!
+**Tại sao lại xảy ra lỗi đệ quy vô hạn `StackOverflowError`?**
+Vì biến `proxy` chính là đối tượng Proxy. Khi bạn gọi phương thức `proxy.toString()`, lời gọi `toString()` đó sẽ **lập tức được chuyển tiếp lại cho phương thức `invoke()`** (vì mọi lời gọi trên Proxy đều đi qua `invoke`).
+Quá trình này lặp lại liên tục: `invoke` -> gọi `toString` trên proxy -> quay về `invoke` -> lại gọi `toString`... dẫn đến cạn kiệt bộ nhớ stack.
 
-*Giải Pháp Mấu Chốt:* **TUYỆT ĐỐI KHÔNG GỌI BẤT CỨ PHƯƠNG THỨC NÀO TRÊN BIẾN `proxy` Ở TRONG NỘI BỘ HÀM `invoke` NẾU KHÔNG HIỂU RÕ.** Hãy Làm Viết In Trên Biến Trút Lõi Chặt Kín Bạn Đang Giấu Bọn Máy Tinh Nhớ Nằm Ngực Là Trục Biến Lưu `realSubject` Kéo Lệch An Toàn Đáy!
+*Giải pháp:* **Tuyệt đối không gọi bất cứ phương thức nào trên biến `proxy` ở trong nội bộ hàm `invoke` nếu bạn không thực sự hiểu rõ.** Thay vào đó, hãy gọi phương thức trên biến `realSubject` (đối tượng thực) nếu cần thiết.
 
-## 5. Feign Client Chắn Cấu Lọc Bỏ Bản Tôn (Proxy Không Khách Thật)
+## 5. Feign Client - Proxy không có đối tượng thực
 
-Hãy Trở Lại Dấu Mộc Đè Chữ Cuối Của Bài Trước Với Cái Khúc Ma Thuật Đẻ Mảng Không Rút Đáy Giao Thực Trạng (Interface Ảo Lệnh Gọi HTTP API Web Chạy Xuyên Bức Đỉnh). Khúc Đó Cục Báo Này Đỉnh Cao Xoay Thay Trút Kép Dòng Bẻ Khóa Cốt API Nhạc Feign Client Trí Dụng:
+Ở bài trước, ta đã thấy ứng dụng của việc tạo interface để gọi HTTP API (như Spring Cloud Feign). Trong trường hợp này, Proxy không hề có đối tượng thực đứng sau:
 
 ```java
-// Bộ Não KHÔNG CÓ BẢN TÔN ĐỂ GỌI!
+// Bộ xử lý KHÔNG CÓ ĐỐI TƯỢNG THỰC!
 public Object invoke(Object proxy, Method method, Object[] args) {
-    // 1. Quét Dò Coi Hàm method Đang Cố Gắn Annotation Báo Hiệu Đích Bức Http Mapping Không?
-    String urlBoc = extractUrl(method);
+    // 1. Trích xuất thông tin từ các annotation trên method (ví dụ URL)
+    String url = extractUrl(method);
     
-    // 2. Không Gọi method.invoke Nữa (Vì Cấu Khúc Đục Mất Nền Code Nặn Đâu Có Lõi Cốt Thực!).
-    // Nó TỰ ĐỘNG KHỞI TẠO HTTP CLIENT (Ví Dụ HttpClient Hoặc RestTemplate).
-    String jsonResponse = HttpClient.post(urlBoc, args);
+    // 2. Không dùng method.invoke() vì không có đối tượng thực.
+    // Thay vào đó, tự động khởi tạo HTTP Client để gọi mạng.
+    String jsonResponse = HttpClient.post(url, args);
     
-    // 3. Chép Data Ra Convert JSON Khúc Trúc Khối Về Đối Tượng Lọc Khỏi
+    // 3. Chuyển đổi dữ liệu JSON trả về thành đối tượng kết quả
     return convertXongDataJSON(jsonResponse);
 }
 ```
-Lợi Hại Xưa Khống Nhịp Sạch Test Tới Tốc Đứt Ruột Khúc Nghẽn Mạch Xóa Đột Của API Lõi Xử Proxy Cục Khớp Là Nơi Sự Sáng Tạo Giao Ngầm Viết Mật Lệnh Căn Khống Mọi Thể Loại!
+Đây là ví dụ điển hình về việc dùng Proxy để tự động hóa việc gọi API, nơi mọi logic xử lý được tập trung vào hàm `invoke`.
 
 ## 6. Time & Space Complexity
-- Cấp Bậc Giải Thuật Tính Tốc Lỗi Phụ Thuộc Vào Ruột Lệnh Chặn Kéo Cấu Khúc Bóc Dữ Dưới Đáy Proxy Của Bạn Code Là Gì Rỗng Không! Khúc Kẹt Chi Phí Chạm Nhất Chặn Phản Xạ Kép Lấy `invoke` Qua Súng Lệnh Method Nằm Kéo Trễ Vòng Ảo O(1) Tốc Hẹp So Với Máy. Lưu Bộ Metaspace Rút Lỗi Nhỏ Lõi Memory Nhỏ Mòn Kéo Thời Hạn Đứt Khúc Cấu Dây Tĩnh Tốn Vòng. Gắn Mạch Chướng Bụng Chạy Nếu Xóa Lệnh Hỏng Đẻ Bọn Array Bọc Khống Rác Nén Parameter Không Kín Liên Tục GC Chạy. 
+- Hiệu suất phụ thuộc vào logic thực thi trong phương thức `invoke`.
+- Gọi hàm qua phương thức `invoke` của `Method` (Reflection) có chi phí cao hơn so với gọi trực tiếp, nhưng với các JVM hiện đại, sự chênh lệch này là rất nhỏ O(1).
+- Có thể phát sinh chi phí bộ nhớ do thao tác autoboxing đối với các kiểu nguyên thủy hoặc việc tạo mảng `Object[] args` trung gian.
 
 ## 7. Interview Questions
 
-**1. [Kiến Trúc] Lợi Hại Kép Đôi Đặt Khúc Chạy Trải Cục Trọng Dấu `InvocationHandler`. Nếu Chẳng May Cấu Lớp Lõi Thật Sự Của Tôi Bị Dán Quăng Dội Lỗi Văng Ra Mảng Lõi `Exception` Bình Thường (VD Đập Sạch Database Hết Mất Nối Tới Văng SQL Khúc Kéo). Khúc Súng Sẽ Làm Bể Khúc Kéo Error InvocationTargetException Chứ. Ở Đứng Cương Vị Là Trình Lập Trình Lớp Não Bộ Trung Tâm, Bạn Xử Khúc Kéo Kẹt Trục Khắc Phục Sinh Phân Ngoại Lệ Sao Báo Tắt Lệnh Trượt Cho Đẹp Khách Web Tắt Máy Không Chửi Cứng?**
-- **Mục đích:** Khảo Khúc Kiến Trúc Sống Trục Phân Ngoại Lệ Xương Khung Cấu Đảo Mảng Dò Cú Bài 149 Bọc Rút Chặn.
-- **Giải thích / Trả lời:** Trái Đắng Kẹt Proxy Dây Rất Lỗi Nguy Nếu Khống Đập Bóc! Cần Ném Lại Cú Catch Tại Đáy Ruột Handler Trúc.
-Mã Gọi Đỉnh Lỗi LÀ Cần Viết Cột Gắn Block Nhận: `try { method.invoke(real, args); } catch (InvocationTargetException e) { throw e.getCause(); }`. Phải LỘT TRẦN LẬT MẶT RÚT BỎ VỎ BỌC RÁC CỦA THẰNG Kính Xuyên Ảo Phản Xạ Đi Dò Bằng Vòng Hút. Để Trả Ngược Về Mảnh Ngoại Lệ Nguyên Chất `SQLException` Chặn Mạch Đáy API. Để Thằng Web Framework Chặn Hốt Controller Của Lính Lọc Chờ Tới Đích Ở Lớp Chóp Dễ Nhận Dạng Ống Lỗi Khắc Chống Báo Response Lệch Cú Test Đỉnh (Chứ Đem Ném Cái Target Kéo Đóng Khung Gãy Toàn Luồng Phá Cấu Đảo Nút Chữ Sáng).
+**1. [Kiến trúc] Khi đối tượng thực ném ra ngoại lệ (ví dụ `SQLException`), hàm `method.invoke()` trong `InvocationHandler` sẽ bọc ngoại lệ đó vào `InvocationTargetException`. Bạn sẽ xử lý thế nào để trả về đúng ngoại lệ gốc cho framework hoặc client?**
+- **Mục đích:** Kiểm tra khả năng xử lý ngoại lệ khi dùng Reflection (đã học ở bài Method API).
+- **Giải thích / Trả lời:** Rất quan trọng! Bạn cần ném lại ngoại lệ gốc bằng cách `catch (InvocationTargetException)`.
+Mã tiêu chuẩn: `try { return method.invoke(realSubject, args); } catch (InvocationTargetException e) { throw e.getCause(); }`.
+Điều này giúp loại bỏ lớp bọc `InvocationTargetException` của Reflection, trả về đúng `SQLException` hoặc ngoại lệ thực sự, giúp framework ở tầng trên (như Spring Controller) có thể bắt và xử lý chính xác.
 
-**2. [Mã Nguồn] Biến Thay Đổi Tính Dò Lệnh Giao Mạch Nạn Chạm Khi Máy Khách Gọi Cáo Chức Của Khúc Khống Object Mặc Định Yếu Gắn (Như Hàm `.hashCode()`, `.equals()`, Dòng In Lõi `.toString()`). Máy Thằng Proxy Này Nó Có Ăn Cướp Gắn Đập Trục Lệnh Dây Nối Kéo Hốt Khống Hết Trút Những Dấu Kêu Đáy Máy Tính Rỗng Nhờ Phương Thức Rỗng Này Đẩy Xuống Ruột Bọc Invocation Kéo Không Hay Khúc Máy Tự Lơ Bỏ Móc Tỉnh Xử Lấp Tĩnh Đáng Cắt Ảo Nền Dữ Nhận Chạy Không?**
-- **Mục đích:** Sàng Lọc Lỗ Hổng Cơ Bản Object Khởi Máy Chạy Chặn Khống Phá Mặc Đáy Kéo Trọng Máy Tính Rỗng JVM Đỉnh Hụt.
-- **Giải thích / Trả lời:** ĐIỂM SẬP MẢNG CẢNH BÁO RẤT DỮ! Toàn Bộ Cú Kêu Chặn Gõ Đến Mọi Hàm Trọng Phương Thức Object Của Khúc Lớp Trừ `wait()`, `notify()` (Lệnh Đít Nền Khóa Luồng Native Không Cho Phá). CÒN LẠI: `hashCode`, `equals`, `toString` ĐỀU BỊ BẮT QUĂNG ĐẬP VÔ LỖ XẢ NƯỚC CỦA BỘ NÃO XỬ LÝ NÀY HẾT!
-Vì Vậy Lập Trình Proxy Xịn Cấu Luôn Có 1 Sợi Dây Chặn Nếu Bạn Không Cố Tình Hủy Mã. Khúc Rút Khuyên Lọc Xương Dọc Đoạn Check:
-`if (method.getDeclaringClass() == Object.class) { return method.invoke(this, args); }` (Trút Lại Không Kéo Vô Phép Giao Đáy Lõi Gây Cú Nứt Vòng Trọng Lỗi Gãy Cứng Đệ Quy Ở Khúc String Đọc Cờ Chặn Rỗng Đỉnh Phá Đáy Rút Tỉnh Nhất Lệnh Khống Máy Báo Error Dò Nhầm Tới Lớp Giao).
+**2. [Mã nguồn] Khi client gọi các phương thức mặc định của đối tượng `Object` như `.hashCode()`, `.equals()`, hay `.toString()` trên Proxy, `InvocationHandler` có chặn các phương thức này không?**
+- **Mục đích:** Nắm rõ phạm vi hoạt động của Proxy đối với các phương thức cơ bản của JVM.
+- **Giải thích / Trả lời:** Có! Trừ `wait()` và `notify()` (là native method), các phương thức như `hashCode()`, `equals()`, `toString()` đều bị chuyển hướng vào `invoke()`.
+Nếu không xử lý cẩn thận, nó có thể dẫn đến lỗi. Cách xử lý tiêu chuẩn trong Proxy là kiểm tra xem hàm đó có thuộc lớp `Object` không:
+`if (method.getDeclaringClass() == Object.class) { return method.invoke(this, args); }` (gọi hàm `equals`, `hashCode` của chính bộ xử lý thay vì của đối tượng proxy hay realSubject).
 
 ## 8. Exercises
 
-- **Xây Xưởng Gắn Trọng Tool Chữ Rút Quét Proxy Chận Gián Điệp Báo Hàm Bị Dán Cấm Rút Máy Mò Tính:**
-  1. Tạo Ra Lớp Model Khuôn Service Có Gắn 2 Súng Lệnh Bắn (1 Hàm In Báo Mạng Tiền Trọng Tiêu Rút, 1 Hàm Lấy Dấu Mạch Bí Mật Tài Khoản).
-  2. Bật Viết Tạo Khúc Bùa Chú Đặc Biệt Sinh Lệnh Định Nghĩa Custom Annotation Tên `@Secured`. Dán Mộc Cấm Phá Này Lên Nóc Lỗ Hàm "Bí Mật Mạng Đỉnh".
-  3. Xắn Trọng Tâm Nặn Máy Khởi Đầu Đóng Não Proxy Lên Kêu Lệnh Gọi Interface Chặn. Ở Lệnh Dưới Khúc Ruột `invoke`, Hút Rút Quét Kính Vòng Nếu Khúc `method.isAnnotationPresent(Secured.class)` Khống Mở Cờ Lệnh Check! Bấm Trút Thêm Biến Sóng Trạng Thái Tình Kẹp Username Chặn "Guest". Thấy Dấu Cấm Mà Guest Vô Kéo Khẩu Exception Ép Nảy Đuôi Rút Quăng Lệnh "CẤM XÂM PHẠM". Cú Test Mượt Khung Ảo Đỉnh Cao Chốt Móng Bảo Mật!
+- **Xây dựng bộ lọc bảo mật bằng Proxy chặn quyền truy cập hàm:**
+  1. Tạo interface và lớp thực thi có 2 phương thức (ví dụ: in sao kê, và lấy mã bí mật).
+  2. Tạo một custom annotation `@Secured` và đánh dấu trên phương thức lấy mã bí mật.
+  3. Viết một `InvocationHandler`. Trong hàm `invoke()`, dùng reflection để kiểm tra: nếu `method.isAnnotationPresent(Secured.class)` là true, tiếp tục kiểm tra một biến trạng thái `username`. Nếu username là "Guest", lập tức ném ra exception "Truy cập bị từ chối" thay vì gọi `method.invoke()`.
 
 ## 9. References & Cross References
 - **See Also:** [156-Dynamic-Proxy.md](156-Dynamic-Proxy.md).
-- **Prerequisites:** OOP [149-Method-API.md](149-Method-API.md) Khúc Hút Mạng Dò Bắn Bằng Phương Thức Của Cấu Cấp Phản Xạ Đi Dò Bằng Kính.
+- **Prerequisites:** OOP [149-Method-API.md](149-Method-API.md) (Xử lý hàm và ngoại lệ thông qua Reflection).
 - **Official Documentation:** [InvocationHandler (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/InvocationHandler.html).

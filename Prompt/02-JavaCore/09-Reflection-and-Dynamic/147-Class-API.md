@@ -11,117 +11,117 @@ Java Version:
   - Java 9 (Deprecated `Class.newInstance()`)
 ```
 
-# 147 - Cửa Ngõ Vào Thế Giới Gương (Class API) (Bản Bách Khoa Toàn Thư)
+# 147 - Lớp Class trong Java (Class API)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Lớp **`java.lang.Class`** không chỉ dành riêng cho các Class (Lớp). Nó là Mẹ Của Vạn Vật. Nó chứa Cấu trúc của mọi thứ trong Java: Class, Interface, Enum, Mảng (Array), Kiểu Nguyên Thủy (int, boolean), và thậm chí cả chữ `void`!
-Khi Java khởi động, Máy ảo ngầm dựng lên 1 Đền Thờ các đối tượng `Class` này trong bộ nhớ Metaspace.
-Kết thúc bài học, bạn sẽ nắm trọn "3 Mật Chú" để Triệu Hồi Đối Tượng `Class` từ hư không, biết cách trích xuất Metadata (Siêu dữ liệu) cấu trúc của lớp, và xử lý cú gãy (Deprecated) lớn nhất của Java 9 về hàm Đẻ Con (`newInstance`).
+## 1. Learning Objective (Mục tiêu học tập)
+Lớp **`java.lang.Class`** không chỉ dành riêng cho các class (lớp). Nó là cơ sở của mọi kiểu dữ liệu trong Java. Nó chứa cấu trúc của mọi thứ: class, interface, enum, mảng (array), kiểu nguyên thủy (int, boolean), và thậm chí cả chữ `void`!
+Khi Java khởi động, máy ảo ngầm tạo ra các đối tượng `Class` này trong bộ nhớ Metaspace.
+Kết thúc bài học, bạn sẽ nắm trọn 3 cách để lấy đối tượng `Class`, biết cách trích xuất metadata (siêu dữ liệu) cấu trúc của lớp, và xử lý việc phương thức khởi tạo (`newInstance`) bị deprecated từ Java 9.
 
-## 2. Ba Mật Chú Triệu Hồi Cánh Cửa (Obtaining a Class Object)
+## 2. Ba cách lấy đối tượng Class (Obtaining a Class Object)
 
-Làm sao để lấy được Cái Đĩa Ghi Phim X-Quang (Biến `Class`) của 1 đối tượng? Có 3 Cách, dùng ở 3 Tình Huống Khác Nhau.
+Làm sao để lấy được đối tượng `Class` của một kiểu dữ liệu? Có 3 cách, dùng ở 3 tình huống khác nhau.
 
-### Cách 1: Gọi Trực Tiếp Từ Lớp (Compile-Time Safe)
-Dùng khi bạn ĐÃ BIẾT TÊN LỚP ĐÓ lúc Đang Gõ Code (Compile-time).
+### Cách 1: Gọi trực tiếp từ lớp (Compile-Time Safe)
+Dùng khi bạn đã biết tên lớp đó lúc viết code (compile-time).
 ```java
-// Cực kỳ An toàn, không quăng Lỗi. Báo ngay từ IDE nếu Gõ sai tên.
+// Cực kỳ an toàn, không báo lỗi. IDE sẽ báo lỗi ngay nếu gõ sai tên.
 Class<?> stringClass = String.class;
-Class<?> intClass = int.class; // Ngay cả Nguyên thủy cũng có Bản X-Quang!
+Class<?> intClass = int.class; // Ngay cả kiểu nguyên thủy cũng có đối tượng Class!
 Class<?> voidClass = void.class;
 ```
 
-### Cách 2: Gọi Từ 1 Thực Thể (Runtime Polymorphism)
-Dùng khi bạn Nắm Đang Cầm Trong Tay 1 Object, Nhưng Bạn Đang Nhận Nó Dưới Dạng Cha, Nên Mù Mờ Không Biết Lõi Thật Sự Nó Lớp Gì.
+### Cách 2: Gọi từ một đối tượng (Runtime Polymorphism)
+Dùng khi bạn đang có một đối tượng, nhưng đối tượng này được khai báo dưới dạng lớp cha hoặc interface, nên bạn cần biết lớp thực sự của nó lúc runtime.
 ```java
 Number n = new Integer(5); 
-// n Khai Báo Là Number. Nhưng Lõi Nó Thật Sự Là Integer.
+// n khai báo là Number. Nhưng kiểu thực sự của nó là Integer.
 Class<?> clazz = n.getClass(); 
 System.out.println(clazz.getName()); // In ra: java.lang.Integer
 ```
 
-### Cách 3: Ma Thuật Động (Dynamic Loading) - Tuyệt Kỹ Của JDBC
-Dùng khi bạn CHẲNG BIẾT TÊN LỚP cho tới khi Đọc Dữ Liệu Từ Khách Hàng hoặc Lấy từ File Config Nhập Lên!
+### Cách 3: Tải lớp động (Dynamic Loading) - Ứng dụng trong JDBC
+Dùng khi bạn không biết tên lớp cho tới khi đọc dữ liệu từ người dùng hoặc lấy từ file cấu hình!
 ```java
 try {
-    // Ép Hệ Thống Khởi Nạp (Load) Lớp Này Từ Chuỗi Chữ Text.
-    // Nếu Máy Ảo Tìm Không Thấy Lớp Nào Tên Đó Trong Kệ Thư Viện Sẽ Nổ Tung.
+    // Yêu cầu hệ thống tải lớp này từ chuỗi văn bản.
+    // Nếu máy ảo không tìm thấy lớp nào có tên đó trong classpath, nó sẽ ném ra ngoại lệ.
     Class<?> clazz = Class.forName("com.mysql.cj.jdbc.Driver");
 } catch (ClassNotFoundException e) {
-    System.out.println("Thiếu Driver MYSQL!");
+    System.out.println("Thiếu driver MySQL!");
 }
 ```
-*(Đây là chiêu kinh điển của JDBC Cũ để kéo Driver CSDL bằng cách Nạp Chữ Text config động!)*.
+*(Đây là cách kinh điển của các phiên bản JDBC cũ để nạp driver cơ sở dữ liệu bằng cách đọc chuỗi văn bản cấu hình động!)*.
 
-## 3. Trích Xuất Hồ Sơ Của Lớp (Extracting Metadata)
+## 3. Trích xuất thông tin của lớp (Extracting Metadata)
 
-Khi Đã Nắm Được Biến `Class`, Nó Cho Bạn Quyền Soi Xem Nguồn Gốc Tổ Tiên, Chân Nhận Diện Mọi Thứ:
+Khi đã có được đối tượng `Class`, bạn có thể xem xét thông tin cấu trúc của nó:
 
 ```java
 Class<?> clazz = HashMap.class;
 
-// Tên Khai Báo
-System.out.println("Tên Kèm Pakage (Mạng): " + clazz.getName()); // java.util.HashMap
-System.out.println("Tên Ngắn Gọn: " + clazz.getSimpleName()); // HashMap
+// Lấy tên
+System.out.println("Tên kèm package: " + clazz.getName()); // java.util.HashMap
+System.out.println("Tên ngắn gọn: " + clazz.getSimpleName()); // HashMap
 
-// Lục Vấn Danh Tính (Modifier - Lấy Trái Tim)
+// Lấy các modifier (public, abstract, final...)
 int modifiers = clazz.getModifiers();
-System.out.println("Có Public Không? " + Modifier.isPublic(modifiers));
-System.out.println("Có Abstract Không? " + Modifier.isAbstract(modifiers));
+System.out.println("Có phải public không? " + Modifier.isPublic(modifiers));
+System.out.println("Có phải abstract không? " + Modifier.isAbstract(modifiers));
 
-// Gia Phả (Phả Hệ)
-Class<?> superClazz = clazz.getSuperclass(); // Kéo Xem Cha Của Nó (AbstractMap)
-Class<?>[] interfaces = clazz.getInterfaces(); // Kéo Lên 1 Rổ Interfaces Đang Xài (Map, Cloneable...)
+// Hệ phân cấp kế thừa
+Class<?> superClazz = clazz.getSuperclass(); // Lấy lớp cha (AbstractMap)
+Class<?>[] interfaces = clazz.getInterfaces(); // Lấy mảng các interfaces đang triển khai (Map, Cloneable...)
 ```
 
-## 4. Ma Thuật Sinh Đẻ Không Cần Từ Khóa `new` (Instantiation)
+## 4. Khởi tạo đối tượng không cần từ khóa `new` (Instantiation)
 
-Bạn Đang Có Trong Tay Chữ Text Tên 1 Lớp Nằm Dưới Cấu Hình (`"com.project.MyService"`).
-Bạn Dùng Cách 3 Gọi Ra Biến `Class<?> clazz`. 
-Bây Giờ Khách Hàng Ép Bạn Sinh Ra 1 Object Sống Nhăn Của Cái Chữ Đó Cho Họ Sử Dụng Nhưng Không Chỗ Nào Được Xài Lệnh `new MyService()` (Vì Bạn Viết Khung Spring Đâu Có Biết Nó Sinh Cái Gì).
+Bạn đang có trong tay chuỗi văn bản chứa tên một lớp đọc từ cấu hình (`"com.project.MyService"`).
+Bạn dùng cách 3 để lấy ra đối tượng `Class<?> clazz`. 
+Bây giờ yêu cầu đặt ra là khởi tạo một đối tượng của lớp đó, nhưng không thể sử dụng lệnh `new MyService()` một cách trực tiếp (ví dụ: khi bạn viết một framework như Spring, framework không biết trước các lớp sẽ được sử dụng).
 
-**Kỷ Nguyên Cũ (Trước Java 9 - Tội Lỗi Văng Miểng Lỗ Hổng Báo Exception Ẩn):**
+**Trước Java 9:**
 ```java
-// Lỗi Thời, Bị Gạch Chéo Đỏ Khắp Nơi, Đừng Dùng!
+// Phương thức này đã bị deprecated, không nên dùng!
 Object obj = clazz.newInstance(); 
-// Cái Cấu Trúc Đẻ Này Tự Ngầm Móc Gọi Hàm Khởi Tạo Không Tham Số (Default Constructor).
-// Nếu Constructor Nó Ném Ngoại Lệ RuntimeException Tức Nổ Tung Ngầm Trong Máy... Khung Chờ Mắc Lỗi Ngang Cổ!
+// Cấu trúc này tự ngầm gọi constructor mặc định (không tham số).
+// Nếu constructor đó ném ra một ngoại lệ checked, nó có thể phá vỡ quy tắc kiểm tra ngoại lệ của Java tại compile-time, gây lỗi ngầm.
 ```
 
-**Kỷ Nguyên Trưởng Thành (Từ Java 9 Cứu Cánh):**
-Rẽ Hướng Giao Nhiệm Vụ Cho Khâu `Constructor` Lo Ép Sinh Trả Lỗi Hoàn Hảo Hơn Bằng Khối:
+**Từ Java 9 trở đi:**
+Cách chuẩn xác là thông qua API `Constructor` để việc xử lý ngoại lệ được rõ ràng hơn:
 ```java
-// Kỹ Năng Đỉnh Cao (Spring Dùng Hàng Ngày Ngầm Dưới):
+// Cách tiếp cận chuẩn xác (Spring cũng sử dụng cách này dưới background):
 Object obj = clazz.getDeclaredConstructor().newInstance();
-// Nếu Sống Trong Bẫy Sẽ Móc Ra Bọc Trọn Bằng Try-Catch Chuyên Dụng Tách Nhóm Trễ Dễ Bắt Mạch.
+// Nếu có lỗi xảy ra, nó sẽ ném ra InvocationTargetException, giúp bạn dễ dàng bọc và xử lý bằng khối try-catch.
 ```
 
 ## 5. Time & Space Complexity
-- Dùng Lệnh `Class.forName()` Sẽ Kéo Khởi Dậy Trục Tải Động Của Cỗ Máy Gắn Thêm Tính Lệnh Chặn Tốn CPU Tốc Phút Đấu Lần Đầu Tiên Máy Gọi, Sau Sẽ Đưa Vô Bảng Cache Trực Diện. Thời Gian O(1) Tìm Map Của ClassLoader Rất Cao Xong Lọc Ẩn. Tốn Ram Sinh Bộ Tĩnh (Kéo Class Chạy Kẹt Method Mảng Vùng Nhớ). Dùng Mồi Tận Lợi Ngược.
+- Việc sử dụng `Class.forName()` sẽ kích hoạt quá trình tải lớp (class loading). Lần đầu tiên gọi sẽ tốn thêm thời gian và CPU để đọc bytecode và nạp vào bộ nhớ. Sau đó, lớp được đưa vào bộ nhớ đệm (cache), nên các lần gọi sau có độ phức tạp thời gian là O(1) khi tra cứu trong classloader. Tuy nhiên, nó tốn thêm bộ nhớ tĩnh (Metaspace) để lưu trữ thông tin về lớp. Cần sử dụng hợp lý.
 
 ## 6. Interview Questions
 
-**1. [Kiến Trúc] Spring Framework Lưu Trữ Khai Báo Beans Trong Đáy Bằng Tên Mạch XML Cũ Kỹ `<bean id="..." class="com.xxx.DatabaseConnector" />`. Họ Lấy Ma Thuật Gì Đi Từ Chữ "com.xxx..." Mà Xây Lên Object Dịch Vụ Kết Nối Được Giới Code Thần Thánh Hóa Dependency Injection Cung Cấp Vậy?**
-- **Mục đích:** Sàng Lọc Kỹ Sư Có Hiểu Thật Tầng Đáy Đảo Code Xương Của Spring Container.
-- **Giải thích / Trả lời:** Điểm Gốc Mấu Chốt! Khi Spring Quét Nạp Tới Dòng XML (Hay Quét Nốt `@Component` Cũng Vậy Đều Ra Chữ String Lớp Mạng Gốc). Spring Bốc Cái String `"com.xxx..."` Đó Chạy Đập Trực Diện Vào API Phản Xạ Động Cốt **`Class.forName(tên_text)`** Ra Biến Kính `Class` X-Quang Tủy. Có Cái Trục Rồi, Spring Liên Tục Kêu 1 Vòng Trục Gọi Sinh Đẻ `clazz.getDeclaredConstructor().newInstance()` Ép Nhả Sinh Object Tươi Khống Không Khai Code Gốc Khớp Khít Với Kiểu Nào Chạy Được Trừ Báo Khuyết Chặn Nhau Lúc Boot! Vị Thần Diệu Cốt Đóng Trọn Quyền Thống Trị IoC Đó Gói Kín Bằng 2 Hàm Xương Động API Này.
+**1. [Kiến trúc] Spring Framework lưu trữ cấu hình các beans trong XML bằng cú pháp `<bean id="..." class="com.xxx.DatabaseConnector" />`. Làm thế nào từ chuỗi "com.xxx..." mà Spring có thể khởi tạo đối tượng và hỗ trợ Dependency Injection?**
+- **Mục đích:** Kiểm tra sự hiểu biết về nền tảng cốt lõi của Spring Container.
+- **Giải thích / Trả lời:** Điểm mấu chốt là khi Spring đọc file XML (hoặc quét các lớp được đánh dấu `@Component`), nó nhận được tên lớp dưới dạng chuỗi (string). Spring sử dụng chuỗi này gọi hàm Reflection API **`Class.forName(className)`** để lấy đối tượng `Class`. Từ đối tượng `Class` này, Spring sử dụng `clazz.getDeclaredConstructor().newInstance()` để khởi tạo đối tượng tại thời điểm runtime mà không cần code cứng (hardcode) lời gọi `new` trong mã nguồn. Toàn bộ cơ chế kiểm soát Inversion of Control (IoC) của Spring dựa vào hai API Reflection cốt lõi này.
 
-**2. [Mã Nguồn] Biến API Bị Gạch Chéo Rác `clazz.newInstance()` Đã Bị Java Trảm Tử Ở Thế Kỷ 9. Nó Tội Lỗi Gì Bị Ép Thay Thành Việc Chạy Xa Gọi Hàm Vòng Điểm Phức `clazz.getDeclaredConstructor().newInstance()` Chồng Kéo Dài Lê Thê Quá Vậy?**
-- **Mục đích:** Khảo Thuật Toán Khắc Sửa Báo Exception Lổ Hỏng Ngầm Trút Ngược.
-- **Giải thích / Trả lời:** Trái Đắng Lớn Báo Nạn Nằm Chỗ Hàm Mở Chéo Cũ Kia KÉM TRONG THAO TÁC CỨU CẤP Ngoại Lệ Bọc Động.
-Khi API Cũ Khởi Dậy Đẻ Object Gốc, Chặn Lại Xéo Điểm `new()` Ẩn Trong Hàm Khởi Tạo Không Kèm Nút Try Của Lớp. Lớp Tự Sinh Lỗi Ngoại Lệ Check Hoặc Kéo Rác Mất Nhấn Văng Lên Khớp Đầu Trên Khiến Trượt Luồng Unchecked Ngầm Tắt Máy Lặn. Kêu Trỏ Hàm Trưởng Gốc Bọc Qua Qua Khẩu Súng Đệm Của `Constructor` Xong Mới Gọi `newInstance` (Thì Ngoại Lệ Bọc Thống Kê Phân Rã Ngược Kéo Bằng Bộ Reflection Khẩu Trùm `InvocationTargetException` Bao Gói Rành Mạch Từng Vụn Rác Chặn Lại Điển Hình Gọn Gàng Sạch Báo Test Nhanh Tắt Trượt Trầm Luân Lỗi Xung Tự Diệt).
+**2. [Mã nguồn] Phương thức `clazz.newInstance()` đã bị deprecated ở Java 9. Vấn đề của phương thức này là gì và tại sao chúng ta phải thay thế nó bằng chuỗi gọi dài hơn `clazz.getDeclaredConstructor().newInstance()`?**
+- **Mục đích:** Kiểm tra khả năng hiểu biết về xử lý ngoại lệ trong Reflection.
+- **Giải thích / Trả lời:** Vấn đề chính của phương thức `clazz.newInstance()` cũ là ở cơ chế xử lý ngoại lệ. Phương thức cũ ngầm định gọi constructor không tham số, và nếu constructor đó ném ra một ngoại lệ checked, `newInstance()` sẽ ném thẳng ngoại lệ đó ra ngoài mà không yêu cầu người gọi phải bắt (catch) hoặc khai báo `throws` (bởi vì bản thân `newInstance()` chỉ khai báo ném ra `InstantiationException` và `IllegalAccessException`). Điều này phá vỡ cơ chế kiểm tra ngoại lệ checked của Java. 
+Việc gọi qua `Constructor.newInstance()` sẽ bọc bất kỳ ngoại lệ nào sinh ra từ constructor bên trong một lớp ngoại lệ khác có tên là `InvocationTargetException`. Điều này giúp hệ thống bắt và phân tách lỗi một cách tường minh, giữ nguyên vẹn quy tắc bắt ngoại lệ của ngôn ngữ.
 
-**3. [Thực Chiến] Em Gọi Tìm Danh Tánh 1 Cục Mảng 1 Chiều Primitive Bằng Code `int[].class.getName()`. Máy Java Trả Về Câu In Ra Màn Hình Một Cái Kết Quả Dấu Nhãn Chết Lỗi Văng Mặt Cục Trông Như Mã Morse Dị Hợm Trùng Hình `" [I "`. Em Chạy Hồi Hộp Thắc Mắc Lỗi Framework Gì Sinh Dấu Trục Mảng Bí Ám Ở Đây Anh Chỉ Cùng?**
-- **Mục đích:** Chặn Lỗi Hoang Mang Trục Hệ Thông Minh Format Độc Mảng Trả Ngược.
-- **Giải thích / Trả lời:** Java Không Bị Lỗi Sai, Chỉ Là Java Mật Ngữ Nhị Tạng Sâu! Chữ Mã Tên Của Array Nó Mang Dáng Vẻ JVM ByteCode Trục Mã. Ký Hiệu Đầu `[` Tượng Trưng Báo Khai Sinh Đây Đang Là Biến Kiểu Array Mảng Đều Đuôi. Ký Tự Phía Sau Cục Là Viết Tắt Kiểu Loại Gốc Bên Dưới Cắm Vào (`I` Nằm Sát Sườn Đứng Biểu Trưng Cho Chữ Viết Khống `int`, Nếu Boolean Gọi Trút Chữ Xưng Móc Là `Z` Chứ Không Có Tên Rõ). Nếu Bạn Tìm Mã Lớp Dạng Chữ Cứng Tượng Hình (Human Readable Dễ Nhìn) Đừng Đập Gõ Hàm `.getName()`, Cục Thay Đường Rút Trích Dễ Chịu Gọi **`.getSimpleName()`** Trút Cạn Vắt Ra Rõ Đẹp Dấu Cấu Tên Nhìn Đầy Góp Viết Chút Gọn Nhẹ Nhàng: `"int[]"` Khỏe Re Chặn Sự Sợ Hãi.
+**3. [Thực chiến] Khi lấy tên của một mảng kiểu nguyên thủy bằng đoạn mã `int[].class.getName()`, Java trả về kết quả dạng chuỗi `" [I "`. Tại sao kết quả lại có định dạng như vậy?**
+- **Mục đích:** Đánh giá hiểu biết về cách biểu diễn kiểu mảng trong Java (đặc tả JVM).
+- **Giải thích / Trả lời:** Đây không phải là lỗi. Đó là cách biểu diễn định dạng kiểu (Type Descriptor) của JVM bytecode. Ký tự `[` báo hiệu đây là một mảng một chiều. Ký tự phía sau biểu diễn kiểu dữ liệu của phần tử trong mảng: `I` là viết tắt của `int` (hoặc `Z` cho `boolean`, v.v...). Nếu muốn lấy tên lớp theo định dạng dễ đọc cho con người (human-readable), bạn nên thay phương thức `.getName()` bằng phương thức **`.getSimpleName()`**. Phương thức `.getSimpleName()` sẽ trả về kết quả là `"int[]"`, thân thiện hơn rất nhiều.
 
 ## 7. Exercises
 
-- **Công Máy Cấp Mã Động Tạo Thú Mới Lồng Sinh:**
-  1. Hãy Xây Class Trống `class ThienSu { public ThienSu() { System.out.println("Sống Xuống Trần!"); } }`. 
-  2. Bắt Gắn 1 Đầu Trục Phím Lệnh Chạy Kêu Tên Người Ta Vào Console Màn. Gõ Vô Chữ String: Dãy Tên Text Gốc Gắn Của Class `com.xxx.ThienSu`. Lấy Sóng Khởi Nhận Bằng `Scanner`.
-  3. Xắn Mã Class Của Trọng Đạo Rút: `Class.forName(chuoiText)` Xong Lệnh Tắt Gọi Cú Lót Nền Tạo Sinh. Khởi Dậy Trực Diện Dựa Trên Chữ Gọi Ép Ngay Hàm Sinh Trút Ra Chữ Thần Hiện Tướng Nhào Bể Khung Dù Main Bạn Lúc Boot Code Hoàn Toàn Chưa Từng Ép Gắn Lệnh `new ThienSu()` Bao Giờ Ngầm Tạo. Ma Thuật Rút Chấp Đi Chơi Tiết Code Tuyệt Đẹp Làm Trái Đất Gắn Thêm Component.
+- **Tạo đối tượng từ tên lớp động bằng Reflection:**
+  1. Hãy tạo một class `class User { public User() { System.out.println("User created!"); } }`.
+  2. Viết chương trình yêu cầu người dùng nhập vào một tên lớp từ bàn phím (sử dụng `Scanner`). Giả sử người dùng nhập tên đầy đủ của class `User` (ví dụ `com.example.User`).
+  3. Dùng đoạn mã `Class.forName(tên_lớp)` để lấy đối tượng `Class`, sau đó gọi phương thức khởi tạo (`newInstance()`) để tạo đối tượng `User` trực tiếp từ chuỗi nhập vào, mà không dùng từ khóa `new User()` trong phương thức main. 
 
 ## 8. References & Cross References
 - **See Also:** [146-Reflection.md](146-Reflection.md), [150-Constructor-API.md](150-Constructor-API.md).
-- **Prerequisites:** [09-ClassLoader.md](../01-Java-Foundation/09-ClassLoader.md) Nạp Class Chữ Text Động Liên Tuyến.
+- **Prerequisites:** [09-ClassLoader.md](../01-Java-Foundation/09-ClassLoader.md) (Tải lớp động).
 - **Official Documentation:** [Class (Oracle API Docs)](https://docs.oracle.com/javase/8/docs/api/java/lang/Class.html).

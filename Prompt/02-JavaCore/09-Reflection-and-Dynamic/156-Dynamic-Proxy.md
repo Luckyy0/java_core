@@ -11,88 +11,86 @@ Java Version:
   - Java 1.3
 ```
 
-# 156 - Kẻ Đóng Thế Hoàn Hảo (Dynamic Proxy) (Bản Bách Khoa Toàn Thư)
+# 156 - Dynamic Proxy (Đại diện động)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Làm thế nào mà Spring có thể biến 1 cái Hàm Lưu Dữ liệu bình thường thành 1 cái Hàm Có Khả Năng Tự Động Mở/Đóng Transaction (Giao dịch) chỉ bằng cách dán Dấu mộc `@Transactional` lên đầu? Hàm của bạn Không hề có dòng Code mở Transaction nào cả! 
-Đó là nhờ Ma Thuật **Dynamic Proxy (Đại Diện Động)**. Spring Không Cho Bọn Khách Hàng Gọi Trực Tiếp Vào Class Của Bạn Nữa, Nó Đem Giao Cho Khách Hàng 1 Kẻ Đóng Thế Gương Mặt Y Hệt Bạn. Mọi Hành Động Đều Đi Qua Kẻ Đó Để Bị Kiểm Soát.
-Kết thúc bài học, bạn sẽ hiểu được Cơ chế đẻ Class Tàng Hình lúc Runtime của `java.lang.reflect.Proxy`, Nắm được Nhược Điểm Chí Mạng của Proxy Gốc Java, và Hiểu thấu trái tim của Spring AOP (Aspect-Oriented Programming).
+## 1. Learning Objective (Mục tiêu học tập)
+Làm thế nào mà Spring có thể biến một hàm lưu dữ liệu bình thường thành một hàm có khả năng tự động mở/đóng transaction (giao dịch) chỉ bằng cách thêm annotation `@Transactional`? Hàm của bạn không hề có dòng code mở transaction nào cả! 
+Đó là nhờ cơ chế **Dynamic Proxy (Đại diện động)**. Spring không cho phép client gọi trực tiếp vào class của bạn nữa, mà nó cung cấp cho client một đối tượng proxy có giao diện (interface) y hệt. Mọi lời gọi hàm đều đi qua đối tượng proxy đó để được kiểm soát và xử lý thêm logic.
+Kết thúc bài học, bạn sẽ hiểu được cơ chế sinh class động lúc runtime của `java.lang.reflect.Proxy`, nắm được nhược điểm của proxy mặc định trong Java, và hiểu rõ cốt lõi của Spring AOP (Aspect-Oriented Programming).
 
-## 2. Kẻ Đóng Thế Là Gì? (The Proxy Pattern)
+## 2. Proxy Pattern là gì?
 
-Tưởng tượng Bạn là một **Ngôi Sao Điện Ảnh** (Real Object). Bạn có hàm `kyTen()`.
-Bạn thuê một **Người Quản Lý** (Proxy).
-Khách hàng muốn xin chữ ký Không Được Chạm Vào Bạn Nhé. Khách Hàng Gọi: `nguoiQuanLy.kyTen()`.
-Anh quản lý sẽ làm gì?
-1. Lấy 100 Đô la tiền phí. (Hành động chặn trước - Before Advice).
-2. Mang giấy vào phòng đưa cho Ngôi Sao thật sự Tự Ký Bút. (Gọi vào hàm Real Object).
-3. Gói Giấy Lại Bằng Vàng. (Hành động kẹp sau - After Advice).
-4. Giao giấy cho Khách Hàng.
+Tưởng tượng bạn là một **ngôi sao điện ảnh** (Real Object). Bạn có hàm `kyTen()`.
+Bạn thuê một **người quản lý** (Proxy).
+Khách hàng muốn xin chữ ký không được gặp trực tiếp bạn. Khách hàng sẽ gọi: `nguoiQuanLy.kyTen()`.
+Người quản lý sẽ thực hiện các bước sau:
+1. Thu phí dịch vụ (Hành động xử lý trước - Before Advice).
+2. Chuyển giấy cho ngôi sao thực sự ký tên (Gọi vào hàm của Real Object).
+3. Đóng gói giấy đã ký (Hành động xử lý sau - After Advice).
+4. Giao giấy cho khách hàng.
 
-**Hệ Quả Lớn Nhất:** Ngôi Sao KHÔNG CẦN BIẾT vụ thu tiền và bọc vàng. Ngôi Sao chỉ tập trung vào Logic Cốt Lõi là Ký Tên (Business Logic). Mọi việc Linh Tinh (Thu tiền, Mở Transaction, Check Phân Quyền) Quản Lý Lo Trọn!
+**Lợi ích lớn nhất:** Đối tượng thực (Real Object) không cần quan tâm đến các tác vụ phụ trợ (thu phí, đóng gói). Đối tượng thực chỉ tập trung vào logic cốt lõi (Business Logic) là ký tên. Các tác vụ chéo (Cross-cutting concerns) như mở transaction, kiểm tra phân quyền, ghi log sẽ do proxy đảm nhiệm toàn bộ.
 
-## 3. Chế Tạo Lớp Tàng Hình Lúc Runtime (`Proxy.newProxyInstance`)
+## 3. Khởi tạo Dynamic Proxy lúc runtime (`Proxy.newProxyInstance`)
 
-Để Máy Ảo Java Đẻ Ra Một Kẻ Đóng Thế (Không hề tồn tại File `.class` Dưới Đĩa), Bạn BẮT BUỘC Phải Báo Cáo Kẻ Đó Sẽ Hóa Trang Mang Gương Mặt Của **Interface** Nào.
-*LƯU Ý SINH TỬ: Java Dynamic Proxy Nguyên Bản CHỈ ĐÓNG THẾ ĐƯỢC CHO INTERFACE, Nó Bó Tay Phá Khóa Trước Class Cứng Tĩnh!*
+Để Java Virtual Machine (JVM) tạo ra một đối tượng proxy (không cần tồn tại file `.class` vật lý dưới đĩa), bạn bắt buộc phải chỉ định proxy đó sẽ triển khai **interface** nào.
+*Lưu ý quan trọng: Java Dynamic Proxy mặc định chỉ có thể tạo proxy cho các interface, không thể tạo proxy trực tiếp từ một class!*
 
 ```java
-// 1. Interface Giao Kèo Gương Mặt
+// 1. Interface định nghĩa các phương thức
 public interface NganHang {
     void chuyenTien();
 }
 
-// 2. Kẻ Chịu Cày Cuốc Thật Sự (Real Subject)
+// 2. Đối tượng thực tế xử lý logic cốt lõi (Real Subject)
 public class NganHangThucTe implements NganHang {
-    public void chuyenTien() { System.out.println("Đang Bơm Tiền..."); }
+    public void chuyenTien() { System.out.println("Đang xử lý chuyển tiền..."); }
 }
 ```
 
-**BẬT LÒ NẶN ĐÓNG THẾ ĐỘNG:**
+**Khởi tạo đối tượng proxy:**
 ```java
 NganHangThucTe realObj = new NganHangThucTe();
 
-// TRỤC NẶN CLASS TÀNG HÌNH (Giao Diên Y Hệt Real Object)
-NganHang keDongThe = (NganHang) Proxy.newProxyInstance(
-    // 1. ClassLoader Bơm Lên: Lấy Của Interface Này Khởi Chạy
+// TẠO ĐỐI TƯỢNG PROXY (Có cùng interface với đối tượng thực)
+NganHang proxyObj = (NganHang) Proxy.newProxyInstance(
+    // 1. ClassLoader dùng để load class proxy
     NganHang.class.getClassLoader(), 
     
-    // 2. Mảng Gương Mặt (Interfaces) Nó Cần Đeo Mặt Nạ
+    // 2. Mảng các interface mà proxy cần triển khai
     new Class<?>[] { NganHang.class }, 
     
-    // 3. BỘ NÃO XỬ LÝ (InvocationHandler) - Sẽ Học Kỹ Ở Bài Sau 157
+    // 3. InvocationHandler - Định nghĩa logic xử lý khi các phương thức trên proxy được gọi (Chi tiết ở bài 157)
     new InvocationHandler() {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-            System.out.println("GHI LOG: Chuẩn bị chuyển tiền Nhe Khách Mạng!"); // Bọc Trước
-            Object result = method.invoke(realObj, args); // Ép Kẻ Có Thật Chạy Cốt
-            System.out.println("GHI LOG: Lệnh Bơm Tiền Thành Công Tốt Nhất!"); // Bọc Sau
+            System.out.println("GHI LOG: Chuẩn bị chuyển tiền!"); // Xử lý trước (Before)
+            Object result = method.invoke(realObj, args); // Gọi phương thức của đối tượng thực
+            System.out.println("GHI LOG: Chuyển tiền thành công!"); // Xử lý sau (After)
             return result;
         }
     }
 );
 
-// Khách Gọi Vô Kẻ Đóng Thế Khúc Rỗng Báo Văng Code Chạy (Thực Chất Kéo Xuyên Kẹp Log):
-keDongThe.chuyenTien();
+// Khi client gọi phương thức trên proxy, InvocationHandler sẽ can thiệp vào quá trình thực thi:
+proxyObj.chuyenTien();
 ```
 
-## 4. Sự Bất Lực Khúc Kẻ Đóng Thế Java Lõi Cũ (Gặp CGLIB / ByteBuddy)
+## 4. Hạn chế của Java Dynamic Proxy mặc định và giải pháp CGLIB / ByteBuddy
 
-**Nhược Điểm Bị Chửi Nhiễu Nhất Của Công Cụ Mặc Định Mảng Proxy Này LÀ GÌ?**
-Nó Ép Buộc Kẻ Đứng Sau Lưng Phải Có Khai Khúc Interface. 
-Nếu Bạn Viết 1 Class Thẳng `UserService` Không Hiện Trạng Có Mảng Interface `IUserService` Nào Cả Trút Đáy Code Tối Thiểu. 
-Spring Mắc Lỗi Không Thể Nào Đẻ Ra Mặt Nạ Java Proxy Cho Nó Được Bằng Lõi Chạy Này. (Khách Gọi Gãy Máy Báo Bể Proxy ClassCastException Liền Nút Xoáy Văng).
+**Hạn chế lớn nhất của Java Dynamic Proxy mặc định là gì?**
+Nó yêu cầu đối tượng thực phải triển khai ít nhất một interface. 
+Nếu bạn định nghĩa một class `UserService` trực tiếp mà không có interface `IUserService` tương ứng, Java Dynamic Proxy không thể tạo ra đối tượng proxy cho class đó (có thể dẫn đến lỗi `ClassCastException` nếu cố gắng ép kiểu).
 
-**Hướng Khắc Phục Sinh Sôi Spring Trút Vách (CGLIB Chạm Đỉnh):**
-Để Bọc Transaction Cho 1 Lớp Cứng Trơ Chống Không Có Interface. Spring Bơm Vô Thư Viện **CGLIB** Hoặc **ByteBuddy**. 
-Thay Vì Đẻ Ra 1 Thằng Đóng Thế Núp Dưới Bóng Interface Y Hệt Bạn. CGLIB Tự Sinh Ra 1 File Lớp CON (SubClass) KẾ THỪA TRỰC TIẾP LỚP CỦA BẠN. Sau Đó Nó Dùng Búa Khóa Mảnh Đè Phá Cấu (Override) Hết Tất Cả Các Hàm Lại Mảng Bịt Vách Transaction Trượt Vòng Ngoài Rồi Mới Kéo Vào Thẳng Dòng Dưới! (Đỉnh Cao Rút Cấu Trúc Khối Sáng Tạo Sâu Trái Đất Kiến Tạo Ký Mạng Sinh Sôi Class Bằng Mã Nhị Phân Nén Động).
+**Giải pháp của Spring (Sử dụng CGLIB / ByteBuddy):**
+Để xử lý các proxy class không có interface, Spring sử dụng các thư viện như **CGLIB** hoặc **ByteBuddy**. 
+Thay vì tạo ra một proxy triển khai cùng interface, CGLIB sẽ tự động sinh ra một lớp con (subclass) kế thừa trực tiếp từ class của bạn lúc runtime. Sau đó, nó ghi đè (override) các phương thức cần thiết để chèn logic xử lý chéo (như transaction, logging) trước khi gọi phương thức gốc thông qua `super`. Kỹ thuật này dựa trên việc sinh mã bytecode động.
 
-*(Chú Ý Bẫy Báo Rớt Mạch: Nếu Hàm Của Lớp Bạn Gắn Chữ `final`, Thì Thằng Con CGLIB Không Thể Đè Hàm Bọn Nó Kế Thừa Gãy. Lúc Đóa Chữ @Transactional Phá Khóa Không Có Tác Dụng Vô Dấu Hàm Chết Đứt Đuôi!!)*
+*(Lưu ý: Nếu class hoặc phương thức của bạn được đánh dấu là `final`, CGLIB sẽ không thể kế thừa hoặc ghi đè được. Khi đó, các annotation như `@Transactional` sẽ không có tác dụng đối với phương thức này!)*
 
-## 5. Feign Client Chắn Code Không Lõi (Kẻ Lừa Đảo Ma Thuật Nhất Hệ Mặt Trời)
+## 5. Ứng dụng thực tế: Cơ chế của Feign Client
 
-Bạn Có Từng Thấy Thư Viện Dùng Đòi Spring Cloud Feign Không? 
-Bạn Chỉ Việc Khai 1 Cái Interface Đẹp. Gắn Khúc `@GetMapping("/api/user")`. Và Bạn GỌI HÀM NÓ Cứ Như Đúng Rồi Mà Không Hề Có Class Nào Thật Sự Implements Dòng Dưới Code Lõi Đáy Nó Sống Sao Cả?
+Khi làm việc với Spring Cloud Feign, bạn chỉ cần khai báo một interface và gắn các annotation như `@GetMapping("/api/user")`. Bạn có thể gọi phương thức đó một cách bình thường mặc dù không hề có class nào thực sự implement interface này. Tại sao lại như vậy?
 
 ```java
 @FeignClient(name = "user-service")
@@ -102,35 +100,39 @@ public interface UserClient {
 }
 ```
 
-Bởi Vì Nó Trút Proxy Nặn Ra Một Trục Đóng Thế TRẮNG TINH RỖNG. Bên Trong Bộ Não Khắc Trục Trống (InvocationHandler) Của Thằng Proxy. Nó Ghi Rút Kéo Logic Rằng: 
-- Khách Hỏi Hàm Tên Gì? (`getUser`) 
-- Lấy Chữ Chờ Param Rút Id Là Gì? (`123`) 
-- Quét Kính Chiếu Yêu Đọc Xem Mộc Chữ URL Dán Trục Tên Gì Báo Khúc? (`/users/{id}`)
--> Tự Động Kép Nối Cấu Lấy Máy Dịch URL Thay Ra Chữ Dọc Xong GỌI HÀM HTTP GET RestTemplate Phóng Dữ Liệu Gọi Sang Server Ảo Khác Đảo Về Nặng JSON! (Nó Vứt Bỏ Real Object Tôn Chỉ Luôn!). Quá Kinh Diễm Bậc Kỹ Nghệ Proxy!
+Đó là vì framework tạo ra một đối tượng proxy động cho interface này. Bên trong `InvocationHandler` của đối tượng proxy, nó chứa logic xử lý như sau:
+- Phương thức nào được gọi? (Ví dụ: `getUser`) 
+- Tham số truyền vào là gì? (Ví dụ: id = `123`) 
+- Annotation trên phương thức định nghĩa thông tin gì? (Ví dụ: `@GetMapping("/users/{id}")`)
+-> `InvocationHandler` sẽ tự động đọc các metadata này thông qua Reflection, xây dựng một HTTP request đầy đủ (như `/users/123`), gửi request đi bằng RestTemplate hoặc các HTTP client khác, sau đó nhận JSON trả về và map thành đối tượng. Ở đây không hề có đối tượng thực (Real Object) nào, proxy tự động xử lý toàn bộ quá trình giao tiếp mạng.
 
 ## 6. Time & Space Complexity
-- Cấp Bậc Giải Thuật Sinh Máy Bơm Mảng Đại Diện Phải Kéo Rút Mất Time Khoảng Từ Độ Gấp 1.5 - 3 Lần CPU Dòng Bọc Ép Trượt. (Thằng Khởi Call Kêu Kẻ Đóng Thế Mất 1 Chữ Trượt Bơm Gọi Invoke Phá Chặn Chống Ngược Đáy). Khoảng Lập Đầu Boot Khởi Cần Xây Mảng Vài Class Nén Nhị Tĩnh Kéo Ra Tồn Ram (Bọn Proxy Thường Lưu Cấu File Gen Sinh Ở Mảng Bộ Nhớ Metaspace Chứ Không Nằm Heap Cũ. Dùng Quá Tay Nhiều Sinh Lỗi Lệch Đỉnh OOM: Metaspace!).
+- Quá trình gọi qua proxy mất thời gian xử lý lớn hơn khoảng 1.5 - 3 lần so với gọi trực tiếp, do phải đi qua cơ chế Reflection và `InvocationHandler`. Tuy nhiên, overhead này là rất nhỏ trong môi trường thực tế.
+- Quá trình tạo class proxy diễn ra vào thời điểm ứng dụng khởi động (runtime bytecode generation) và các class sinh ra được lưu trong vùng nhớ Metaspace. Nếu lạm dụng việc tạo class động liên tục, có thể dẫn tới lỗi bộ nhớ `OutOfMemoryError: Metaspace`.
 
 ## 7. Interview Questions
 
-**1. [Kiến Trúc] Lỗi Font Tiếng Việc Đặt Khúc Chạy AOP Của Trái Spring Framework Cấp Báo Khởi Hàm Ảo (Self-Invocation Problem Nguy Kịch Mạch Chết Lệnh Đóng Gói Transaction): Bạn Có 1 Lớp `TaiKhoanService`. Chứa 2 Hàm `hamA()` Và `hamB()`. Cả 2 Đều Có Bùa Chặn `@Transactional`. Khúc Trong Code Lõi Của Thằng `hamA()` Nó Ghi Gọi Bức Cò Giao Sợi Kéo Yêu Cầu `this.hamB()`. Khi Khách Lướt Mạng Bóp Cò Hút `hamA()`, Tui Hỏi Hàm Phá B() Đó Nó Có Bị Bơm Khúc Khởi Transaction Chống Kẹt Hút Phục Trục Lần Đứt Không? Giải Thích Lý Chứa Mất Dấu Lỗi Bể Lõi Spring Cổ Điển Nhất Giới Lập Trình Này?**
-- **Mục đích:** Bắt Thóp Bệnh Lạm Dụng Vượt Khung Trục Khái Niệm Đa Hình Object Bơm Bọc Khống Gãy Proxy Cấu Chặn Lệnh String Rụng Trượt Đứt Mạch Rễ Lỗi Báo Văng Hụt Đáy Đụng Đóng!
-- **Giải thích / Trả lời:** HOÀN TOÀN KHÔNG BẬT TRANSACTION NÀO HẾT Ở HÀM B! 
-Khách Gõ Chạm Vô Lớp Đóng Thế Thằng Proxy, Thằng Proxy Thấy Bùa, Gõ Chặn Mở Transaction Cho Mảnh A. Sau Đó Dòng Chữ Nhảy Vô Máy Chủ Gọi Lõi Tươi Của Bạn Lớp Real `TaiKhoanService`. Từ Đây Trở Đi Bạn Nằm Sâu Ở Bên Dưới Thực Thể! Trong `hamA` Bạn Viết `this.hamB()`, Chữ Khóa Này LÀ CHÍNH THỰC THỂ CỦA BẠN GỌI KHÚC HÀM CỦA MÌNH CỤC! Thằng Gọi Nó Đã Bỏ Trốn Tuột Xuyên Qua Thằng Đóng Thế Bảo Vệ Báo Ngoài Cửa Rồi! Proxy Nằm Khóc Kéo Khúc Cửa Mất Dấu, Hàm B Không Xuyên Proxy Trút Mà Gọi Trực Mạch Thằng Lõi Trơn! Bug Chết Transaction Chặn Xóa Hụt Báo Cáo Không Cháy! Cú Lỗi Cổ Điển Kinh Vị Này Đập Đục Lỗ Phá Hỏng Mạng Của Hàng Ngàn Gà Spring. Cách Sửa Lành Là Ép Máy Dịch App Rút Call Ra Inject Lại Kêu Lại Kẻ Proxy Báo Vào Biến Field Nội Bộ Bắn Nhau.
+**1. [Kiến Trúc] Vấn đề gọi nội bộ trong Spring AOP (Self-Invocation Problem): Giả sử bạn có class `TaiKhoanService` chứa hai phương thức `hamA()` và `hamB()`. Cả hai đều được đánh dấu annotation `@Transactional`. Trong `hamA()`, bạn gọi `this.hamB()`. Khi client bên ngoài gọi `hamA()`, liệu logic transaction của `hamB()` có được áp dụng không? Giải thích tại sao?**
+- **Mục đích:** Kiểm tra hiểu biết về cách Spring AOP proxy hoạt động và những giới hạn của proxy khi gọi phương thức nội bộ (self-invocation).
+- **Giải thích / Trả lời:** Transaction của hàm B hoàn toàn không được kích hoạt! 
+Khi client gọi `hamA()`, họ đang gọi thông qua đối tượng proxy, do đó proxy sẽ mở transaction cho `hamA()`. Tuy nhiên, proxy sau đó sẽ gọi vào đối tượng thực (Real Object). Khi đoạn code thực thi trong đối tượng thực tới dòng `this.hamB()`, nó đang sử dụng trực tiếp đối tượng thực để gọi hàm B và không đi qua proxy nữa. Do đó, các tác vụ AOP (như `@Transactional`) gắn trên hàm B sẽ bị bỏ qua. 
+Để khắc phục, bạn có thể tách `hamB()` sang một service khác, hoặc tự inject chính proxy của `TaiKhoanService` vào bên trong nó thông qua `@Autowired` (mặc dù cách sau ít được khuyến khích vì thiết kế không tốt).
 
-**2. [Mã Nguồn] Biến API Bị Cảnh Cáo Ổ Khóa Của Kẻ Thế Lõi Khác CGLIB Vượt Mặt Proxy Rỗng Rút Gốc Lên Cao Bơm Lại Bị Dội Tắc Lỗi Nghẽn Tắt Điểm Sáng Trọng Với Tượng Object Đeo Dấu Chức Mảng Gì Bất Chấp Ở Đâu Rút Trục Thử Nhất? Kể Lệch Khúc Lệnh Mới?**
-- **Mục đích:** Khảo Khúc Kiến Trúc Dấu Dội Vách Vô Hồn Lỗ Cấp Bất Bại Nền Tảng Cấu Sinh Đẻ Bọc CGLIB Không Lỗi Tảng!
-- **Giải thích / Trả lời:** Điểm Chết Hụt Nằm Phía Việc Subclass! Mảng Trút CGLIB Đè Tạo Kế Thừa. Nên Thằng CGLIB Rất Khinh Thường Trái Bức Tường Code Của Các Đứa Đeo Dấu Lệnh `final`. Lệnh Cuối Khúc Kéo Cha Khống Báo Con Kế Thừa Gây Chướng Kéo Gãy Mạch Gốc Tủy Ngăn Cắt. Gặp Lớp Xương Final CGLIB Sụp Khóc Thét Không Đẻ Con Thế Mạng Đè Bọc Được Báo Lỗi Khúc Tù Trưởng Trút Quăng Chạy Máy Mới Chết Mịt. Tiếp Đến Là Cáo `private`. Hàm Dấu Giao Diện Nào Code Rỗng Trút Biến Chặn Rút Lắp Code Vô Lõi Private, Thằng Con CGLIB Chạy Lớp Báo Không Mò Đáy Tới Ngọn Ép Khởi Phương Thức Hàm Cha Phá Được -> Lơ Nhịp Đi Code! Proxy Đi Cà Thọt Khúc Này Đều Rất Nguy Hiểm Rụng Bùa Cấm Nạp Data Ngược Tĩnh Trọng Chặn Hoạt Động.
+**2. [Mã Nguồn] Hạn chế của CGLIB proxy khi so sánh với interface-based proxy là gì? Những từ khóa nào trong Java sẽ làm CGLIB thất bại?**
+- **Mục đích:** Kiểm tra sự hiểu biết sâu sắc về kỹ thuật kế thừa subclass trong CGLIB và các ràng buộc khi làm việc với class.
+- **Giải thích / Trả lời:** Hạn chế lớn nhất của CGLIB đến từ việc nó dựa vào tính kế thừa (subclass) để ghi đè (override) các phương thức. Do đó:
+  1. Từ khóa `final`: Nếu class hoặc phương thức được đánh dấu là `final`, CGLIB sẽ không thể kế thừa hoặc ghi đè, làm vô hiệu hóa AOP trên các phương thức này.
+  2. Access modifier `private`: Các phương thức `private` chỉ có thể truy cập nội bộ, lớp con do CGLIB sinh ra không thể override các phương thức này. Các annotation như `@Transactional` sẽ không có tác dụng trên phương thức `private`.
 
 ## 8. Exercises
 
-- **Máy Bơm Dữ Liệu Tự Động Kẹp Bảo Mật Đo Thời Gian Giao Chuyển (Timer Proxy Sinh Hàm Giấu):**
-  1. Tạo Ra Lớp Model Khuôn Gốc Tên `ThuatToanTien` Kế Thừa Interface Dấu Chữ `TinhToan`. Trong Đáy Chứa 1 Khúc Trọng Ngủ Cũ Sleep Nhảy (Giả Giao Khách Phức Tạp Chậm Mất 2 Giây Hồi Mới Lần 2 Kéo Chạy Code Xong Tới).
-  2. Tại Khúc Mảnh Code Build Bật Tạo Mảng Proxy Rút Sinh Khởi Đầu.
-  3. Viết Bộ Não Xử Lý Nhồi Kẹp Bọc Dấu: Kéo Lệnh Timer Đo Thời Gian Bắt Đầu Lần Đầu Trước Lúc Hàm Invoke Bọn Chạy Mã Báo Gọi (System.nanoTime), Trút Giao Xong Hàm Chấm Cuối Rút Nhịp Máu Tính Báo Trừ In Console Thời Lượng Của Dòng Vượt Chậm Kéo Chậm Code Code Khống.
-  4. Lệnh Trút Lặng Đáy Báo Gọi Nạp Gọi Proxy Vào Tươi Rõ Trút Mã Sẽ Tự Bật Lò In Kẹp Không Chạm Tới Phá Đáy Lõi Giao Cốt Mạch Code Ban Đầu Mất Công Nhét Timer Tràn Rác Sạch Báo Test Tới Vấn Đề Gắn Lọc Tuyệt Mĩ O(1) Tool Chặn!
+- **Tự động đo thời gian thực thi phương thức bằng Proxy:**
+  1. Tạo lớp `ThuatToanTien` implement interface `TinhToan`. Trong phương thức tính toán, sử dụng `Thread.sleep(2000)` để mô phỏng một tác vụ xử lý tốn nhiều thời gian.
+  2. Viết logic sử dụng `Proxy.newProxyInstance` để sinh ra đối tượng proxy cho interface `TinhToan`.
+  3. Xây dựng logic bên trong `InvocationHandler`: Gọi `System.nanoTime()` hoặc `System.currentTimeMillis()` trước khi gọi `method.invoke(...)`, sau đó tính toán sự chênh lệch thời gian sau khi hàm hoàn tất và in ra console.
+  4. Xác nhận rằng việc tính toán thời gian thực thi hoàn toàn tách rời khỏi logic kinh doanh cốt lõi bên trong lớp `ThuatToanTien`.
 
 ## 9. References & Cross References
 - **See Also:** [157-InvocationHandler.md](157-InvocationHandler.md).
-- **Prerequisites:** Sự Am Hiểu Chắn Chắc Chướng Ngại Phân Luồng Đỉnh Giao Bộ Đệm Phản Xạ [149-Method-API.md](149-Method-API.md).
+- **Prerequisites:** Nắm vững kiến thức về Reflection thông qua [149-Method-API.md](149-Method-API.md).
 - **Official Documentation:** [Dynamic Proxy Classes (Oracle)](https://docs.oracle.com/javase/8/docs/technotes/guides/reflection/proxy.html).
