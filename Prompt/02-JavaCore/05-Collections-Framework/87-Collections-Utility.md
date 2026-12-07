@@ -1,199 +1,162 @@
-```yaml
-Difficulty: Basic
-Prerequisites:
-  - Collection Interface
-  - Java Static Methods
-  - Wrapper Pattern
-Estimated Reading Time: 45 min
-Estimated Practice Time: 30 min
-Interview Frequency: Medium
-Production Importance: Extremely High (Tiện ích Gắn liền với Mọi thao tác List/Map)
-Java Version:
-  - 1.2
-```
+# Lớp tiện ích `Collections` (`java.util.Collections`)
 
-# 87 - Lớp Tiện Ích Thần Thánh (Collections Utility) (Bản Bách Khoa Toàn Thư)
+> **Mức độ:** Cơ bản đến Trung cấp | **Phiên bản Java:** Java 1.2+ (tối ưu với factory methods Java 9–10 và `Sequenced*` wrappers ở Java 21 LTS)
 
-## 1. Purpose & Design Motivation
-Khi thiết kế hệ sinh thái Collection. Có những thuật toán Mang Tính Cốt Lõi Toán Học, như: **Sắp Xếp (Sort), Đảo Ngược (Reverse), Trộn Ngẫu Nhiên (Shuffle), Chặt Nhị Phân (Binary Search)**. 
-**Động lực thiết kế:** Oracle quyết định KHÔNG NHÉT các thuật toán này trực tiếp vào class `ArrayList` hay `LinkedList`. Vì nếu nhét, các Class con sẽ phải tự viết lại Code thuật toán, sinh ra mã lặp (Code Duplication) rác rưởi khổng lồ.
-Thay vào đó, họ tạo ra **Một Lớp Kho Vũ Khí Tĩnh - `java.util.Collections`** (Chú ý có chữ 's'). Tất cả các hàm đều là `static`. Bạn quăng bất cứ cái List, Set, hay Map nào vào đó, Lớp tiện ích này sẽ xào nấu và nhả lại kết quả. Cực kỳ Đa Hình và Dùng Chung.
+---
 
-## 2. Inheritance Hierarchy & Interfaces
+## 1. Tổng quan và bài toán cốt lõi
+
+`java.util.Collections` là một lớp tiện ích thuần túy (`Utility Class`) toàn bộ chứa các phương thức `static`, không thể khởi tạo đối tượng (`private Collections() {}`). Đừng nhầm lẫn giữa `Collection` (interface gốc của các cấu trúc dữ liệu tập hợp) và `Collections` (bộ công cụ thao tác thuật toán và lớp bọc bảo vệ cho tập hợp).
+
+Các nhóm chức năng chính mà `Collections` cung cấp:
+1. **Thuật toán thao tác tại chỗ:** Sắp xếp (`sort`), tìm kiếm nhị phân (`binarySearch`), đảo ngược (`reverse`), xáo trộn ngẫu nhiên (`shuffle`), hoán vị (`swap`), tìm cực trị (`min`, `max`).
+2. **Các lớp bọc bảo vệ (Wrappers / Decorators):** Tạo góc nhìn chỉ đọc (`unmodifiable*`), đồng bộ hóa (`synchronized*`), kiểm tra kiểu động (`checked*`).
+3. **Các tập hợp đặc biệt gọn nhẹ:** Tập hợp rỗng chia sẻ dùng chung (`emptyList`, `emptySet`, `emptyMap`), tập hợp đúng 1 phần tử (`singletonList`, `singleton`, `singletonMap`).
+
+---
+
+## 2. Phân tích cơ chế nội tại và các phương thức trọng yếu
+
+### 2.1. Thuật toán sắp xếp và tìm kiếm
 
 ```java
-public class Collections {
-    // Kẻ nào dám New class này sẽ bị chém đầu!
-    private Collections() {}
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+List<Integer> numbers = new ArrayList<>(List.of(40, 10, 30, 20, 50));
+
+// 1. sort(): Từ Java 7+, ủy quyền cho List.sort() dùng thuật toán Timsort
+// (kết hợp Merge Sort và Insertion Sort, độ phức tạp O(N log N) ổn định)
+Collections.sort(numbers); // [10, 20, 30, 40, 50]
+
+// 2. binarySearch(): Yêu cầu danh sách ĐÃ SẮP XẾP TĂNG DẦN theo cùng tiêu chí
+// Nếu không thấy phần tử, trả về giá trị âm: (-(insertion point) - 1)
+int idx = Collections.binarySearch(numbers, 30);     // 2
+int missing = Collections.binarySearch(numbers, 25); // -(2) - 1 = -3
+```
+
+**Lưu ý tối ưu cho `LinkedList` trong `binarySearch`:**
+Bên trong `Collections.binarySearch(list, key)`, JDK kiểm tra `if (list instanceof RandomAccess || list.size() < BINARYSEARCH_THRESHOLD)`:
+- Nếu danh sách triển khai marker interface `RandomAccess` (như `ArrayList`), thuật toán truy cập theo chỉ số `list.get(mid)` trong $O(1)$ nên tổng chi phí đạt $O(\log N)$.
+- Nếu truyền vào `LinkedList` lớn (không có `RandomAccess`), `Collections.binarySearch` chuyển sang duyệt tuần tự bằng `ListIterator` (`iteratorBinarySearch`), số bước so sánh vẫn là $O(\log N)$ nhưng số bước di chuyển con trỏ trên danh sách liên kết là $O(N)$ — tránh được thảm họa $O(N \log N)$ nếu gọi `get(mid)` ngây thơ, nhưng vẫn kém xa `ArrayList`.
+
+### 2.2. Các thao tác biến đổi (`reverse`, `shuffle`, `rotate`)
+
+```java
+Collections.reverse(numbers); // Đảo ngược danh sách tại chỗ trong O(N)
+Collections.shuffle(numbers); // Xáo trộn đồng đều bằng thuật toán Fisher-Yates trong O(N)
+Collections.rotate(numbers, 2); // Xoay vòng các phần tử sang phải 2 vị trí
+```
+
+### 2.3. Lớp bọc bảo vệ: `unmodifiable*` vs `List.of` / `List.copyOf`
+
+Điểm rất dễ gây bug khi dùng `Collections.unmodifiableList(sourceList)` là phương thức này **không tạo bản sao độc lập**, mà chỉ tạo một **góc nhìn chỉ đọc (read-through unmodifiable view)** bọc lấy `sourceList`:
+
+```java
+List<String> backingList = new ArrayList<>(List.of("Java", "Spring"));
+List<String> unmodifiableView = Collections.unmodifiableList(backingList);
+
+// unmodifiableView.add("Kafka"); // -> Ném UnsupportedOperationException
+
+// BẪY NGẦM: Thay đổi backingList vẫn làm unmodifiableView thay đổi theo!
+backingList.add("Kafka");
+System.out.println(unmodifiableView); // [Java, Spring, Kafka]
+```
+
+**Tiến hóa từ Java 9 đến Java 21 LTS:**
+- **Java 9 (`List.of`, `Set.of`, `Map.of`):** Tạo tập hợp **bất biến thực sự (unmodifiable & detached)**, không cho phép `null`, không có danh sách nền bên dưới để bị sửa lén.
+- **Java 10 (`List.copyOf`, `Set.copyOf`, `Map.copyOf`):** Tạo bản sao bất biến độc lập từ một collection có sẵn (nếu nguồn đã là tập hợp bất biến từ `List.of` thì trả về chính nó không tốn thêm bộ nhớ copy).
+- **Java 21 LTS (JEP 431):** Bổ sung `Collections.unmodifiableSequencedCollection(...)`, `unmodifiableSequencedSet(...)`, và `unmodifiableSequencedMap(...)` nhằm giữ nguyên giao diện `Sequenced*` khi bọc chỉ đọc.
+
+### 2.4. Tập hợp rỗng và tập hợp một phần tử (`emptyList`, `singletonList`)
+
+```java
+// Trả về danh sách rỗng bất biến chuẩn khi hàm không có dữ liệu (tránh trả về null)
+public List<String> findTags(long articleId) {
+    if (articleId <= 0) {
+        return Collections.emptyList(); // Dùng chung 1 singleton rỗng, 0 tốn bộ nhớ mới
+    }
+    return List.of("java", "collections");
+}
+
+// Tập hợp gọn chỉ chứa đúng 1 phần tử (rất tiện truyền vào API nhận Collection như removeAll)
+List<String> single = Collections.singletonList("ADMIN");
+```
+
+### 2.5. Lớp bọc đồng bộ hóa (`synchronizedList`, `synchronizedMap`)
+
+```java
+List<String> syncList = Collections.synchronizedList(new ArrayList<>());
+
+// CẨN TRỌNG: Từng lệnh đơn (add/get) được khóa bằng mutex, nhưng DUYỆT BẰNG ITERATOR vẫn KHÔNG an toàn
+// nếu không tự bọc khối synchronized thủ công bên ngoài!
+synchronized (syncList) {
+    for (String item : syncList) {
+        System.out.println(item);
+    }
 }
 ```
-Thiết kế Design Pattern kinh điển: **Utility Class**. Không Kế thừa ai. Khóa Constructor thành `private`. Tràn ngập 100% `public static` methods. 
-
-## 3. Internal Data Structure & Memory Analysis
-
-Không có Cấu Trúc Dữ Liệu! Lớp này KHÔNG chứa Data (Không có biến state).
-Tuy nhiên, nó chứa bên trong nó **Hàng Chục Cấu Trúc Lớp Bọc Ẩn (Hidden Wrapper Classes)** rất tàn nhẫn. Điển hình:
-- `SynchronizedCollection`: Khóa bọc đa luồng.
-- `UnmodifiableCollection`: Khóa bọc đóng băng Đọc Only.
-Các class này bao bọc Collection gốc của bạn, thay đổi luồng thực thi hàm `add` (ví dụ văng Lỗi nếu gọi Add vào mảng Unmodifiable).
 
 ---
 
-## 4. Comprehensive Initialization Rules (Các cách khởi tạo)
+## 3. So sánh các chiến lược tạo tập hợp chỉ đọc / an toàn
 
-CẤM KHỞI TẠO.
-- Lỗi biên dịch: `Collections c = new Collections();` (Văng lỗi Private Constructor).
-- Cách dùng: Gọi Thẳng Tên Hàm: `Collections.sort(list);`
-
----
-
-## 5. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
-
-Lớp này có Hơn 70 Hàm! Nhưng Deep Dive tập trung vào 5 Trụ Cột Tối Quan Trọng.
-
-### 5.1. Nhóm Thuật Toán Toán Học Lõi (Algorithms)
-
-#### 🔥 Deep Dive: `void sort(List<T> list)`
-- **Signature:** `public static <T extends Comparable<? super T>> void sort(List<T> list)`
-- **Purpose:** Sắp xếp Mảng Danh Sách tăng dần theo bảng chữ cái / con số.
-- **Parameters:** `list` (Phải chứa phần tử đã cài Comparable, hoặc truyền thêm Comparator).
-- **Return Value:** `void` (Nó sửa trực tiếp Tọa Độ trên cái list bạn đưa vào).
-- **Exceptions:** `ClassCastException` (Nếu phần tử rác rưởi không so sánh được). `UnsupportedOperationException` (Nếu List bị Đóng Băng).
-- **Time Complexity:** **O(N log N)**. (Thuật toán Timsort - Trộn lai giữa MergeSort và InsertionSort siêu đỉnh).
-- **Space Complexity:** O(N) (Phải cấp mảng phụ để ghép mảng).
-- **Memory Impact:** Tốn RAM tạm thời lúc đang Chạy Sort.
-- **Thread Safety:** KHÔNG. Cấm luồng khác Đọc List lúc đang Sort.
-- **Execution Flow:** 
-  1. Trích xuất Array phẳng từ List gốc (Để chạy trên Array cho tốc độ O(1) Cache hit).
-  2. Băm Array vào máy chém `Arrays.sort()`. (Thuật toán Timsort: Dò các Đoạn đã tự Sort Sẵn, Gom Khối, Trộn lồng vào nhau).
-  3. Lặp ngược Array đẩy lại tọa độ cắm vào List gốc.
-- **Java Code Example:**
-  ```java
-  List<Integer> ds = Arrays.asList(5, 1, 9);
-  Collections.sort(ds); // Kết quả mảng gốc bị sửa thành: 1, 5, 9
-  ```
-
-#### 🔥 Deep Dive: `int binarySearch(List<? extends Comparable<? super T>> list, T key)`
-- **Signature:** `public static int binarySearch(...)`
-- **Purpose:** Thuật Toán Chặt Đôi Tìm Kiếm Nhanh. BẮT BUỘC MẢNG PHẢI ĐƯỢC SORT TRƯỚC!
-- **Return Value:** `Vị trí Index` nếu Trúng. `SỐ ÂM (-(insertion point) - 1)` nếu Trượt.
-- **Time Complexity:** 
-  - **O(log N)**: Nếu List là `ArrayList` (Mảng thẳng). (Phần chia đôi nhảy cóc cực nhanh).
-  - **O(N)**: Bẫy Sập! Nếu List là `LinkedList` (Xích Mềm). Phải bò lê bò lết từng sợi dây chuyền để lết tới Khúc Giữa, mất 1 vạn năm CPU. Thuật toán tự phát hiện List Khùng này và xài Linear lặp For.
-
-#### 🔥 Deep Dive: `void reverse(List<?> list)`
-- **Signature:** `public static void reverse(List<?> list)`
-- **Purpose:** Đảo ngược Vị Trí Đầu-Đuôi mảng (Không phải Sort Z-A, mà lật ngược Khung Mảng).
-- **Time Complexity:** **O(N)** (Chỉ mất nửa N/2 bước Swap hoán đổi vị trí đối xứng).
-
-#### 🔥 Deep Dive: `void shuffle(List<?> list)`
-- **Signature:** `public static void shuffle(List<?> list)`
-- **Purpose:** Trộn bài, Xáo Trộn Ngẫu Nhiên Mảng (Hệ thống Xổ số / Cờ Bạc).
-- **Time Complexity:** **O(N)**.
-- **Execution Flow:** Xài cỗ máy Lấy Số Ngẫu Nhiên ảo (Fisher-Yates Shuffle). Bốc ngược từ Khúc Cuối, Đổi chỗ ngẫu nhiên với Khúc Đầu. Không sinh lỗi trùng rớt tỷ lệ. Đều tăm tắp.
+| Cách tạo | Thay đổi qua biến trả về | Thay đổi qua list gốc ảnh hưởng? | Cho phép phần tử `null` | Phiên bản Java |
+| :--- | :--- | :--- | :--- | :--- |
+| `Collections.unmodifiableList(list)` | Ném `UnsupportedOperationException` | **Có** (chỉ là view) | Tùy list gốc | Java 1.2+ |
+| `Arrays.asList(a, b)` | Chặn `add`/`remove`, **cho phép `set(i, x)`** | **Có** (liên kết mảng gốc) | Có | Java 1.2+ |
+| `List.of(a, b)` | Ném `UnsupportedOperationException` | Không (độc lập hoàn toàn) | **Không** (ném `NullPointerException`) | Java 9+ |
+| `List.copyOf(list)` | Ném `UnsupportedOperationException` | Không (sao chép phòng thủ) | **Không** (ném `NullPointerException`) | Java 10+ |
 
 ---
 
-### 5.2. Nhóm Bọc Khóa Băng Giáp (Wrappers)
+## 4. Câu hỏi phỏng vấn (Interview Questions)
 
-Đây là Bí Mật của Java. Biến Hóa Khôn Lường.
+### Câu hỏi 1: `Collections.sort()` sử dụng thuật toán gì và vì sao Java chọn thuật toán đó thay vì Quicksort?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về tính ổn định sắp xếp (stability), độ phức tạp trường hợp xấu nhất và bản chất dữ liệu thực tế.
+- **Giải thích / Trả lời:** Với tập hợp đối tượng (`List<T>` / `Object[]`), JDK sử dụng **Timsort** (từ Java 7+, thay thế Merge Sort thuần trước đó), độ phức tạp $O(N \log N)$ ở trường hợp trung bình lẫn xấu nhất, và đạt tới $O(N)$ nếu dữ liệu đã có sẵn các đoạn được sắp xếp tự nhiên (runs). Java dùng Dual-Pivot Quicksort cho mảng nguyên thủy (`int[]`, `double[]`) vì không quan tâm tới tính ổn định khi hai số `5` và `5` giống nhau hoàn toàn, còn đối với đối tượng tham chiếu, chuẩn API Java bắt buộc sắp xếp phải **ổn định (stable)** để giữ nguyên thứ tự tương đối của các phần tử bằng nhau theo khóa phụ — điều Quicksort không đảm bảo nếu không tốn thêm chi phí đáng kể.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời `Collections.sort()` dùng Quicksort cho mọi kiểu dữ liệu.
+- **Điểm cộng:** Chỉ rõ chi phí đánh đổi bộ nhớ tạm của Timsort có thể lên tới $O(N)$ (hoặc $N/2$ tham chiếu tạm tùy pha merge) để đổi lấy tính ổn định và tốc độ cao trên dữ liệu thực tế đã bán sắp xếp.
 
-#### 🔥 Deep Dive: `List<T> unmodifiableList(List<? extends T> list)`
-- **Signature:** `public static List<T> unmodifiableList(List<? extends T> list)`
-- **Purpose:** Mặc Áo Giáp Đóng Băng cho mảng. Chống bọn Phá Hoại.
-- **Return Value:** Trả về Lớp Vỏ Mới.
-- **Execution Flow:** 
-  Hàm này trả về 1 Class ẩn tên là `UnmodifiableList`. Cái Class Ẩn này nó Ghi Đè (Override) Cắm Cờ Đỏ Lên Toàn Bộ Hàm `add()`, `remove()`, `set()`. 
-  Cứ gọi là Ném Lỗi `UnsupportedOperationException`. CÒN Các Hàm Đọc `get()`, nó Trỏ Xuyên Tâm xuống List Gốc của Bố để lấy dữ liệu.
-- **Source Code Analysis:** Chú ý: Bất Bại chỉ là "Lớp Vỏ". Lõi Vật Lý Vẫn Là Mảng Gốc. Nếu Thằng Bố tự lấy Mảng Gốc chọc tay Sửa Data. Thì Thằng Thừa Kế Lớp Vỏ Đọc Kháng Cũng Bị Lây Sự Sửa Đổi Đó! (Read-Through). Bất biến giả cầy.
+### Câu hỏi 2: Tại sao các phương thức tìm kiếm của dịch vụ nên trả về `Collections.emptyList()` hoặc `List.of()` thay vì trả về `null`?
+- **Mục đích của câu hỏi:** Kiểm tra tư duy thiết kế API phòng thủ (Defensive API Design) giúp giảm `NullPointerException`.
+- **Giải thích / Trả lời:** Trả về `null` buộc mọi nơi gọi hàm đều phải nhớ kiểm tra `if (result != null)` trước khi lặp `for (var item : result)` hoặc mở `.stream()`. Nếu quên một chỗ duy nhất, ứng dụng sập với `NullPointerException`. Trong khi đó `Collections.emptyList()` (hay `List.of()` trên Java 9+) đều trả về tham chiếu tới một đối tượng hằng tĩnh có sẵn trong JDK, **không tốn thêm chi phí cấp phát bộ nhớ trên Heap**, và bên gọi lặp qua ngay an toàn với 0 phần tử.
+- **Sai lầm hay gặp (Điểm trừ):** Lo ngại rằng trả về danh sách rỗng làm tốn bộ nhớ mỗi lần gọi hàm (không biết chúng là singleton tĩnh bất biến).
+- **Điểm cộng:** Phân biệt rõ: nếu hàm có hợp đồng "có thể không tồn tại thực thể" (tìm theo ID đơn lẻ), hãy dùng `Optional<T>`; còn với hàm trả về tập hợp nhiều phần tử, trả về collection rỗng tốt hơn cả `Optional<List<T>>` và `null`.
 
-#### 🔥 Deep Dive: `List<T> synchronizedList(List<T> list)`
-- **Signature:** `public static List<T> synchronizedList(List<T> list)`
-- **Purpose:** Ép Khuôn Đa Luồng Toàn Cục. Biến ArrayList Yếu Nhớt thành Cỗ Tăng Tương Đương Vector Cổ Đại.
-- **Execution Flow:** Trả về Class Ẩn `SynchronizedList`. Class này có 1 Cục Object tên là `mutex` (Chìa Khóa Ổ). Mọi hàm Get, Put đều bị trói bằng lệnh `synchronized(mutex)`. Tốc Độ Rớt Thê Thảm (Bottleneck thắt cổ chai) do Block Khóa Toàn Cục. Phế Vật Lịch Sử.
+### Câu hỏi 3: Vì sao khi dùng `Collections.synchronizedList(list)`, ta vẫn phải tự đặt khối `synchronized (syncList)` bao quanh vòng lặp `for-each`?
+- **Mục đích của câu hỏi:** Kiểm tra nhận thức về *compound actions* và giới hạn của cơ chế khóa từng phương thức đơn lẻ.
+- **Giải thích / Trả lời:** `SynchronizedList` chỉ đặt `synchronized (mutex)` lên từng lời gọi đơn lẻ như `get(i)`, `add(e)`, hay `iterator()`. Tuy nhiên, toàn bộ quá trình duyệt `Iterator` gồm hàng loạt lệnh `hasNext()` và `next()` rời rạc không được bọc trong một khóa liên tục. Nếu một luồng khác chen vào `add()` hoặc `remove()` giữa các bước lặp, `modCount` thay đổi và vòng lặp sẽ ném `ConcurrentModificationException` (chưa kể lỗi race condition kiểm tra-rồi-thao-tác như `if (!list.contains(x)) list.add(x)`). Vì thế Javadoc bắt buộc người dùng giữ khóa `synchronized (syncList)` suốt toàn bộ khối duyệt.
+- **Sai lầm hay gặp (Điểm trừ):** Tin rằng `Collections.synchronizedList` làm cho mọi thao tác phức hợp và vòng lặp tự động an toàn đa luồng.
+- **Điểm cộng:** Đề xuất các lựa chọn hiện đại tốt hơn tùy tình huống: `CopyOnWriteArrayList` (nếu đọc cực nhiều, ghi rất ít) hoặc `ConcurrentHashMap` / `ConcurrentLinkedQueue` thay vì dùng wrapper đồng bộ thô kiểu cũ.
 
----
+### Câu hỏi 4: `Collections.binarySearch` xử lý khác biệt thế nào khi nhận vào `ArrayList` so với `LinkedList`?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về marker interface `java.util.RandomAccess` và thiết kế tối ưu thuật toán trong JDK.
+- **Giải thích / Trả lời:** `Collections.binarySearch` kiểm tra `list instanceof RandomAccess`:
+  - `ArrayList` đánh dấu `implements RandomAccess`, nên gọi `indexedBinarySearch` sử dụng `list.get(mid)` trực tiếp ($O(1)$ mỗi bước, tổng $O(\log N)$).
+  - `LinkedList` không triển khai `RandomAccess` (nếu danh sách lớn hơn ngưỡng `BINARYSEARCH_THRESHOLD = 5000`), JDK chuyển sang `iteratorBinarySearch`, giữ một con trỏ `ListIterator` duy nhất dịch qua lại giữa các bước để giảm số lần duyệt từ gốc. Nhờ vậy số lần so sánh là $O(\log N)$ nhưng chi phí di chuyển con trỏ vẫn là $O(N)$, vẫn chậm hơn hẳn `ArrayList`.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng `Collections.binarySearch` trên `LinkedList` đạt $O(\log N)$ giống hệt `ArrayList`, hoặc ngược lại tưởng `LinkedList` luôn bị rơi vào $O(N \log N)$ vì hàm `get(mid)`.
+- **Điểm cộng:** Biết chính xác ý nghĩa của marker interface `RandomAccess` và biết cách chính mình dùng `instanceof RandomAccess` khi viết thuật toán dùng chung cho `List<T>`.
 
-### 5.3. Nhóm Phân Thân Hư Không (Singletons & Empties)
-
-#### 🔥 Deep Dive: `List<T> singletonList(T o)`
-- **Signature:** `public static List<T> singletonList(T o)`
-- **Purpose:** Đẻ ra Mảng Bất Biến CHỨA ĐÚNG 1 PHẦN TỬ DUY NHẤT.
-- **Execution Flow:** Có cấu trúc `SingletonList`. Nó chả cấp phát Mảng băm Array gì cả. Nó chứa Gọn Gàng 1 biến Element Duy Nhất vào ngực. Gọi `get(0)` thì trả mảng đó. Rất Tiết Kiệm RAM khi bạn bị Khách Hàng Gọi Hàm API bắt đền Trả về 1 Danh Sách nhưng bạn chỉ có 1 data. Tốc độ ánh sáng O(1). 
-
-#### 🔥 Deep Dive: `List<T> emptyList()`
-- **Signature:** `public static List<T> emptyList()`
-- **Purpose:** Đẻ ra Mảng Trắng Bất Biến (Rỗng Lốc). Không Tốn Bất Kỳ Cục RAM Nào. Tránh Quăng Trả Về Lỗi Null. Tuyệt Chiêu Clean Code vĩ đại.
-
----
-
-## 6. Internal Mechanism Rules (Sự Hiểu Lầm Về Unmodifiable View)
-
-**Bẫy Phản Nghịch (Backdoor Modification):**
-```java
-List<String> real = new ArrayList<>();
-real.add("A");
-List<String> fakeArmor = Collections.unmodifiableList(real); // FakeArmor bị đóng băng
-
-// FakeArmor không sửa được
-// fakeArmor.add("B"); // Bùm! Exception.
-
-// NHƯNG, Đứa cầm Mảng Gốc đâm lén sau lưng!
-real.add("C"); 
-
-// Đọc FakeArmor VẪN THẤY "C". (Lớp vỏ bị xuyên thủng Read-Through).
-System.out.println(fakeArmor); // In ra [A, C]
-```
-👉 Bài học Xương Máu: Hàm Unmodifiable Trả về "View" (Khung Nhìn Ống Kính). KHÔNG HỀ TẠO BẢN SAO CHÍNH XÁC (Clone Mảng Độc Lập). Nếu mảng Cũ Thằng Khác Sửa, Khung Nhìn của Mày cũng Bị Nhìn Thấy Đổi Đời Theo.
+### Câu hỏi 5: Khi cần một `Map` dùng chung cho nhiều luồng, tại sao `ConcurrentHashMap` vượt trội hơn hẳn `Collections.synchronizedMap(new HashMap<>())`?
+- **Mục đích của câu hỏi:** So sánh khóa toàn cục (coarse-grained lock) với khóa phân mảnh / lock-free đọc (fine-grained / lock-striping).
+- **Giải thích / Trả lời:** `Collections.synchronizedMap` sử dụng một đối tượng `mutex` duy nhất bọc ngoài toàn bộ `HashMap`. Kể cả hai luồng chỉ cần **đọc đồng thời** hai khóa khác nhau hoặc ghi vào hai bucket hoàn toàn không liên quan, chúng vẫn phải xếp hàng chờ lần lượt qua cùng một ổ khóa — khả năng mở rộng trên CPU đa nhân gần như bằng 0. Trong khi đó, `ConcurrentHashMap` (từ Java 8+) cho phép thao tác đọc hoàn toàn không cần khóa (nhờ mảng `Node` và trường `val`/`next` dùng `volatile`) và khi ghi chỉ khóa ở mức từng bucket riêng lẻ (CAS cho node đầu rỗng, `synchronized` cục bộ trên đúng node đầu bucket khi có đụng độ), cho phép hàng chục luồng thao tác song song hiệu quả.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `synchronizedMap` và `ConcurrentHashMap` khác nhau mỗi tên gọi hoặc khác nhau ở việc cho phép `null`.
+- **Điểm cộng:** Nhắc thêm rằng `synchronizedMap` có Iterator fail-fast yêu cầu tự khóa ngoài khi duyệt, còn `ConcurrentHashMap` có Iterator weakly consistent và các phương thức nguyên tử như `computeIfAbsent`, `merge`.
 
 ---
 
-## 7. Performance Analysis Rules
+## 5. Bài tập thực hành (Exercises)
 
-| Tiêu chí Tiện ích | Thời gian xử lý CPU | Tốn Bộ Nhớ | Chú Thích Cảnh Báo |
-|-------------------|---------------------|------------|--------------------|
-| Sort Timsort | **O(N log N)** Tối Ưu | Tốn mảng Phụ O(N)| Cấm vừa lặp vừa Sort |
-| Binary Search | **O(log N)** Nhanh | **O(1)** Kém | Ép Cứng Phải Sort Mảng Trước |
-| Synchronized Map/List | Gọi hàm tốn Khóa O(1) | Không tốn thêm | **Cực Nghẽn Tắc Đa Luồng. Cấm Dùng. Nên Xài ConcurrentHashMap Lõi.** |
-| EmptyList/Map | Chớp mắt (0 giây) | **0 Bytes. Bất Tử** | Dùng Mọi Lúc Để Chống Null |
+1. **Thí nghiệm View vs Snapshot bất biến:** Tạo một `ArrayList` chứa tên 3 ngôn ngữ, tạo `view = Collections.unmodifiableList(src)` và `snapshot = List.copyOf(src)`. Sau đó thêm một phần tử mới vào `src` và in cả hai biến ra để kiểm chứng sự khác biệt.
+2. **Đo tốc độ `Collections.binarySearch`:** Tạo một `ArrayList<Integer>` và `LinkedList<Integer>` cùng chứa 1.000.000 số nguyên đã sắp xếp, thực hiện 1.000 lần `Collections.binarySearch` và đo thời gian để quan sát tác động của `RandomAccess`.
+3. **Ứng dụng `shuffle` và `subList`:** Viết bộ chia bài 52 lá chuẩn (không trùng lá, dùng `Collections.shuffle`), chia cho 4 người chơi mỗi người 13 lá bằng góc nhìn `subList` rồi sao chép độc lập bằng `List.copyOf` để tránh lỗi giữ tham chiếu tới danh sách lớn.
 
 ---
 
-## 8. Version Evolution Rules
-- **JDK 1.2:** Collections Utility Lên Sàn cùng Hệ Sinh Thái List/Map.
-- **JDK 9:** Bổ sung API Bắn Súng Đỉnh Cao Nằm Ngay Trong Từng Interface con (`List.of()`, `Map.of()`). Chính thức tước quyền Độc Tôn Hóa của Bọn `Collections.unmodifiableList()`. Đưa Tốc Độ Không Rác Lên Khung Hình Mới. Lịch sử Lớp Tiện Ích Suy Giảm.
+## Tài liệu tham khảo
 
----
-
-## 9. Interview Questions
-
-**1. [Deep] Tại sao `Collections.sort()` tốn kém chi phí Bộ Nhớ Tạm (Extra Space Complexity = O(N))? Nó không Swap đổi chỗ Cục Node ngay trên Mảng Gốc được à?**
-- **Mục đích của câu hỏi:** Hiểu thuật toán TimSort/MergeSort.
-- **Giải thích / Trả lời:** Sắp xếp Trộn TimSort Đòi Hỏi Tính Ổn Định (Stable). Nghĩa là 2 Người Cùng Tuổi thì Không Bị Tráo Đảo Thứ Tự Vị Trí Gốc Của 2 Người Đó. Thuật Toán Trộn (Merge) Bắt Buộc Phải Bốc 2 Khúc Mảng Lên, Đập Chẻ Ra, So Sánh Nhẹ Nhàng Và Nhét Từ Từ Vào Một Cây Khay Mới (Mảng Tạm Chờ Tôn Trọng Trật Tự Cũ) Rồi Mới Gắn Trở Lại Đội Hình Phẳng Gốc. Nếu Hoán Đổi Cục Cằn Cục Bột In-Place Mảng Cũ Sẽ Phá Hỏng Khế Ước Ổn Định Đồ Thị Data O(N).
-
-**2. [System Design] Khi hàm Giao Dịch Ngân Hàng `getHistory()` phát hiện Khách Hàng Này Chưa Giao Dịch Gì. Bạn Trả Về Cái Gì: (1) `null`, (2) `new ArrayList<>()`, hay (3) `Collections.emptyList()`?**
-- **Mục đích của câu hỏi:** Clean Code Memory Management.
-- **Giải thích / Trả lời:** Đáp Án Vàng là số (3) `Collections.emptyList()`. Tuyệt đối cấm (1) vì trả Null sẽ đẩy việc Quản Lý Rác Ngoại Lệ NullPointerException Lên Cổ Kẻ Gọi Hàm (Code Rất Thúi). Tuyệt đối cấm (2) Vì Tạo Một Mảng Chứa Không Data Chẳng Khác Nào Bơm Rác Vào Rốn Của GC. Thằng (3) Trả Về Khung Sắt Vô Thường Bất Diệt Mặc Định Khởi Tạo 1 Lần Trọn Đời Trong Lõi JVM, Lướt Nhanh Qua Mặt HĐH Đánh Lừa Tốc Độ. 
-
-**3. [Troubleshooting] 1 Lập Trình Viên Đã Gọi Khóa Mảng `Collections.synchronizedList()`. Sau Đó Duyệt Vòng Lặp For Kéo Xích Iterator Qua Thằng Mảng Đó. Đột Nhiên Dính `ConcurrentModificationException`. Đã Bọc Cốt Khóa RỒI Mà Sao Lại Dính?**
-- **Mục đích của câu hỏi:** Lỗ hổng Synchronized Block Iterator.
-- **Giải thích / Trả lời:** Bẫy Sinh Tử Của Lớp Wrapper. Nó chỉ Gắn Khóa Chặn (Mutex) Lên Các Hàm Nhỏ Lẻ Như `add()`, `get()`. CÒN KHI BẠN GỌI HÀM VÒNG LẶP ITERATOR, Cái Khóa Không Hề Bao Bọc Vòng Lặp. Vòng Lặp Kéo Dài 3 Giây Bị Lộ Trắng. Một Thằng Bố Khác Chọc Hàm Remove Chớp Nhoáng Cắm Thẳng Vào Giữa Trái Tim Của Mảng, Cắt Đứt Xích ➔ Vòng Lặp Đứt Dây Cương Bốc Đầu Văng Lỗi. BẮT BUỘC Phải Viết Code Thủ Công: `synchronized(list) { for (item : list) }` Khóa Trùm Khăn Lên Cả Vòng Lặp.
-
-**4. [Basic] Hàm `binarySearch` chọt Vào ArrayList Tốn log N. Nếu Tôi Truyền Cục `LinkedList` Đã Sort, Nó Chạy Binary Mất Cấp Độ Gì?**
-- **Mục đích của câu hỏi:** Big O Analysis Random Access.
-- **Giải thích / Trả lời:** Mất Tốc Độ Tái Tạo **O(N)**. Thằng Lõi Collections Chụp X-Quang Bức Xạ Phát Hiện `LinkedList` Không Kế Thừa Huy Hiệu `RandomAccess` (Ép Chỉ Mục Phẳng O(1)). Nó Lặng Lẽ Vứt Thuật Toán Chặt Đôi Sang 1 Bên, Quay Sang Lướt Quét Bò For Trơn (Linear O(N)) Vì Nếu Cứ Cố Bắt LinkedList Nhảy Chặt Đôi, Lượt Kéo Xích Mò Tới Điểm Cắt Lại Gây Phình O(N^2).
-
-**5. [System Design] Có Khuyến Cáo Dùng Bọn `Collections.synchronizedMap()` Làm Đa Luồng Nữa Không?**
-- **Mục đích của câu hỏi:** Concurrency Epoch.
-- **Giải thích / Trả lời:** CẤM SỬ DỤNG. Đó Dấu Tích Lịch Sử Thế Kỷ Trước Khóa Trói Chân O(1) Toàn Cục Trắng Xóa Gây Tắc Nghẽn Lò Đúc. Ngày Nay, Chúng Bị Thay Thế Trực Tiếp Bằng Quân Cờ Đỉnh Cao Bộ Hạt Nhân `ConcurrentHashMap` Và Băng Cướp Tàu Ngầm `CopyOnWriteArrayList` Nhanh Nhanh Gấp Trăm Trăm Cấp.
-
-## 10. Exercises
-
-- **Basic:** Tạo Mảng List 5 Người Yêu Cũ. Cắm Data. Gọi `Collections.shuffle()`. Vòng lặp For in Màn Hình Thấy Xáo Chộn Ngẫu Nhiên Vị Trí Tuyệt Vời Không Lập Trình Chức Năng. 
-- **Implementation:** Viết Module Bảo Vệ Code 1 Lớp Giao Thức (Encapsulation). Có biến cục bộ mảng Data Gốc Tuyệt Mật. Thiết kế Getter `getDataList()`. Không trả về Data Trực Tiếp Kẻo Thằng Con Gọi `.remove()` Chặt Hỏng Data Cha. Bắt Buộc Getter Gọi Bọc `return Collections.unmodifiableList(data);` Cản Phá Rủi Ro.
-- **Refactoring:** Chuyển Hóa Khúc Tìm Kiếm Tối Cổ O(N). Mảng Đã Sort Tăng. Có Lệnh Tìm `if (id == find)`. Đổi Sang API `Collections.binarySearch()`. Ép Load Test Ngàn Dòng Cắn Chót 1/100 Lượng Xử Lý.
-
-## 11. References & Cross References
-- **See Also:** [56-Collection.md](56-Collection.md), [55-ArrayList.md](55-ArrayList.md).
-- **Prerequisites:** [81-BlockingQueue.md](81-BlockingQueue.md).
-- **Official Documentation:** [Collections Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/Collections.html).
+- [Oracle JDK 21 Documentation: Class Collections](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html)
+- [Oracle JDK 21 Documentation: Interface RandomAccess](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/RandomAccess.html)
+- Xem thêm: [Collection Interface](56-Collection.md), [ArrayList](58-ArrayList.md), [LinkedList](59-LinkedList.md), [ConcurrentHashMap](75-ConcurrentHashMap.md), [Comparator](88-Comparator.md)

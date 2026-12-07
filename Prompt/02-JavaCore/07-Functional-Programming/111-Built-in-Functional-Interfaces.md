@@ -138,4 +138,4 @@ Function<String, String> format2 = trim.compose(upper);
 ## 10. References & Cross References
 - **See Also:** [113-Stream-API.md](113-Stream-API.md), [114-Intermediate-Operations.md](114-Intermediate-Operations.md).
 - **Prerequisites:** [106-Functional-Interfaces.md](106-Functional-Interfaces.md), [107-Lambda-Expressions.md](107-Lambda-Expressions.md).
-- **Official Documentation:** [Package java.util.function (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/function/package-summary.html).
+- **Official Documentation:** [Package java.util.function (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/package-summary.html).

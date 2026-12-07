@@ -231,4 +231,4 @@ Nếu Hashtable lưu 1000 giỏ hàng của 1000 khách.
 ## 11. References & Cross References
 - **See Also:** [71-HashMap.md](71-HashMap.md), [75-ConcurrentHashMap.md](75-ConcurrentHashMap.md).
 - **Prerequisites:** [70-Map.md](70-Map.md).
-- **Official Documentation:** [Hashtable Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/Hashtable.html).
+- **Official Documentation:** [Hashtable Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Hashtable.html).

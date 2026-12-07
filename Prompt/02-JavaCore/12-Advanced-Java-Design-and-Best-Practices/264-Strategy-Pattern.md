@@ -146,5 +146,5 @@ strategies.put("BUS", dist -> 7000);
 ---
 
 ## 6. References & Cross References
-- **See Also**: [255-SOLID.md](255-SOLID.md) (OCP), [256-Composition-vs-Inheritance.md](256-Composition-vs-Inheritance.md), [118-Functional-Interfaces.md](118-Functional-Interfaces.md)
+- **See Also**: [255-SOLID.md](255-SOLID.md) (OCP), [256-Composition-vs-Inheritance.md](256-Composition-vs-Inheritance.md), [118-Functional-Interfaces.md](../07-Functional-Programming/106-Functional-Interfaces.md)
 - **Books**: Head First Design Patterns (Strategy Pattern là pattern đầu tiên được giới thiệu).

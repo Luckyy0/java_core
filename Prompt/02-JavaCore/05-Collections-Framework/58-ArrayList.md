@@ -177,5 +177,5 @@ Chuyện gì xảy ra trong hàm `grow(int minCapacity)`?
 
 ## 11. References & Cross References
 - **See Also:** [59-LinkedList.md](59-LinkedList.md), [78-CopyOnWriteArrayList.md](78-CopyOnWriteArrayList.md).
-- **Prerequisites:** [18-Arrays.md](../02-Java-Language/18-Arrays.md).
-- **Official Documentation:** [ArrayList Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/ArrayList.html).
+- **Prerequisites:** [18-Arrays.md](../02-Java-Language/17-Arrays.md).
+- **Official Documentation:** [ArrayList Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html).

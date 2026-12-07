@@ -128,5 +128,5 @@ Hành trình Java Backend là một hành trình vô tận. Nhưng với 429 bà
 ---
 
 ## 7. References & Cross References
-- **See Also**: [148-Annotations.md](148-Annotations.md), [419-javac-Compiler.md](419-javac-Compiler.md).
+- **See Also**: [148-Annotations.md](../09-Reflection-and-Dynamic/151-Annotation.md), [419-javac-Compiler.md](419-javac-Compiler.md).
 - **Concept**: Annotation Processing, JSR 269, Compilation Rounds, Lombok hacking, MapStruct, Code Generation.

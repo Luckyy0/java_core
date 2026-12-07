@@ -196,4 +196,4 @@ Mỗi vòng `offer()` là nó Bơm ra 1 cục RAM (Object Node). Máy chủ bắ
 ## 11. References & Cross References
 - **See Also:** [81-BlockingQueue.md](81-BlockingQueue.md), [62-Queue.md](62-Queue.md).
 - **Prerequisites:** [59-LinkedList.md](59-LinkedList.md).
-- **Official Documentation:** [ConcurrentLinkedQueue Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ConcurrentLinkedQueue.html).
+- **Official Documentation:** [ConcurrentLinkedQueue Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentLinkedQueue.html).

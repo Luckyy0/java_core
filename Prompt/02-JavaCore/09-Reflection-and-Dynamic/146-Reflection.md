@@ -120,5 +120,5 @@ Sử dụng Reflection mang lại sự linh hoạt nhưng đi kèm với chi ph�
 
 ## 9. References & Cross References
 - **See Also:** [147-Class-API.md](147-Class-API.md), [151-Annotation.md](151-Annotation.md).
-- **Prerequisites:** [08-Bytecode.md](../01-Java-Foundation/08-Bytecode.md), [34-OOP-Concepts.md](../03-OOP/34-OOP-Concepts.md).
+- **Prerequisites:** [08-Bytecode.md](../01-Java-Foundation/05-Bytecode.md), [34-OOP-Concepts.md](../03-OOP/31-OOP-Concepts.md).
 - **Official Documentation:** [The Reflection API (Oracle Tutorials)](https://docs.oracle.com/javase/tutorial/reflect/index.html).

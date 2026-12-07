@@ -105,5 +105,5 @@ Nguyên nhân gốc rễ là thư viện cũ (Ví dụ thư viện CGLIB, ASM, B
 ---
 
 ## 7. References & Cross References
-- **See Also**: [385-Exports.md](385-Exports.md), [146-Reflection.md](146-Reflection.md).
+- **See Also**: [385-Exports.md](385-Exports.md), [146-Reflection.md](../09-Reflection-and-Dynamic/146-Reflection.md).
 - **Concept**: opens, Deep Reflection, InaccessibleObjectException, --add-opens, open module.

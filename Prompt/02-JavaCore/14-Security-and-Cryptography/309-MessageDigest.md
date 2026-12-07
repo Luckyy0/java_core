@@ -124,5 +124,5 @@ Muốn băm lần 2, bắt buộc phải dùng `.update()` nạp lại data từ
 ---
 
 ## 6. References & Cross References
-- **See Also**: [310-SHA.md](310-SHA.md), [124-InputStream.md](124-InputStream.md) (Luồng đọc dữ liệu băm file).
+- **See Also**: [310-SHA.md](310-SHA.md), [124-InputStream.md](../08-Input-Output/124-InputStream.md) (Luồng đọc dữ liệu băm file).
 - **Concept**: Checksum, Data Integrity, File Verification.

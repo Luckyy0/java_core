@@ -150,4 +150,4 @@ public class ModernProducerConsumer {
 ## 8. References & Cross References
 - **See Also:** [201-Concurrent-Collections.md](201-Concurrent-Collections.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md).
 - **Prerequisites:** [178-Synchronization.md](178-Synchronization.md).
-- **Official Documentation:** [BlockingQueue (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/BlockingQueue.html).
+- **Official Documentation:** [BlockingQueue (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/BlockingQueue.html).

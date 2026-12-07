@@ -130,4 +130,4 @@ Các thao tác `Parallel Stream` sẽ ngầm sử dụng thread pool này để 
 ## 9. References & Cross References
 - **See Also:** [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md), [177-Work-Stealing.md](177-Work-Stealing.md).
 - **Prerequisites:** [171-CompletableFuture.md](171-CompletableFuture.md).
-- **Official Documentation:** [ForkJoinPool (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ForkJoinPool.html).
+- **Official Documentation:** [ForkJoinPool (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ForkJoinPool.html).

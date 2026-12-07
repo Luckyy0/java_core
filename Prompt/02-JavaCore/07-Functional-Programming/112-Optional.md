@@ -143,6 +143,6 @@ Ngược lại, `orElseGet(Supplier<? extends T> other)` dùng biểu thức Lam
 - **Debug:** Cố tình khởi tạo một class `Employee` có Field `private Optional<String> phone;`. Viết thử mã Serialization (Dùng `ObjectOutputStream`) lưu Employee xuống file. Nhìn xem IDE có cảnh báo gì không? Chạy thử xem nổ lỗi `NotSerializableException` hay không.
 
 ## 10. References & Cross References
-- **See Also:** [113-Stream-API.md](113-Stream-API.md), [69-NullPointerException.md](../04-Exceptions/69-NullPointerException.md).
+- **See Also:** [113-Stream-API.md](113-Stream-API.md), [69-NullPointerException.md](../04-Exceptions/48-Exceptions.md).
 - **Prerequisites:** [107-Lambda-Expressions.md](107-Lambda-Expressions.md), [111-Built-in-Functional-Interfaces.md](111-Built-in-Functional-Interfaces.md).
 - **Official Documentation:** [Tired of Null Pointer Exceptions? Consider Using Java SE 8's Optional (Oracle)](https://www.oracle.com/technical-resources/articles/java/java8-optional.html).

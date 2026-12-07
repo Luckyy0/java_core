@@ -99,5 +99,5 @@ Sức mạnh của Java nằm ở chỗ: **Cùng 1 file byte-code, JVM sẽ sinh
 ---
 
 ## 6. References & Cross References
-- **See Also**: [345-JIT-Compiler.md](345-JIT-Compiler.md), [406-Vector-API.md](406-Vector-API.md).
+- **See Also**: [215-JIT-Compiler.md](../11-JVM-Internals-and-Performance/215-JIT-Compiler.md), [406-Vector-API.md](406-Vector-API.md).
 - **Concept**: SIMD, SISD, Vectorization, Auto-Vectorization, AVX, SSE.

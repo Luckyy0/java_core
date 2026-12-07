@@ -1,188 +1,137 @@
-```yaml
-Difficulty: Advanced
-Prerequisites:
-  - ArrayBlockingQueue
-  - LinkedList
-  - ReentrantLock (Two-Lock Algorithm)
-  - AtomicInteger
-Estimated Reading Time: 45 min
-Estimated Practice Time: 30 min
-Interview Frequency: High
-Production Importance: Critical (Dùng làm Default Queue trong ThreadPool mặc định của Java)
-Java Version:
-  - 1.5
+# LinkedBlockingQueue (`java.util.concurrent.LinkedBlockingQueue<E>`)
+
+> **Mức độ:** Trung cấp đến Nâng cao | **Phiên bản Java:** Java 5+ (tối ưu qua Java 7–21)
+
+---
+
+## 1. Tổng quan và bài toán cốt lõi
+
+`LinkedBlockingQueue` là hàng đợi chặn (blocking queue) dựa trên danh sách liên kết đơn, được sử dụng rất rộng rãi trong mô hình Producer–Consumer (nhà sản xuất – người tiêu thụ) và từng là hàng đợi mặc định bên trong `Executors.newFixedThreadPool(...)` hay `Executors.newSingleThreadExecutor()`.
+
+So với `ArrayBlockingQueue` dùng chung **một khóa duy nhất** cho cả thao tác đưa vào (`put`) và lấy ra (`take`), `LinkedBlockingQueue` áp dụng thuật toán **Two-Lock Queue**: tách riêng khóa ở đầu ghi (`putLock`) và đầu đọc (`takeLock`). Nhờ vậy, một luồng Producer và một luồng Consumer có thể thao tác hoàn toàn song song mà không chặn lẫn nhau trong phần lớn thời gian.
+
+---
+
+## 2. Kiến trúc nội tại: Thuật toán Two-Lock Queue
+
+Bên trong `LinkedBlockingQueue`, các thành phần đồng bộ cốt lõi gồm:
+
+```text
+   putLock (ReentrantLock)                  takeLock (ReentrantLock)
+   notFull (Condition)                      notEmpty (Condition)
+          |                                        |
+          v                                        v
+   [Dummy Head] -> [Node 1] -> [Node 2] -> [Last Node] -> null
+        ^                                       ^
+       head                                    last
+                   AtomicInteger count
 ```
 
-# 83 - Hàng Đợi Nghẽn Liên Kết (LinkedBlockingQueue) (Bản Bách Khoa Toàn Thư)
+1. **Nút giả đầu hàng đợi (Dummy Head Node):** Ngay khi khởi tạo, `head = last = new Node<E>(null)`. Việc luôn giữ một nút giả có `item == null` ở đầu giúp:
+   - Tác vụ `enqueue` chỉ chạm vào `last` (dưới bảo vệ của `putLock`).
+   - Tác vụ `dequeue` chỉ chạm vào `head` và `head.next` (dưới bảo vệ của `takeLock`).
+   - Hai đầu chỉ gặp nhau khi hàng đợi rỗng; miễn là hàng đợi có phần tử, Producer và Consumer gần như không tranh chấp cùng một khóa.
+2. **Biến đếm nguyên tử `AtomicInteger count`:** Vì `putLock` và `takeLock` tách rời nhau, `LinkedBlockingQueue` dùng `AtomicInteger count` để cả hai phía đồng bộ số lượng phần tử hiện có và gửi tín hiệu `signalNotEmpty()` / `signalNotFull()` đúng lúc khi hàng đợi chuyển trạng thái từ rỗng sang có phần tử hoặc từ đầy sang còn chỗ.
 
-## 1. Purpose & Design Motivation
-Khi thiết kế `ArrayBlockingQueue`, người ta vấp phải 1 bức tường cổ chai: Nó xài 1 cái Ổ Khóa duy nhất. Nếu thằng Bơm Hàng đang chèn táo vào, thằng Bốc Hàng bên kia rổ phải Đứng Đợi! Điều này đi ngược lại hoàn toàn với bản chất của Mô hình Hàng Đợi: Cái Đầu và Cái Đuôi của Sợi xích cách rất xa nhau, tại sao phải bóp nghẹt nhau?
-**Động lực thiết kế:** `LinkedBlockingQueue` ra đời với kiến trúc **Song Kiếm Hợp Bích (Two-Lock Algorithm)**. Nó chẻ đôi Khóa Toàn Cục thành 2 Khóa: **Khóa Đọc (takeLock)** và **Khóa Ghi (putLock)**. Nhờ đó, Bơm Hàng và Bốc Hàng có thể chạy cật lực song song cùng lúc, tăng Throughput (Lưu lượng thông qua) lên rất nhiều lần so với Array tĩnh.
-Sự đánh đổi: Vì nó dùng cấu trúc Node Liên Kết, RAM sẽ sinh Rác (Garbage Node) liên tục.
+---
 
-## 2. Inheritance Hierarchy & Interfaces
+## 3. Khởi tạo và cạm bẫy không giới hạn dung lượng
 
 ```java
-public class LinkedBlockingQueue<E> extends AbstractQueue<E>
-    implements BlockingQueue<E>, java.io.Serializable
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+
+// CẨN TRỌNG: Constructor không tham số mặc định capacity = Integer.MAX_VALUE (~2.14 tỷ phần tử)
+// Nếu Consumer xử lý chậm hơn Producer, bộ nhớ có thể tăng không kiểm soát dẫn đến OutOfMemoryError
+BlockingQueue<Runnable> unboundedDanger = new LinkedBlockingQueue<>();
+
+// KHUYẾN NGHỊ: Luôn chỉ định capacity tường minh để tạo backpressure cho hệ thống
+BlockingQueue<String> boundedQueue = new LinkedBlockingQueue<>(10_000);
 ```
-Mệnh danh là Hàng Đợi Nghẽn Động. Có Size Tùy Biến (Optionally-Bounded).
 
-## 3. Internal Data Structure & Memory Analysis
-
-Kiến trúc đỉnh cao nhất gói java.util.concurrent là phân tách Ổ Khóa (Lock Stripping / Two Locks).
+### Các thao tác chính theo hợp đồng `BlockingQueue`
 
 ```java
-// Sợi dây xích đơn chiều
-static class Node<E> {
-    E item;
-    Node<E> next;
-}
-transient Node<E> head; // Điểm bắt đầu Bốc Hàng
-private transient Node<E> last; // Điểm cuối Bơm Hàng
+// 1. Đưa phần tử vào hàng đợi (cấm phần tử null -> ném NullPointerException)
+boundedQueue.put("task-1");   // Chờ (block) nếu hàng đợi đang đầy
+boolean ok = boundedQueue.offer("task-2", 500, java.util.concurrent.TimeUnit.MILLISECONDS); // Có timeout
 
-// BÍ MẬT 2 Ổ KHÓA CÔ LẬP
-private final ReentrantLock takeLock = new ReentrantLock();
-private final Condition notEmpty = takeLock.newCondition();
+// 2. Lấy phần tử ra khỏi hàng đợi
+String item = boundedQueue.take(); // Chờ (block) nếu hàng đợi đang rỗng
 
-private final ReentrantLock putLock = new ReentrantLock();
-private final Condition notFull = putLock.newCondition();
-
-// Bộ đếm Không Khóa (Lock-Free Counter)
-private final AtomicInteger count = new AtomicInteger();
+// 3. Kiểm tra kích thước hiện tại trong O(1)
+int currentSize = boundedQueue.size(); // Đọc trực tiếp AtomicInteger count
 ```
 
-**Memory Layout:**
-Kích thước RAM vô tận. Một Đầu Cầu tên `head` chuyên phục vụ thằng Take. Một Đuôi tên `last` phục vụ thằng Put. Đi kèm là cái Rổ Rác khổng lồ trên Memory Heap vì mỗi Lần Nhét Hàng là 1 Cục Object Node mới đẻ ra.
+---
+
+## 4. So sánh `LinkedBlockingQueue` vs `ArrayBlockingQueue`
+
+| Tiêu chí | `LinkedBlockingQueue` | `ArrayBlockingQueue` |
+| :--- | :--- | :--- |
+| **Cấu trúc lưu trữ** | Danh sách liên kết đơn (`Node<E>`) | Mảng vòng cố định (`Object[] items`) |
+| **Cơ chế khóa (Locking)** | 2 khóa tách biệt (`putLock` & `takeLock`) | 1 khóa chung (`lock`) cho cả đọc và ghi |
+| **Thông lượng (Throughput)** | Cao hơn khi có đồng thời luồng ghi và luồng đọc | Thấp hơn khi tranh chấp lock đơn, nhưng ổn định nếu cạnh tranh ít |
+| **Cấp phát bộ nhớ & GC** | Cấp phát `Node<E>` mới mỗi lần `put`, tạo áp lực GC hơn | Cấp phát 1 lần lúc khởi tạo, gần như không sinh rác `Node` |
+| **CPU Cache Locality** | Kém hơn do các `Node` phân tán trên Heap | Tốt hơn vì phần tử nằm liên tiếp trong mảng |
+| **Dung lượng mặc định** | Rất dễ nhầm: `Integer.MAX_VALUE` nếu bỏ trống tham số | Bắt buộc phải truyền `capacity` tường minh |
+| **Tùy chọn công bằng (`fair`)** | Không hỗ trợ | Có hỗ trợ (`new ArrayBlockingQueue<>(cap, true)`) |
 
 ---
 
-## 4. Comprehensive Initialization Rules (Các cách khởi tạo)
+## 5. Thực hành tốt và lưu ý với Java 21+ Virtual Threads
 
-### 4.1. Khởi tạo Bẫy Chết Người (Vô Cực)
-- **`new LinkedBlockingQueue<>()`**
-  - CỰC KỲ NGUY HIỂM. Nếu không điền Size, nó tự gán `capacity = Integer.MAX_VALUE` (Hơn 2 tỷ phần tử). Server bắn Data vô hạn vỡ Memory chết. Executors.newFixedThreadPool Mặc Định dùng hàm này, gây hận thù rất nhiều.
-
-### 4.2. Khởi tạo Kích thước Cứng (Chuẩn Vàng)
-- **`new LinkedBlockingQueue<>(int capacity)`**
-  - Luôn luôn, phải khai báo trần nhà chặn Request. `new LinkedBlockingQueue<>(1000)`.
+1. **Luôn truyền `capacity` hữu hạn:** Không dùng constructor rỗng trong dịch vụ chạy dài hạn trừ khi đã có cơ chế giới hạn ở tầng khác.
+2. **Thận trọng khi dùng với `Executors.newFixedThreadPool`:** Factory method này dùng `new LinkedBlockingQueue<>()` mặc định không giới hạn hàng đợi. Trong production, hãy tự khởi tạo `ThreadPoolExecutor` với hàng đợi có ngưỡng và `RejectedExecutionHandler` phù hợp.
+3. **Lưu ý trên Java 21–24 vs Java 25 LTS:** Trong các hệ thống I/O cao tải dùng Virtual Threads (`Executors.newVirtualThreadPerTaskExecutor()`), việc chặn lâu trên `ReentrantLock` bên trong `LinkedBlockingQueue` ở Java 21–23 **không** làm ghim Carrier Thread (vì `ReentrantLock` dùng `LockSupport.park()`, vốn thân thiện với Virtual Threads ngay từ Java 21; vấn đề ghim chỉ xảy ra với `synchronized` trước JEP 491 ở Java 24+). Tuy vậy, hàng đợi Producer–Consumer vẫn cần giới hạn dung lượng để kiểm soát bộ nhớ và áp lực ngược (backpressure).
 
 ---
 
-## 5. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
+## 6. Câu hỏi phỏng vấn (Interview Questions)
 
-Tuyệt đối tuân thủ Deep Dive. Thấy rõ sự độc lập của Put và Take.
+### Câu hỏi 1: Cơ chế Two-Lock Algorithm trong `LinkedBlockingQueue` giúp cải thiện thông lượng như thế nào?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về kỹ thuật giảm lock contention (tách khóa đọc/ghi) trong `java.util.concurrent`.
+- **Giải thích / Trả lời:** `ArrayBlockingQueue` chỉ có một `ReentrantLock` bảo vệ toàn bộ mảng vòng, nên tại một thời điểm chỉ một Producer hoặc một Consumer được phép thao tác. `LinkedBlockingQueue` giữ hai khóa riêng: `putLock` bảo vệ con trỏ `last` (chỉ Producer tranh nhau) và `takeLock` bảo vệ con trỏ `head` (chỉ Consumer tranh nhau). Nhờ giữ một nút giả (dummy head) ở đầu, quá trình chèn ở đuôi và lấy ở đầu có thể diễn ra hoàn toàn đồng thời khi hàng đợi không rỗng và chưa đầy.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng `LinkedBlockingQueue` hoàn toàn lock-free (không dùng lock); thực chất nó vẫn dùng hai `ReentrantLock`, chỉ bỏ được sự đụng độ giữa đầu đọc và đầu ghi.
+- **Điểm cộng:** Giải thích đúng vai trò của `AtomicInteger count` làm cầu nối trạng thái giữa hai khóa, và lưu ý chỉ gọi `signalNotEmpty()` / `signalNotFull()` khi chuyển ngưỡng (`c == 0` trước khi tăng hoặc `c == capacity` trước khi giảm) để tránh đánh thức thừa.
 
-### 5.1. Nhóm Hàm Bơm Hàng Khóa Đuôi
+### Câu hỏi 2: Tại sao sử dụng `Executors.newFixedThreadPool(n)` mặc định lại tiềm ẩn nguy cơ `OutOfMemoryError`?
+- **Mục đích của câu hỏi:** Kiểm tra kinh nghiệm thực chiến với thread pool và khả năng thiết lập backpressure.
+- **Giải thích / Trả lời:** Bên trong `Executors.newFixedThreadPool(n)` và `newSingleThreadExecutor()`, JDK khởi tạo `ThreadPoolExecutor` với hàng đợi `new LinkedBlockingQueue<Runnable>()` — tức sức chứa tối đa `Integer.MAX_VALUE`. Nếu lượng request gửi tác vụ vào nhanh hơn tốc độ `n` worker thread xử lý, các task sẽ tích tụ vô hạn trong RAM cho tới khi tràn Heap (`OutOfMemoryError`), thay vì kích hoạt `RejectedExecutionHandler` sớm để bảo vệ dịch vụ.
+- **Sai lầm hay gặp (Điểm trừ):** Chỉ nói "do tạo nhiều thread quá", trong khi `FixedThreadPool` giữ số thread cố định ở `n` và nguyên nhân tràn RAM nằm ở hàng đợi không giới hạn kích thước.
+- **Điểm cộng:** Nêu giải pháp chuẩn: tạo `ThreadPoolExecutor` tường minh với `new LinkedBlockingQueue<>(maxQueueSize)` hoặc `ArrayBlockingQueue<>(maxQueueSize)` kết hợp chính sách từ chối như `CallerRunsPolicy` hay trả HTTP `503`/`429`.
 
-#### 🔥 Deep Dive: `void put(E e)`
-- **Signature:** `public void put(E e) throws InterruptedException`
-- **Purpose:** Buộc 1 Cục Data vào Đuôi. Nếu kịch trần Capacity ➔ Ngủ Chờ.
-- **Exceptions:** NPE. InterruptedException.
-- **Time Complexity:** **O(1)**.
-- **Space Complexity:** O(1).
-- **Memory Impact:** Sinh Cục Node Mới ở Heap.
-- **Thread Safety:** CÓ. Bằng `putLock`.
-- **Execution Flow:** 
-  1. Ép Data vào `Node(e)`.
-  2. Bắt lấy Khóa Ghi: `putLock.lockInterruptibly();` (TUYỆT ĐỐI KHÔNG CHẠM ĐẾN TAKE_LOCK, Thằng Read Mặc Kệ Chạy Lướt Gió).
-  3. Lặp Vòng: `while (count.get() == capacity)` ➔ Đầy quá, `notFull.await()`.
-  4. Nối Đuôi: `enqueue(node);` (last.next = node).
-  5. **Tăng đếm Nguyên Tử:** `int c = count.getAndIncrement();`
-  6. Nếu Tăng xong mà thấy vẫn còn chỗ Rỗng (c+1 < capacity) ➔ Signal Cứu bồ cho các thằng Put Đang Ngủ Thức Dậy nhét phụ.
-  7. Lệnh Thả Khóa: `putLock.unlock()`.
-  8. **Cú Twist Xuyên Không:** Nếu `c == 0` (Nghĩa là trước khi mình nhét thằng này vô, Quầy Đang Trống Bốc). Lập tức Mình thò tay Cướp cờ TakeLock, chạy lệnh `signalNotEmpty()` để Đánh Thức mấy Thằng Đọc Cứt đang đi ngủ dậy ăn Mì.
+### Câu hỏi 3: Bên trong `LinkedBlockingQueue.dequeue()`, vì sao JDK thực hiện gán `h.next = h` (self-linking)?
+- **Mục đích của câu hỏi:** Đánh giá khả năng đọc hiểu mã nguồn JDK và cách xử lý Garbage Collection kết hợp Iterator đồng thời.
+- **Giải thích / Trả lời:** Khi lấy nút `first = head.next` ra và biến `first` trở thành nút giả `head` mới (`h.item = null`), nút `h` cũ vừa rời khỏi hàng đợi được gán `h.next = h` (trỏ vào chính nó) thay vì để trỏ tiếp sang nút mới trong hàng đợi hoặc gán `null`. Việc này phục vụ hai mục đích:
+  1. **Giúp GC thu hồi nhanh:** Cắt đứt chuỗi tham chiếu từ nút cũ tới các nút còn sống phía sau, tránh trường hợp một tham chiếu sót (như Iterator giữ `h`) làm giữ sống dây chuyền cả hàng đợi (memory retention / nepotism).
+  2. **Hỗ trợ Weakly Consistent Iterator:** Khi một `Iterator` đang dừng ở nút `p` và phát hiện `p.next == p`, nó nhận biết nút này đã bị dequeue và nhảy thẳng về `head.next` hiện tại để tiếp tục duyệt an toàn.
+- **Sai lầm hay gặp (Điểm trừ):** Đoán mò là để tạo danh sách liên kết vòng (circular linked list).
+- **Điểm cộng:** Liên hệ ngay tới khái niệm weakly consistent iterator và lý do không ném `ConcurrentModificationException`.
 
-#### 🔥 Deep Dive: `boolean offer(E e)`
-- **Signature:** `public boolean offer(E e)`
-- **Purpose:** Nhét thử, Nếu chật nhả false. KHÔNG NGỦ.
-- **Execution Flow:** Gọi cướp Khóa, check count, xả node, thả khóa. Không ngủ đông await.
+### Câu hỏi 4: Vì sao `LinkedBlockingQueue.size()` đạt độ phức tạp $O(1)$ khác với `ConcurrentLinkedQueue.size()` ($O(N)$)?
+- **Mục đích của câu hỏi:** So sánh sự đánh đổi giữa thuật toán lock-based (hai khóa + `AtomicInteger`) và thuật toán hoàn toàn lock-free.
+- **Giải thích / Trả lời:** `LinkedBlockingQueue` vốn đã cần một bộ đếm chính xác `AtomicInteger count` để kiểm tra ngưỡng đầy (`count.get() == capacity`) nhằm thực thi chặn `notFull.await()` và giới hạn dung lượng cứng. Vì đã duy trì `count` ở mọi `enqueue`/`dequeue`, `size()` chỉ việc trả về `count.get()` trong $O(1)$. Ngược lại, `ConcurrentLinkedQueue` là hàng đợi không giới hạn và hoàn toàn lock-free bằng CAS trên con trỏ node; nếu thêm một biến đếm tập trung `AtomicInteger`, biến đó sẽ trở thành nút thắt tranh chấp toàn cục, nên `ConcurrentLinkedQueue.size()` chấp nhận duyệt danh sách $O(N)$.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời cả hai đều có `size()` $O(1)$ hoặc cả hai đều $O(N)$.
+- **Điểm cộng:** Nhấn mạnh rằng giá trị `count` trả về tại thời điểm đa luồng vẫn mang tính tức thời (snapshot ngay lúc đọc) và có thể thay đổi ngay ở lệnh tiếp theo.
 
----
-
-### 5.2. Nhóm Hàm Bốc Hàng Khóa Đầu
-
-#### 🔥 Deep Dive: `E take()`
-- **Signature:** `public E take() throws InterruptedException`
-- **Purpose:** Tháo Khớp Nối cục Data ở Đầu xích mang về ăn. Nếu Đứt xích rỗng ruột ➔ Ngủ.
-- **Time Complexity:** **O(1)**.
-- **Execution Flow:** 
-  1. Cướp Khóa Đọc: `takeLock.lockInterruptibly();`
-  2. Lặp Vòng: `while (count.get() == 0)` ➔ Trống không, `notEmpty.await()`.
-  3. Bốc Xích Cổ Tích: Rút `head.next`. (Nhả ruột item ra, Dọn dẹp con trỏ rác báo hiệu HĐH vứt Node cũ đi).
-  4. Ép head nhảy lên 1 khúc.
-  5. **Trừ đếm Nguyên Tử:** `int c = count.getAndDecrement();`
-  6. Nếu Giảm xong mà rổ vẫn lớn hơn 0 ➔ Đánh thức đồng đội bốc phụ.
-  7. Thả Khóa: `takeLock.unlock()`.
-  8. **Cú Twist:** Nếu `c == capacity` (Tức là trước khi lấy tô mì này ra, Quầy Đang Bị Chật Kín kịch khung). Lập tức Lấy khóa Phụ, Đánh thức mấy thằng Chờ Nhét đang ngủ dậy.
+### Câu hỏi 5: Trong bài toán thông lượng cực cao, vì sao đôi khi `ArrayBlockingQueue` lại ổn định hơn `LinkedBlockingQueue` dù chỉ có 1 lock?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về bộ nhớ Heap, Garbage Collector và CPU cache.
+- **Giải thích / Trả lời:** Mỗi phần tử đi qua `LinkedBlockingQueue` đều tạo mới một object `Node<E>` trên Heap và bỏ lại làm rác ngay sau khi `take()`, tạo áp lực đáng kể lên Young GC (hoặc G1/ZGC allocation rate) khi lưu lượng đạt hàng triệu thông điệp/giây, đồng thời các node nằm rải rác gây tỷ lệ CPU cache miss cao hơn. `ArrayBlockingQueue` cấp phát một mảng liên tiếp duy nhất từ lúc khởi tạo, có cache locality cao hơn và gần như không sinh rác trung gian. (Ngoài ra, nếu cần không lock và cực kỳ tối ưu CPU cache ở tần suất siêu cao, có thể cân nhắc các ring buffer chuyên dụng như LMAX Disruptor).
+- **Sai lầm hay gặp (Điểm trừ):** Mặc định hai khóa luôn nhanh hơn một khóa trong mọi tình huống mà bỏ qua chi phí cấp phát `Node` và áp lực GC.
+- **Điểm cộng:** Biết phân biệt trường hợp nhiều Producer & nhiều Consumer cạnh tranh nặng trên cùng đầu (two-lock vẫn có contention nội bộ giữa các Producer với nhau và các Consumer với nhau).
 
 ---
 
-### 5.3. Nhóm Hàm Bộ Đếm (Không Bị Treo)
+## 7. Bài tập thực hành (Exercises)
 
-#### 🔥 Deep Dive: `int size()`
-- **Signature:** `public int size()`
-- **Purpose:** Đếm quân.
-- **Return Value:** Biến `count.get()`.
-- **Time Complexity:** **O(1)**. Không hề quét Vòng Lặp.
-- **Execution Flow:** Cực kỳ lanh lợi. Nhờ việc đếm số bằng cục pin Nguyên Tử Sinh Học `AtomicInteger`. Hàm `size()` Không Thèm cướp bất cứ Ổ Khóa nào cả. Nó chọc thẳng vào RAM lấy con số nhả ra O(1). Khác biệt to lớn so với ArrayBlockingQueue.
+1. **Pipeline Producer–Consumer giới hạn tải:** Viết chương trình có 2 Producer tạo sự kiện log và 3 Consumer xử lý qua `new LinkedBlockingQueue<>(100)`. Thử nghiệm cơ chế dừng an toàn (graceful shutdown) bằng Sentinel Object (Poison Pill) hoặc kiểm tra `Thread.interrupted()`.
+2. **Đo thời gian xử lý và Backpressure:** Mô phỏng Consumer chậm (ngủ `50ms`/item) với `LinkedBlockingQueue` dung lượng 10 và kiểm chứng rằng Producer sử dụng `offer(item, 100, MILLISECONDS)` phát hiện được quá tải và ghi nhận số lượng tác vụ bị từ chối thay vì làm tăng RAM.
+3. **Quan sát sự cố Unbounded Queue:** Thử cấu hình một `ThreadPoolExecutor` giả lập dùng `new LinkedBlockingQueue<>()` (không tham số) nhận 500.000 `Runnable` chứa mảng byte lớn trong môi trường giới hạn `-Xmx128m` (trong lab thử nghiệm), so sánh với phiên bản giới hạn queue size kết hợp `ThreadPoolExecutor.CallerRunsPolicy`.
 
 ---
 
-## 6. Internal Mechanism Rules (Trí Khôn AtomicInteger)
+## Tài liệu tham khảo
 
-Trong cấu trúc Băng chuyền 1 Ổ Khóa của Mảng. Biến Đếm `count` là số Integer Cùi Bắp. Tại sao? Vì Lõi Hệ Thống được bao bọc bởi 1 Tầng Tường Thành Khóa Độc Quyền.
-Còn Sợi Xích Phân Cực Này thì Khác. Nó xài 2 Tường Thành 2 Bức Tường Lửa (PutLock và TakeLock). Khóa Ai Nấy Giữ. Nhưng 2 Thằng Lại Bóp Cổ Chung Một Biến `Count`.
-Do đó, BẮT BUỘC Biến Count đó phải có Sức Công Phá Đa Luồng Độc Lập tự thân nó. Doug Lea trang bị vũ khí hạt nhân `AtomicInteger` cho nó. Cả Bơm lẫn Bốc nhảy vào ép xung Cộng/Trừ biến này bằng lệnh CAS (Lock-Free) mà đách cần Đóng Khóa Mẹ (Mẹ Khóa). Góp phần nâng cao thông lượng lên một Đỉnh Tầng Khác.
-
----
-
-## 7. Performance Analysis Rules
-
-| Tiêu chí | LinkedBlockingQueue | ArrayBlockingQueue |
-|----------|---------------------|--------------------|
-| Khóa (Locks) | **2 Ổ (PutLock & TakeLock)** | 1 Ổ Duy Nhất (Chặn lẫn nhau) |
-| Throughput (Độ Ùn Tắc)| **Cao ngất ngưỡng (Luồng Chạy Song Song)** | Thấp hơn (Luồng Nghẽn Chờ) |
-| Allocation (Rác Node) | **Tốn Siêu Nhiều Tài Nguyên Đẻ Node/Hủy Node GC**| Không Hề Rụng Rác |
-| Size Bộ Đếm | **Atomic Lanh Lẹ O(1)** | Lock Chặn Bịt Mồm O(1) |
-
----
-
-## 8. Version Evolution Rules
-- **JDK 1.5:** Chào sân. Lập tức trở thành công cụ đắc lực nhất làm Default Queue cho `Executors.newFixedThreadPool`. Góp phần xây dựng khái niệm Asynchronous Web Server hùng mạnh.
-
----
-
-## 9. Interview Questions
-
-**1. [Deep] Tại sao `LinkedBlockingQueue` lại có hiệu suất Concurrency (Throughput) cao hơn `ArrayBlockingQueue` trong kịch bản hệ thống Tương tác Cân Bằng (Số Luồng Bốc Bằng Luồng Bơm)?**
-- **Mục đích của câu hỏi:** Trắc nghiệm Thiết Kế Two-Lock Queue.
-- **Giải thích / Trả lời:** Trái tim của vấn đề là Sự Cách Ly Vật Lý (Physical Separation). Khi bạn Nhét phần tử vào Đuôi Sợi Xích. Bạn chả đụng chạm mẹ gì đến Cục Đầu Xích. Vì thế, Linked băm khóa ra làm 2 (PutLock chặn Thằng Nhét, TakeLock chặn Thằng Lấy). Thằng Lấy Cứ Lấy, Thằng Nhét Cứ Nhét. Xảy ra đồng thời song song trong Không Gian Thời Gian (Concurrently). Bọn nó chỉ "vấp" nhau duy nhất tại cái Cục Đếm `AtomicInteger` (Tốn vài nano giây CAS lock-free). Do đó, Hiệu Năng Tổng Lượng lớn hơn rất nhiều so với Tranh Cướp 1 cái Khóa Cục Mịch của ArrayBQ.
-- **Sai lầm hay gặp (Điểm trừ):** Không nhắc đến Từ Khóa "2 Lock Độc Lập".
-
-**2. [System Design] Có công ty dính 1 Bug Thảm Họa Tắt Nghẽn: `Executors.newFixedThreadPool(10)` bị đầy ngập RAM, Server đứng đơ 100% rớt mạng khi có quá nhiều Request bắn vào. Tại sao?**
-- **Mục đích của câu hỏi:** Lỗi Unbounded Queue kinh điển.
-- **Giải thích / Trả lời:** Hàm factory có sẵn `newFixedThreadPool` của JDK cấu tạo Lỗi Thời. Nó giấu đi cái Bụng bự chứa Task bằng mã ngầm tạo `new LinkedBlockingQueue<>()` (Không truyền Size). Khởi tạo Mặc định này sẽ ban cho nó Sức Chứa Bụng Đại Cát = `Integer.MAX_VALUE` (Hơn 2 tỷ cục Hàng). Hàng ngàn Request xối xả đè vào, Bụng nó Nở Ra đẻ ra hàng triệu Object Task đè ngộp RAM máy chủ dẫn đến vỡ Đập OutOfMemoryError. Cách khắc phục: BẮT BUỘC PHẢI KHỞI TẠO TAY bằng hàm `ThreadPoolExecutor`, truyền vào Tham Số `new LinkedBlockingQueue<>(1000)` (Giới hạn 1000 task cứng). Đứa nào bắn lố, Đá Văng Thẳng Cổ (Reject) để cứu mạng Server.
-
-**3. [Troubleshooting] Nửa đêm Lập Trình Viên phát hiện ra Vòng Xích Node bị Lỗi Thủng rác. Khi Lệnh Tháo Cục Head của LBBQ thực thi. Nó Gán Đầu Head bằng Chữ `head.next = head`. Tại sao không gán Null mà lại bóp cổ tự trỏ vào mình?**
-- **Mục đích của câu hỏi:** GC Hacking.
-- **Giải thích / Trả lời:** Một mẹo Dọn Rác cực kỳ khét lẹt của Thần Doug Lea. Thay vì Gán Cục Bốc Rác (Self-linked) bằng Null để Dọn rác. Ông Tự cắm vòng Next quay mòng đâm ngược vào chính nó. Kỹ thuật này đánh lừa cái Lõi Iterator. Thằng Trình Vòng Lặp cũ kỹ đang quét dở dang, đến chỗ đó bị Vòng Tuần Hoàn dội ngược (Phát hiện lỗi Xích Bị Tái Sinh) thì nó biết để Nhảy Khỏi Vòng Lặp Trở Lại Đội Hình mới. GC hót rác Cục Loop đó vẫn bình thường.
-
-**4. [Basic] Hàm `size()` của Array Blocking tốn thời gian cướp Khóa, vậy Hàm `size()` của Linked thì sao?**
-- **Mục đích của câu hỏi:** Biến đếm Lock-free.
-- **Giải thích / Trả lời:** Hoàn toàn Tự Do không cướp Khóa ai. Do nó xài `AtomicInteger.get()`, chỉ tốn 1 Chu Kỳ Lệnh Máy Tính. Gọi thoái mái.
-
-**5. [System Design] Điểm Dở Nhất của Thằng LinkedBQ so với Bọn ArrayBQ là gì?**
-- **Mục đích của câu hỏi:** Trade-off Đổi Trác.
-- **Giải thích / Trả lời:** Cơn Bão Garbage Node. Cứ 1 Dòng Tin Nhắn Lọt Vào Bụng là Máy Tính phải Mở Bụng Đóng Khuôn 1 Cục Object tên là Node ném Lăn Lóc Lên Heap RAM. Nó xé nát Bảng Đồ RAM Đơn Mạch (Fragmentation) làm CPU Cache Hit Bắn trượt. Đổi lại Throughput, Mất Tốc Độ Xử Lý Tĩnh.
-
-## 10. Exercises
-
-- **Basic:** Tạo LinkedBQ (Giới hạn 10 cục). Tạo luồng xả 20 số ngẫu nhiên. Code in log "Bắn Số". Bạn sẽ ngắm nhìn Vẻ Đẹp Của Hệ Thống Dừng Màn Hình Ngủ Đông khi xả đến Cục 11. Sau đó Code luồng Bốc Mì Timer 2 giây bốc 1 Số ra. Ngắm nhìn Cục 11 Nhảy Lọt Rổ Hoàn Hảo.
-- **Implementation:** Code Lò Sản Xuất Phim Đa Luồng Đọc Đĩa. 1 Luồng Render Video File Quét Liên Tục File Mới Đẩy Tên vào Hàng Đợi (Put). Hàng Chục Luồng Xử Lý (Workers) chờ Ngủ (Take). Một Thằng Worker bốc Tên đó đem đi Cắt Phim (Nặng). Trải đều Năng lượng cho máy Máy trạm khủng khiếp.
-- **Refactoring:** Quét Mọi Dự Án Code Cũ. Rà Soát có Dòng Chữ `Executors.newFixedThreadPool()` hay `newCachedThreadPool()` hay không. Thay Máu Bằng Hàm Core `ThreadPoolExecutor` cấu hình `LinkedBlockingQueue(Size)` Đàng hoàng chống OOM.
-
-## 11. References & Cross References
-- **See Also:** [81-BlockingQueue.md](81-BlockingQueue.md), [82-ArrayBlockingQueue.md](82-ArrayBlockingQueue.md).
-- **Prerequisites:** [150-ReentrantLock.md](150-ReentrantLock.md), [183-AtomicInteger.md](183-AtomicInteger.md).
-- **Official Documentation:** [LinkedBlockingQueue Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/LinkedBlockingQueue.html).
+- [Oracle JDK 21 Documentation: Class LinkedBlockingQueue<E>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/LinkedBlockingQueue.html)
+- Xem thêm: [BlockingQueue](81-BlockingQueue.md), [ArrayBlockingQueue](82-ArrayBlockingQueue.md), [ThreadPoolExecutor](../10-Concurrency-Multithreading/175-ThreadPoolExecutor.md), [ReentrantLock](../10-Concurrency-Multithreading/181-ReentrantLock.md), [Atomic Classes](../10-Concurrency-Multithreading/190-Atomic-Classes.md)

@@ -2,143 +2,154 @@
 Difficulty: Advanced
 Prerequisites:
   - 92-Generics
-  - 38-Inheritance
-Estimated Reading Time: 45 min
+  - 35-Inheritance
+Estimated Reading Time: 40 min
 Estimated Practice Time: 30 min
-Interview Frequency: High
-Production Importance: High (Rất thường gặp khi viết API và Thư viện)
+Interview Frequency: High (Cốt lõi để hiểu API Collections, Streams và PECS)
+Production Importance: High (Bắt buộc khi thiết kế thư viện và API dùng chung linh hoạt)
 Java Version:
-  - Java 5
+  - Java 5+
 ```
 
-# 97 - Ký Tự Đại Diện (Wildcards) (Bản Bách Khoa Toàn Thư)
+# 97 - Ký tự đại diện trong Generics (Wildcards) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Một trong những cú sốc lớn nhất của người mới học Java là khi họ nhận ra: **`List<String>` không phải là class con của `List<Object>`**. Đặc tính này gọi là *Invariance (Bất biến)*. Nó khiến cho việc viết các hàm tổng quát (Ví dụ: Hàm in ra màn hình bất cứ loại List nào) trở nên bất khả thi nếu chỉ dùng những kiến thức Generics cơ bản.
-Để giải cứu tình huống này, Java sinh ra **Ký Tự Đại Diện (Wildcard `?`)**.
-Kết thúc bài này, bạn sẽ nắm bắt được ý nghĩa sâu xa của dấu chấm hỏi `<?>` thần thánh, cách mở rộng biên giới (Upper Bound) và thu hẹp biên giới (Lower Bound) của kiểu dữ liệu, chuẩn bị hành trang để tiếp thu nguyên lý PECS vĩ đại ở bài sau.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of Wildcards (Giải Phẫu Dấu Chấm Hỏi)
+Một trong những điểm quan trọng nhất khi học Java Generics là **tính bất biến (Invariance)**: mặc dù `String` kế thừa `Object`, nhưng `List<String>` **không phải** là lớp con của `List<Object>`. Vì vậy, một phương thức nhận tham số `List<Object>` sẽ từ chối `List<String>`, gây khó khăn khi viết các hàm xử lý tổng quát cho nhiều kiểu dữ liệu.
 
-Dấu chấm hỏi `?` trong Java mang ý nghĩa: **"Một kiểu dữ liệu nào đó, nhưng tôi không biết nó là gì" (Unknown Type)**.
-Nó được chia làm 3 hình thái (3 cấp độ):
+Java giải quyết bài toán này bằng **Wildcard (`?`)** — đại diện cho một kiểu dữ liệu chưa xác định (unknown type). Kết thúc bài học này, bạn sẽ làm chủ cả 3 dạng Wildcard (`<?>`, `<? extends T>`, `<? super T>`), hiểu rõ giới hạn quyền Đọc và Ghi của từng dạng, và biết áp dụng kỹ thuật nâng cao **Wildcard Capture Helper Pattern** (`capture#1-of ?`) để sửa đổi trực tiếp trên `List<?>`.
 
-1. **Unbounded Wildcard (`<?>`):** Tự do tuyệt đối.
-   - Ví dụ: `List<?>` -> "Một danh sách chứa một thứ gì đó".
-2. **Upper Bounded Wildcard (`<? extends T>`):** Bị chặn trên.
-   - Ví dụ: `List<? extends Number>` -> "Một danh sách chứa một thứ gì đó, NHƯNG thứ đó phải là Number hoặc con cháu của Number (Integer, Double...)".
-3. **Lower Bounded Wildcard (`<? super T>`):** Bị chặn dưới.
-   - Ví dụ: `List<? super Integer>` -> "Một danh sách chứa một thứ gì đó, NHƯNG thứ đó phải là Integer, hoặc các bậc tổ tiên của Integer (Number, Object)".
+---
 
-## 3. Core Concept (Khắc Phục Sự Bất Biến - Invariance)
+## 2. Ba hình thái của Wildcard (`?`)
 
-**Bài toán:** Bạn muốn viết một hàm in ra tất cả phần tử của bất kỳ List nào.
+1. **Unbounded Wildcard (`<?>`):** Chấp nhận bất kỳ kiểu tham số nào (`List<?>` nghĩa là "một List chứa phần tử thuộc một kiểu nào đó chưa biết").
+2. **Upper Bounded Wildcard (`<? extends T>`):** Chấp nhận kiểu `T` hoặc bất kỳ lớp con/interface triển khai nào của `T` (ví dụ `List<? extends Number>` nhận `List<Integer>`, `List<Double>`, `List<Number>`).
+3. **Lower Bounded Wildcard (`<? super T>`):** Chấp nhận kiểu `T` hoặc bất kỳ lớp cha/interface tổ tiên nào của `T` (ví dụ `List<? super Integer>` nhận `List<Integer>`, `List<Number>`, `List<Object>`).
+
+---
+
+## 3. Khắc phục Invariance bằng Wildcards
+
 ```java
-// BẠN NGHĨ (Nhưng Lỗi):
-public void printList(List<Object> list) { ... }
+// CÁCH SAI (Quá cứng nhắc vì Generics là Invariant):
+// public static void printList(List<Object> list) { ... }
+// printList(List.of("A", "B")); // Lỗi Compile!
 
-// Khi gọi:
-List<String> names = Arrays.asList("A", "B");
-printList(names); // 💥 LỖI COMPILE! List<String> không ném vào được List<Object>.
-```
-
-**Cách giải quyết bằng Wildcard Unbounded (`<?>`):**
-```java
-// CÁCH ĐÚNG:
-public void printList(List<?> list) { 
-    // Dù không biết list chứa gì, nhưng chắc chắn nó là Object.
-    for(Object obj : list) {
+// CÁCH ĐÚNG (Dùng Unbounded Wildcard):
+public static void printList(List<?> list) {
+    for (Object obj : list) { // Mọi kiểu đều là con của Object
         System.out.println(obj);
     }
 }
 
-printList(names); // ✅ HỢP LỆ! List<?> chấp nhận MỌI LOẠI LIST.
+printList(List.of("A", "B")); // Hợp lệ!
+printList(List.of(1, 2, 3));  // Hợp lệ!
 ```
 
-## 4. Key Rules (Luật Giới Hạn Quyền Lực)
+---
 
-Dùng Wildcard mở ra cánh cửa Đa hình, nhưng đi kèm với một **Lời Nguyền Bị Mất Quyền Ghi (Mất khả năng thêm dữ liệu)**.
+## 4. Giới hạn quyền Đọc (Read) và Ghi (Write)
 
-### Hiệu ứng của Bị chặn trên (Upper Bound - `? extends T`):
-Bạn có một túi chứa các loại Trái Cây, hoặc Táo, hoặc Cam: `List<? extends Fruit>`.
-- **Quyền Đọc (Read):** TUYỆT VỜI! Bạn thò tay vào bốc ra, chắc chắn 100% nó là `Fruit`. Code `Fruit f = list.get(0)` hợp lệ.
-- **Quyền Ghi (Write):** BỊ CẤM TUYỆT ĐỐI! Tại sao? Vì Compiler không biết chính xác List này đang chứa Táo hay chứa Cam. Nếu nó là List Táo, mà bạn gọi `list.add(new Orange())`, hệ thống sẽ nổ tung. Do đó, Java cấm bạn `add` bất cứ thứ gì (trừ `null`).
+Mở rộng tính đa hình với Wildcard đi kèm ràng buộc an toàn kiểu rất chặt chẽ:
 
-### Hiệu ứng của Bị chặn dưới (Lower Bound - `? super T`):
-Bạn có một túi chứa Táo, hoặc tổ tiên của Táo (Trái Cây, Object): `List<? super Apple>`.
-- **Quyền Đọc (Read):** TỒI TỆ! Bạn thò tay bốc ra, nó có thể là Apple, có thể là Fruit, cũng có thể là Object. Trình biên dịch không biết, nên nó bắt buộc trả về kiểu cao nhất là `Object`. Bạn bị mất hết các hàm riêng của Táo.
-- **Quyền Ghi (Write):** TUYỆT VỜI! Vì túi này chắc chắn có thể chứa Táo, nên bạn hoàn toàn được phép gọi `list.add(new Apple())` (Thậm chí nhét con cháu của Táo vào cũng được).
+### 4.1. Upper Bounded (`<? extends Fruit>`)
+- **Đọc:** Trả về chắc chắn ít nhất là kiểu `Fruit` (`Fruit f = list.get(0);` hoàn toàn hợp lệ).
+- **Ghi:** **Không được phép `add(...)`** (ngoại trừ `null`). Lý do: trình biên dịch không biết biến `list` tại runtime thực chất là `List<Apple>` hay `List<Orange>`. Nếu là `List<Apple>` mà cho phép `list.add(new Orange())` thì dữ liệu sẽ bị ô nhiễm ngay lập tức.
 
-*(Chi tiết về lúc nào xài cái nào sẽ được đẩy lên mức nghệ thuật ở Bài 98-PECS).*
+### 4.2. Lower Bounded (`<? super Apple>`)
+- **Đọc:** Khi gọi `list.get(0)`, trình biên dịch không biết phần tử là `Apple`, `Fruit`, hay `Object`, nên kiểu an toàn duy nhất trả ra là **`Object`**.
+- **Ghi:** Được phép thêm `Apple` hoặc lớp con của `Apple` (ví dụ `new Apple()`, `new GreenApple()`), vì bất kể thực tế là `List<Apple>`, `List<Fruit>` hay `List<Object>` thì chúng đều chứa được `Apple`!
 
-## 5. Time & Space Complexity
-Wildcard là khái niệm thuần túy thuộc về **Compile-time**.
-- **Time/Space Overhead:** Hoàn toàn bằng 0. Khi chạy, Type Erasure sẽ bôi xóa toàn bộ các dấu `?`, `? extends`, `? super` trở về thành `Object` (hoặc chặn trên). Bytecode không khác biệt so với mã không dùng Wildcard.
+*(Nguyên lý tổng hợp chọn giữa `extends` và `super` sẽ được trình bày chi tiết trong Bài 98 — PECS).*
 
-## 6. Execution Flow (Type Erasure Trên Wildcard)
+---
+
+## 5. Kỹ thuật nâng cao: Wildcard Capture & Capture Helper Pattern
+
+Khi nhận vào một `List<?>`, bạn **không thể gọi trực tiếp `list.set(...)`** vì vế trái và vế phải có thể gặp lỗi *Wildcard Capture*:
 
 ```java
-// Mã Của Bạn
-public void process(List<? extends Number> list) {
-    Number n = list.get(0);
-}
-
-// Bytecode (Sau Erasure)
-public void process(List list) {
-    // Vì giới hạn trên là Number, Erasure xóa thành Number thay vì Object.
-    Number n = (Number) list.get(0);
+public static void swapBroken(List<?> list, int i, int j) {
+    // list.set(i, list.get(j));
+    // Lỗi Compile: method List.set(int, CAP#1) is not applicable
+    // (argument mismatch; Object cannot be converted to CAP#1)
 }
 ```
+Dù `list.get(j)` và `list.set(i, ...)` thao tác trên **cùng một đối tượng `list`**, trình biên dịch coi `CAP#1` (wildcard capture `capture#1-of ?`) là một kiểu ẩn danh không gán ngược lại từ `Object` được.
 
-## 7. Thread Safety (Không Liên Quan)
-Wildcards không mang đặc tính bảo vệ bộ nhớ chung. Nếu truyền `List<?>` vào nhiều thread, việc đồng bộ hóa bằng khóa (`synchronized`) hoặc Concurrent Collections vẫn là bắt buộc.
-
-## 8. Ứng Dụng Trong Thực Tế (API Design)
-
-Khi bạn viết một Thư viện hoặc một Framework cho hàng ngàn người dùng, Wildcard là bắt buộc. Điển hình là hàm `copy` của lớp `java.util.Collections`:
-
+**Giải pháp chuẩn — Wildcard Capture Helper Pattern:** Viết một hàm `private` generic `<T>` để trình biên dịch "bắt" (capture) kiểu `?` thành một tham số kiểu có tên `T`:
 ```java
-// Copy phần tử từ src sang dest.
-// src: Cần Đọc ra -> Dùng ? extends T. (Nguồn cung cấp dữ liệu T, hoặc con của T).
-// dest: Cần Ghi vào -> Dùng ? super T. (Nơi chứa dữ liệu phải nhận được T).
-public static <T> void copy(List<? super T> dest, List<? extends T> src) {
-    // Ruột hàm copy...
+public static void swap(List<?> list, int i, int j) {
+    swapHelper(list, i, j); // Compiler tự động suy luận T = capture#1-of ?
+}
+
+private static <T> void swapHelper(List<T> list, int i, int j) {
+    T temp = list.get(i);
+    list.set(i, list.get(j));
+    list.set(j, temp); // Hợp lệ hoàn toàn vì temp và phần tử trong list đều có cùng kiểu T!
 }
 ```
+Đây là kỹ thuật chính thức được dùng bên trong `java.util.Collections.swap()` và `Collections.reverse()` của JDK.
 
-## 9. Interview Questions
+---
 
-**1. [Khái Niệm] Đâu là điểm khác biệt lớn nhất giữa `<T>` (Type Parameter) và `<?>` (Wildcard)?**
-- **Mục đích:** Phân định rõ chức năng của 2 công cụ.
-- **Giải thích / Trả lời:** 
-  - `<T>` (Tham số kiểu) dùng để ĐỊNH NGHĨA. (Ví dụ: Định nghĩa Class `Box<T>`, hay Hàm `public <T> T get()`). Nó đại diện cho một kiểu CHÍNH XÁC. Bạn có thể dùng `T` để khởi tạo biến, ép kiểu, làm kiểu trả về.
-  - `<?>` (Wildcard) dùng để SỬ DỤNG. (Ví dụ: Làm tham số hàm `void print(List<?> list)`). Nó đại diện cho một kiểu KHÔNG XÁC ĐỊNH. Bạn không thể viết `? obj = new ?()` hay gọi hàm trả về `?`.
+## 6. Time, Space & Execution Flow
 
-**2. [Bẫy Lỗi] Đoạn code này có hợp lệ không: `List<?> list = new ArrayList<String>(); list.add("Hello");`**
-- **Mục đích:** Đánh giá hiểu biết Lời nguyền quyền Ghi.
-- **Giải thích / Trả lời:** KHÔNG HỢP LỆ (Lỗi Compile ở dòng 2). Dòng 1 hợp lệ vì `List<?>` nhận mọi túi đồ. Nhưng ngay khi nó biến thành túi `?`, Java Compiler đóng băng quyền `add()`. Bởi vì biến `list` đang đại diện cho "Một thứ gì đó không biết", nếu lỡ nó đang trỏ tới một túi `ArrayList<Integer>` (điều hoàn toàn hợp lệ) mà bạn lại `add("Hello")` thì sẽ hỏng mất mảng. Do đó, cấm tuyệt đối add dữ liệu (trừ `null`).
+- **Runtime Cost:** Toàn bộ Wildcard (`?`, `? extends T`, `? super T`) chỉ dùng để kiểm tra tĩnh tại compile-time; ở bytecode sau Type Erasure, chúng trở thành `Object` hoặc cận trên `T` nên không tốn bất kỳ chi phí CPU hay RAM nào lúc chạy (`O(1)` overhead).
+- **Thread Safety:** Wildcards chỉ đảm bảo type-safety, không đảm bảo thread-safety.
 
-**3. [Cấu Trúc] Tại sao Java không hỗ trợ `<? super T>` ở cấp độ Class (Ví dụ: `class Box<? super String>`)?**
-- **Mục đích:** Ranh giới của Wildcard.
-- **Giải thích / Trả lời:** Wildcard chỉ được dùng trong Biến, Tham số hàm, Kiểu trả về. Nó TUYỆT ĐỐI CẤM dùng để định nghĩa tên Class. Định nghĩa Class thì phải dùng cái tên cụ thể (`<T>`).
+---
 
-**4. [Kiến Trúc] Trong Wildcard, tại sao `? extends T` (Upper Bound) lại cho quyền Đọc (Read) mà không cho Ghi (Write)?**
-- **Mục đích:** Sơ bộ chuẩn bị cho PECS.
-- **Giải thích / Trả lời:** Khi túi chứa "T, hoặc con cháu của T". Khi bốc ra (Read), dù là con cháu nào thì theo tính đa hình (Polymorphism), nó LUÔN CÓ THỂ gán cho một biến kiểu `T`. Rất an toàn. Ngược lại khi nhét vào (Write), bạn không biết chính xác túi này đang giữ mảng chuyên biệt cho thằng con nào. Ví dụ túi là `List<Dog>`, bạn không thể nhét một con `Cat` vào chỉ vì cả hai đều là `extends Animal`. Java khóa quyền Ghi.
+## 7. Interview Questions
 
-**5. [Thực Chiến] Đôi khi ta thấy `List<Object>` và `List<?>`. Chúng có gì khác nhau khi làm tham số của một hàm?**
-- **Mục đích:** Phân biệt Invariance và Wildcard.
-- **Giải thích / Trả lời:** 
-  - `void print(List<Object> list)`: Rất hà khắc. Hàm này CHỈ NHẬN vào duy nhất một cái túi khai báo chính xác chữ `<Object>`. Truyền túi `List<String>` sẽ bị chửi sấp mặt.
-  - `void print(List<?> list)`: Vô cùng thân thiện. Hàm này nhận BẤT CỨ cái túi nào bạn truyền vào. Đổi lại, khi xài bên trong hàm, bạn chỉ có thể lấy dữ liệu ra dạng `Object` và không được add thêm gì.
+**1. [Basic] Điểm khác biệt giữa tham số kiểu `<T>` (Type Parameter) và ký tự đại diện `<?>` (Wildcard) là gì?**
+- **Mục đích của câu hỏi:** Phân biệt rạch ròi vai trò khai báo vs sử dụng trong thiết kế API.
+- **Giải thích / Trả lời:** `<T>` dùng để **đặt tên và định nghĩa** một kiểu cụ thể trên Class, Interface hoặc Method để bạn có thể tham chiếu lặp lại nhiều lần (làm kiểu trả về, tạo biến cục bộ `T temp`, ràng buộc hai tham số phải cùng một kiểu `T`). `<?>` dùng tại **nơi sử dụng** (tham số hàm, kiểu biến) khi không cần đặt tên kiểu hoặc muốn chấp nhận sự đa dạng kiểu theo variance (`extends`/`super`), và bạn không thể viết `? x = ...`.
+- **Sai lầm hay gặp (Điểm trừ):** Cố khai báo tên lớp như `class Box<? extends Number>` (không hợp lệ — định nghĩa class phải dùng `<T extends Number>`).
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra mối liên hệ trong thiết kế hàm nhận một tham số duy nhất: `void printAll(List<?>)` gọn và đúng chuẩn hơn `<T> void printAll(List<T>)` vì tên `T` không được dùng lại ở bất kỳ đâu khác trong chữ ký hàm!
 
-## 10. Exercises
+**2. [Gotcha] Đoạn code `List<?> list = new ArrayList<String>(); list.add("Hello");` có biên dịch được không?**
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về khóa quyền ghi trên `List<?>`.
+- **Giải thích / Trả lời:** **Lỗi Compile tại dòng `list.add("Hello")`!** Vì biến tham chiếu là `List<?>`, trình biên dịch không biết chắc danh sách thực tế bên dưới chứa kiểu gì (`List<String>` hay `List<Integer>`), nên nó chặn mọi thao tác `add()` (chỉ ngoại lệ duy nhất là `list.add(null)`).
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ rằng vì vế phải là `new ArrayList<String>()` nên dòng dưới có thể thêm `"Hello"`.
+- **Điểm cộng (Bonus / How to impress):** Phân biệt nhanh với các thao tác **không phụ thuộc vào kiểu `T`** trên `List<?>`: vẫn hoàn toàn gọi được `size()`, `clear()`, `remove(int index)`, `isEmpty()`, và `iterator()`.
 
-- **Basic:** Khai báo một hàm `void processNumbers(List<? extends Number> list)`. Trong `main`, khởi tạo 2 list: 1 `List<Integer>` và 1 `List<Double>`. Truyền cả hai vào hàm `processNumbers` để thấy tính đa hình của Wildcard. Thử truyền `List<String>` để thấy Compiler gác cổng ra sao.
-- **Implementation:** Viết một hàm `static double sumOfList(List<? extends Number> list)`. Dùng vòng lặp for lấy từng con số ra, cộng dồn giá trị `n.doubleValue()` và trả về kết quả.
-- **Debug:** Viết khai báo: `List<? super Integer> list = new ArrayList<Number>();`. Thử gọi hàm `list.add(10);` (Hợp lệ). Sau đó thử gọi hàm `list.add(10.5);` (Một số Double) và xem lỗi gì xảy ra (Vì nó chỉ chấp nhận nhét Integer hoặc lớp con của Integer vào).
+**3. [Comparison] Sự khác nhau giữa `List<Object>`, `List` (raw type) và `List<?>` khi làm tham số của một phương thức?**
+- **Mục đích của câu hỏi:** So sánh 3 mức độ chặt chẽ trong hệ thống kiểu Java.
+- **Giải thích / Trả lời:**
+  - `void fn(List<Object> list)`: Chặt nhất theo kiểu bất biến — **chỉ nhận đúng `List<Object>`**, từ chối `List<String>` hay `List<Integer>`.
+  - `void fn(List<?> list)`: Nhận mọi loại `List<...>`, nhưng **an toàn kiểu** vì khóa không cho phép thêm phần tử linh tinh vào.
+  - `void fn(List list)` (Raw type): Cũng nhận mọi loại `List<...>`, nhưng **nguy hiểm** vì mất bảo vệ của trình biên dịch, cho phép ghi dữ liệu sai kiểu gây Heap Pollution.
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `List<Object>` với kỳ vọng hàm nhận được cả `List<String>` giống như `Object[]` nhận được `String[]`.
+- **Điểm cộng (Bonus / How to impress):** Bổ sung thêm so sánh với `List<? extends Object>`: về mặt thực tế nhận tham số thì `List<?>` và `List<? extends Object>` tương đương, nhưng viết `List<?>` chuẩn xác, ngắn gọn hơn và theo JLS `List<?>` là một **reifiable type** (có thể dùng trong `obj instanceof List<?>`), còn `List<? extends Object>` thì không!
 
-## 11. References & Cross References
-- **See Also:** [98-PECS.md](98-PECS.md).
-- **Prerequisites:** [38-Inheritance.md](../03-OOP/38-Inheritance.md), [92-Generics.md](92-Generics.md).
-- **Official Documentation:** [Wildcards (Oracle)](https://docs.oracle.com/javase/tutorial/java/generics/wildcards.html).
+**4. [Deep] Tại sao `? extends T` cho phép đọc ra `T` nhưng cấm ghi vào, còn `? super T` lại cho phép ghi `T` vào nhưng chỉ đọc ra được `Object`?**
+- **Mục đích của câu hỏi:** Kiểm tra sự thấu hiểu bản chất covariant vs contravariant của hệ thống kiểu.
+- **Giải thích / Trả lời:** Với `? extends T`, ta chỉ biết tập hợp chứa một kiểu con cụ thể nào đó của `T` (từ `T` trở xuống): mọi phần tử lấy ra đều chắc chắn là một `T` (đa hình an toàn), nhưng khi ghi vào ta không biết đúng lớp con bên dưới là lớp nào nên bị cấm. Ngược lại, với `? super T`, tập hợp chứa một lớp cha từ `T` trở lên (`T`, `SuperT`, `Object`): mọi giá trị kiểu `T` đều hợp lệ để đưa vào tập hợp cha đó, nhưng khi đọc ra trình biên dịch không biết đó là kiểu gì giữa `T` và `Object`, nên buộc phải trả kiểu tổng quát nhất là `Object`.
+- **Sai lầm hay gặp (Điểm trừ):** Nhớ máy móc "extends là đọc, super là ghi" mà không giải thích được tại sao `List<? super Integer>` lại bị cấm gọi `add(Double)`.
+- **Điểm cộng (Bonus / How to impress):** Lấy ví dụ cụ thể với `List<? super Integer> nums = new ArrayList<Number>();`: dù `ArrayList<Number>` chứa được `Double`, qua lăng kính `List<? super Integer>` trình biên dịch chỉ cam kết danh sách nhận được `Integer` (chứ không chắc là `Number` — vì lỡ nó trỏ tới `ArrayList<Integer>` thì sao!), nên `nums.add(10.5)` bị chặn ngay!
+
+**5. [Advanced] Wildcard Capture error (`capture#1-of ?`) xảy ra khi nào và khắc phục bằng mẫu thiết kế gì?**
+- **Mục đích của câu hỏi:** Đánh giá kinh nghiệm giải quyết lỗi biên dịch thực tế khi làm việc với API dùng Wildcard.
+- **Giải thích / Trả lời:** Xảy ra khi đọc giá trị từ một `List<?>` (hoặc `Box<?>`) rồi cố đưa ngược lại vào một phương thức của chính đối tượng đó (ví dụ `list.set(i, list.get(j))`). Trình biên dịch không cho phép gán từ kiểu capture ẩn danh hay `Object` vào `CAP#1`. Cách khắc phục chuẩn là dùng **Wildcard Capture Helper Pattern**: tách phần xử lý ra một hàm `private static <T> void helper(List<T> list, ...)` và gọi từ hàm public nhận `List<?>`, giúp trình biên dịch bind wildcard thành biến kiểu `T` duy nhất.
+- **Sai lầm hay gặp (Điểm trừ):** Dùng raw type `(List) list` hoặc `@SuppressWarnings("unchecked")` ép kiểu thô để né lỗi capture thay vì dùng helper method an toàn kiểu tuyệt đối.
+- **Điểm cộng (Bonus / How to impress):** Trích dẫn trực tiếp `Collections.swap(List<?> list, int i, int j)` trong OpenJDK hoặc phân tích trường hợp ngoại lệ không capture được (khi có hai tham số độc lập `List<?> a, List<?> b` — lúc đó `?` thứ nhất và `?` thứ hai là hai kiểu khác nhau nên helper `<T> void copy(List<T> a, List<T> b)` không chấp nhận!).
+
+---
+
+## 8. Exercises
+
+- **Basic:** Viết phương thức `static double sumOfList(List<? extends Number> list)` duyệt phần tử cộng dồn `n.doubleValue()`, kiểm thử với `List<Integer>` và `List<Double>`, đồng thời kiểm chứng `List<String>` bị chặn lúc compile.
+- **Implementation (`Wildcard Capture Helper`):** Tự cài đặt hàm `public static void reverse(List<?> list)` không dùng `Collections.reverse()`, sử dụng kỹ thuật Capture Helper `private static <T> void reverseHelper(List<T> list)`.
+- **Debug (`Lower Bound`):** Khai báo `List<? super Integer> list = new ArrayList<Number>();`. Thử `list.add(10);` (hợp lệ) rồi thử `list.add(10.5);` và `Integer x = list.get(0);` để quan sát hai lỗi biên dịch đặc trưng của `? super T`.
+
+---
+
+## 9. References & Cross References
+
+- **See Also:** [98-PECS.md](98-PECS.md), [99-Bounded-Type-Parameters.md](99-Bounded-Type-Parameters.md), [104-Generic-Best-Practices.md](104-Generic-Best-Practices.md).
+- **Prerequisites:** [92-Generics.md](92-Generics.md), [35-Inheritance.md](../03-OOP/35-Inheritance.md).
+- **Official Documentation:**
+  - [Wildcards (Oracle Java Tutorials)](https://docs.oracle.com/javase/tutorial/java/generics/wildcards.html)
+  - [Wildcard Capture and Helper Methods (Oracle)](https://docs.oracle.com/javase/tutorial/java/generics/capture.html)

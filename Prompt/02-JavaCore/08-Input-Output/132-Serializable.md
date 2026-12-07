@@ -4,116 +4,168 @@ Prerequisites:
   - 130-Object-Serialization
 Estimated Reading Time: 30 min
 Estimated Practice Time: 20 min
-Interview Frequency: High (Tập trung vào luật Kế thừa và Lỗi văng Đệ Quy)
-Production Importance: High (Chỉ một sơ suất nhỏ sẽ làm tê liệt Hệ thống Caching)
+Interview Frequency: High (Tập trung vào luật kế thừa, trường transient và bảo mật deserialization)
+Production Importance: High (Dễ gây lỗi tương thích phiên bản hoặc lỗ hổng bảo mật RCE nếu dùng sai)
 Java Version:
-  - Java 1.1
+  - Java 1.1+ (Marker Interface cơ bản)
+  - Java 9 / 17 (ObjectInputFilter JEP 290/415 & Record deserialization)
 ```
 
-# 132 - Giao Diện Đánh Dấu (Serializable Interface & Rules) (Bản Bách Khoa Toàn Thư)
+# 132 - Giao diện đánh dấu `Serializable` và các quy tắc cốt lõi
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Bài học trước đã cho bạn cái nhìn tổng quan về Serialization. Nhưng trong môi trường Doanh nghiệp, Class của bạn không bao giờ đứng đơn độc. Nó Kế thừa từ Class Cha, Nó Bọc (Wrap) hàng chục Class Con bên trong. 
-Giao diện **`java.io.Serializable`** mang trong mình những Quy Tắc Sinh Tử (Luật Kế Thừa, Luật Gộp Nhóm) cực kỳ khắt khe. Chỉ cần vi phạm 1 luật, quá trình Lưu Data sẽ Đứt Gánh ngay lập tức.
-Kết thúc bài học này, bạn sẽ hiểu sâu về **Marker Interface (Mẫu thiết kế Giao diện Đánh dấu)**, luật lây nhiễm Đệ quy (Recursive Serialization), và khắc phục tận gốc Lỗi thiếu Constructor Rỗng của Class Cha.
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. Marker Interface (Giao Diện Trống Rỗng)
+Trong ứng dụng thực tế, một đối tượng hiếm khi đứng độc lập mà thường kế thừa lớp cha hoặc lồng ghép nhiều đối tượng con khác. Giao diện `java.io.Serializable` đi kèm những quy tắc rất chặt chẽ về **thành phần lồng ghép (composition)**, **kế thừa (inheritance)** và **bảo mật khôi phục dữ liệu (deserialization)**.
 
-Nếu bạn mở Source code của Java JDK xem Lớp `Serializable`, bạn sẽ bất ngờ tột độ:
+Sau bài học này, bạn sẽ hiểu rõ:
+- Bản chất của **Marker Interface** và lý do lịch sử của `Serializable`.
+- Quy tắc kiểm tra đệ quy trên toàn bộ đồ thị đối tượng (object graph).
+- Luật kế thừa và bẫy thiếu hàm khởi tạo không tham số (`no-arg constructor`) ở lớp cha.
+- Khác biệt an toàn khi tuần tự hóa **Java `record`** (Java 16+) và bộ lọc bảo mật **`ObjectInputFilter`** (Java 9+/17+).
+
+---
+
+## 2. Marker Interface (Giao diện đánh dấu)
+
+Nếu mở mã nguồn JDK của `java.io.Serializable`, giao diện này không khai báo bất kỳ phương thức nào:
+
 ```java
 public interface Serializable {
-    // KHÔNG CÓ GÌ TRONG NÀY CẢ! Trống rỗng 100%!
 }
 ```
-Tại sao Java lại tạo ra một Interface chẳng bắt buộc Class phải implements hàm nào?
-Đó là **Marker Interface Pattern (Mẫu thiết kế Đánh dấu)**. Ở thời đại Java 1.1 chưa hề có khái niệm Chú thích (Annotations như `@Entity` hay `@Override`). Các Kỹ sư tạo ra Interface Rỗng này đóng vai trò như một **Tờ Giấy Phép Thông Hành**. Trình Biên Dịch (JVM) sẽ quét Class, thấy dán mác Giấy Phép này, nó mới kích hoạt Cỗ máy băm nhị phân (Reflection). Không có giấy phép, nó ném `NotSerializableException`.
 
-*(Ngày nay, Marker Interface bị coi là một Antipattern vì Annotations làm tốt và rõ nghĩa hơn rất nhiều).*
+Đây là **Marker Interface Pattern** từ thời Java 1.1 (khi ngôn ngữ chưa có Annotations như `@Override` hay `@Entity`). Việc một lớp triển khai `Serializable` đóng vai trò như một cờ xác nhận cho phép `ObjectOutputStream` thực hiện tuần tự hóa đối tượng đó. Nếu không đánh dấu `Serializable`, `ObjectOutputStream.writeObject(...)` sẽ kiểm tra kiểu và ném `NotSerializableException`.
 
-## 3. Luật Lây Nhiễm Đệ Quy (The Composition Rule)
+*(Trong thiết kế API hiện đại, Annotation thường được ưu tiên hơn Marker Interface vì có thể mang theo siêu dữ liệu và không bị ràng buộc kế thừa xuống mọi lớp con; tuy vậy `Serializable` vẫn tồn tại để duy trì tương thích ngược.)*
 
-Khi bạn ra lệnh Hóa Kiếp 1 Object, Máy Ảo Java hoạt động y hệt một Con Virus Cháy Lan. Nó không chỉ Hóa Kiếp cái Object đó, mà nó **Quét Toàn Bộ Các Thuộc Tính Bên Trong** Object đó để Hóa Kiếp lây!
+---
+
+## 3. Quy tắc thành phần đệ quy (Composition Rule)
+
+Khi tuần tự hóa một đối tượng, `ObjectOutputStream` không chỉ ghi các trường nguyên thủy của đối tượng gốc mà còn **duyệt đệ quy toàn bộ các đối tượng tham chiếu bên trong** (trừ trường đánh dấu `transient` hoặc `static`):
 
 ```java
-public class Order implements Serializable { // ĐÃ CÓ GIẤY PHÉP
-    private String orderId; // OK (String của Java được cấp phép sẵn)
-    private Customer customer; // CHÁY LAN SANG ĐÂY!
+import java.io.Serializable;
+
+public class Order implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private String orderId;      // String đã implements Serializable sẵn trong JDK
+    private Customer customer;   // Sẽ được kiểm tra đệ quy khi ghi!
 }
 
-public class Customer { // ❌ KHÔNG CÓ GIẤY PHÉP
+public class Customer {          // Không implements Serializable
     private String name;
 }
 ```
-**Thảm Họa Nổ Lỗi:** Khi gọi lệnh Ghi `Order` ra file, JVM chạy vào biến `customer`. Thấy `Customer` KHÔNG triển khai `Serializable`. Ngay Lập tức Văng Lỗi `NotSerializableException: Customer`. 
-Tiến trình ghi Order thất bại hoàn toàn!
-**Luật Cốt Lõi:** Tất cả các Thuộc Tính Lồng Ghép (Non-transient) phải CHẮC CHẮN chứa Tờ Giấy Phép `Serializable` nếu không muốn cả Dòng họ bị tiêu diệt.
 
-## 4. Luật Kế Thừa (The Inheritance Rules)
+**Lỗi phát sinh:** Khi ghi `Order` xuống luồng bằng `writeObject(order)`, `ObjectOutputStream` chạm tới trường `customer`, phát hiện lớp `Customer` không triển khai `Serializable`, và lập tức ném **`java.io.NotSerializableException: Customer`**.
 
-Luật di truyền Phả hệ trong Serialization là thứ khiến ứng viên trượt Phỏng vấn nhiều nhất. Nó chia làm 2 kịch bản:
+**Cách xử lý:** Hoặc cho `Customer implements Serializable` (nếu dữ liệu thực sự cần lưu), hoặc đánh dấu trường đó là **`transient`** (nếu không cần lưu hoặc tự xử lý tùy biến), hoặc chuyển sang định dạng trao đổi tường minh như JSON/Protobuf.
 
-### Kịch bản 1: MẸ CÓ PHÉP -> CON TỰ ĐỘNG CÓ PHÉP
+---
+
+## 4. Quy tắc kế thừa (Inheritance Rules)
+
+Quan hệ kế thừa giữa lớp cha và lớp con quyết định rất rõ cách JVM lưu và khôi phục trạng thái:
+
+### 4.1. Lớp cha `Serializable` -> Lớp con tự động `Serializable`
+
 ```java
-public class Animal implements Serializable {} // Lớp Cha
-public class Dog extends Animal {} // Lớp Con KHÔNG ghi chữ Serializable
-```
-- Khi Ghi (Serialize) Lớp `Dog`, MỌI THỨ NGON LÀNH. Cờ Đánh Dấu được Mặc định Kế thừa. Thuộc tính của Dog và Animal đều được lưu ra File mượt mà.
-
-### Kịch bản 2: CON CÓ PHÉP -> MẸ KHÔNG CÓ PHÉP (Nguy Hiểm!)
-```java
-public class Animal { // Lớp Mẹ KHÔNG CÓ PHÉP
-    public int age;
+public class Animal implements Serializable {
+    private static final long serialVersionUID = 1L;
+    protected int age;
 }
-public class Cat extends Animal implements Serializable { // Con Xin Phép
+
+public class Dog extends Animal { // Tự động thừa hưởng quyền Serializable
+    private static final long serialVersionUID = 1L;
+    private String breed;
+}
+```
+
+Khi tuần tự hóa `Dog`, cả trường `age` của `Animal` và `breed` của `Dog` đều được ghi xuống luồng hợp lệ.
+
+### 4.2. Lớp con `Serializable` -> Lớp cha không `Serializable`
+
+```java
+public class Animal { // Không implements Serializable
+    public int age;
+
+    // BẮT BUỘC phải có constructor không tham số có thể truy cập được (public hoặc protected)
+    public Animal() {
+        this.age = 0;
+    }
+
+    public Animal(int age) {
+        this.age = age;
+    }
+}
+
+public class Cat extends Animal implements Serializable {
+    private static final long serialVersionUID = 1L;
     public String color;
 }
 ```
-- Khi GHI (Serialize): Trình Biên Dịch bỏ qua hoàn toàn biến `age` của Mẹ. Nó CHỈ ĐÓNG GÓI biến `color` của Con vào File đĩa cứng. Không văng Lỗi! (Khá êm dịu).
-- Khi ĐỌC (Deserialize): THẢM HỌA. Máy ảo cố gắng dựng lại Class `Cat`. Nó bắt buộc phải dựng cái "Khung xương" Lớp Mẹ `Animal` trước. Nhưng vì Mẹ lúc ghi KHÔNG được đóng gói (Không có Data trên đĩa), Máy ảo BẮT BUỘC phải gọi Cấu tử rỗng (No-arg Constructor) của Mẹ `Animal()` để mồi tạm một giá trị mặc định cho Mẹ.
-👉 Nếu Lớp Mẹ KHÔNG ĐỊNH NGHĨA hàm Constructor Rỗng: Văng lỗi **`InvalidClassException: no valid constructor`**.
 
-## 5. Cạm Bẫy Interface Trống
+- **Khi ghi (Serialize):** Thành công không báo lỗi; các trường của lớp cha `Animal` bị bỏ qua, chỉ dữ liệu của lớp con `Cat` được ghi lại.
+- **Khi đọc (Deserialize):** Vì trạng thái của `Animal` không nằm trong luồng byte, `ObjectInputStream` **bắt buộc phải gọi constructor không tham số (no-arg constructor) của lớp cha gần nhất không implements `Serializable`** để khởi tạo phần nền `Animal`. Nếu `Animal` chỉ có `Animal(int age)` mà thiếu `Animal()`, quá trình đọc sẽ thất bại với **`InvalidClassException: no valid constructor`**.
 
-Nhiều lập trình viên nghĩ rằng: *"Ôi dào, nếu sợ lỗi Đệ Quy, tôi cứ `implements Serializable` cho TẤT CẢ các Class trong Dự án là xong!"*.
-**Đừng Bao Giờ Làm Thế!**
-1. **Lỗ Hổng Bảo Mật:** Khách hàng (Hoặc Hacker) có thể Deserialize một Class Xương Sống của Server để xâm nhập vào Hệ thống.
-2. **Kẹt Thiết Kế:** Khi 1 Class đã cấp phép Serializable, nó trở thành Hợp Đồng Chết Cứng (Public API). Bạn mà thay đổi cấu trúc của nó (Đổi tên biến), hàng triệu File Đã Lưu cũ của khách hàng sẽ bị vỡ mảng (Incompatible Class Change).
-3. **Chống Chỉ Định:** Các Class kiểm soát Tài nguyên HĐH (Socket, Thread, Database Connection) TUYỆT ĐỐI không được gắn cờ này. Nếu cố gắng Serialize nó, lúc Load lên ở máy khác, cổng Mạng đó không tồn tại, App sẽ Crash.
+---
 
-## 6. Interview Questions
+## 5. Cảnh báo bảo mật và thiết kế trong Java hiện đại
 
-**1. [Khái Niệm] Đâu là sự khác biệt giữa Marker Interface (như Serializable) và Annotations? Tại sao ở thời đại Mới, Annotation được ưa chuộng hơn?**
-- **Mục đích:** Sàng lọc Kiến thức Lịch sử & Design Pattern.
-- **Giải thích / Trả lời:** `Marker Interface` đánh dấu ở cấp độ LỚP (Class level) bằng tính Đa hình (Polymorphism). Khi chạy, người ta dùng lệnh `if (obj instanceof Serializable)` để kiểm tra. Yếu điểm của nó là không mang theo Giá trị phụ (Metadata), và ép buộc chặt chẽ vào Quan hệ Kế thừa (Lây lan sang Lớp con).
-`Annotations` linh hoạt hơn rất nhiều. Ta có thể gắn lên Thuộc tính, lên Hàm, và nhét thêm Data `(@Column(name="user_id"))`. Hơn nữa nó không làm ô nhiễm cấu trúc Kế thừa. Do Java sinh ra từ thập niên 90 nên dùng Marker, bây giờ JSON (như Jackson) dùng Annotation `@JsonIgnore` xịn xò hơn.
+Lạm dụng `implements Serializable` cho mọi lớp trong dự án là một sai lầm nghiêm trọng:
 
-**2. [Bẫy Mã Nguồn] Class Mẹ không implement Serializable, Lớp Con thì Có. Tại sao khi Serialize thì im ắng, nhưng lúc Deserialize lôi lên lại văng Exception nát mặt? Làm thế nào để sửa lỗi đó?**
-- **Mục đích:** Kiểm tra quy tắc Lớp Mẹ vô tâm.
-- **Giải thích / Trả lời:** Bởi vì lúc lôi lên (Hồi sinh), Dữ liệu của Lớp Mẹ chưa từng được lưu vào File. JVM buộc phải Dựng lại khung Lớp Mẹ từ con số 0. Nó lôi Cấu tử rỗng (No-arg constructor) của Lớp Mẹ ra chạy. Nếu bạn có 1 constructor kiểu `Animal(int age)` mà KHÔNG tự viết Constructor rỗng, Java sẽ không cung cấp Constructor mặc định nữa. JVM không tìm thấy, nó sẽ văng Lỗi. Cách sửa: Phải Bổ Sung bằng tay một Hàm Khởi tạo Rỗng `public Animal() {}` vào Lớp Mẹ.
+1. **Rủi ro bảo mật Deserialization (RCE / Gadget Chains):** Khi khôi phục lớp thông thường (`class`), `ObjectInputStream` tạo thực thể bằng cơ chế cấp phát cấp thấp (bỏ qua constructor và logic kiểm tra hợp lệ của đối tượng), đồng thời gọi tự động các hàm `readObject` lồng nhau — tạo cơ hội cho tấn công gadget chain nếu nhận dữ liệu từ nguồn không tin cậy.
+2. **Bảo vệ bằng `ObjectInputFilter` (Java 9+ / JEP 290, JEP 415):** Luôn cấu hình danh sách cho phép (`allowlist`) các lớp hợp lệ trước khi deserialize từ nguồn ngoài mạng.
+3. **Ưu thế của Java `record` (Java 16+):** Khác với `class` thường, khi tuần tự hóa và khôi phục một `record` (`record Point(int x, int y) implements Serializable {}`), `ObjectInputStream` **luôn gọi qua canonical constructor** của `record`, bảo đảm các quy tắc kiểm tra bất biến (invariant validation) vẫn được thực thi và không cho phép kẻ tấn công dựng nên một đối tượng sai trạng thái.
+4. **Ràng buộc tương thích dài hạn:** Khi lớp đã `implements Serializable`, cấu trúc trường và `serialVersionUID` trở thành hợp đồng nhị phân công khai; sửa cấu trúc tùy tiện sẽ làm hỏng dữ liệu đã lưu trước đó. Ngoài ra, tuyệt đối không tuần tự hóa các đối tượng gắn chặt tài nguyên hệ điều hành (`Thread`, `Socket`, `Connection`).
 
-**3. [Thực Chiến] Tôi viết 1 Lớp `User`. Bên trong tôi nhét cái Lớp `Thread` của HĐH vào. Tôi implements `Serializable` cho `User`. Tôi ghi User xuống File. Bùm! Chuyện gì xảy ra?**
-- **Mục đích:** Lỗi Kế thừa Dây chuyền.
-- **Giải thích / Trả lời:** Bùm Lỗi `NotSerializableException: java.lang.Thread` ngay tại lúc Ghi. Máy ảo chạy lan xuống kiểm tra Lớp `Thread`, nó thấy Lớp hệ thống này KHÔNG cho phép Hóa Kiếp (Vì trạng thái của Thread CPU thì mang sang máy khác vô tác dụng). 
-Thuốc Giải: Phải cắm từ khóa `transient` đằng trước biến `Thread` để cấm cỗ máy Java quét qua thuộc tính đó. (Hoặc thiết kế Class sạch sẽ hơn).
+---
 
-**4. [Thiết Kế] Tại sao HashSet và ArrayList được cấp phép `Serializable` từ trong Ruột của JDK, nhưng Mảng Rỗng mặc định (Vd: `Object[]`) thì không thấy implements nó? Mảng Rỗng có ghi xuống đĩa được không?**
-- **Mục đích:** Mẹo đố vui về mảng Nhị phân.
-- **Giải thích / Trả lời:** Mọi Mảng (Array) trong Java như `int[]`, `String[]`, `Object[]` MẶC ĐỊNH LÀ ĐƯỢC CẤP PHÉP SERIALIZABLE THEO LUẬT MÁY ẢO. Bạn ném 1 mảng tĩnh vào `oos.writeObject()` nó chạy mượt mà không văng lỗi, MẶC DÙ bạn chẳng thấy code mảng implements cái gì cả! Đó là Cú Lừa của Máy Ảo Java xử lý Mảng như một "Con Cưng" ngoại lệ. (Miễn là các phần tử Rót vào mảng đó cũng phải Serializable).
+## 6. Câu hỏi phỏng vấn (Interview Questions)
 
-## 7. Exercises
+### Câu hỏi 1: Sự khác biệt giữa Marker Interface (`Serializable`) và Annotation là gì? Vì sao thiết kế mới thường ưu tiên Annotation?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về lịch sử tiến hóa Java và mẫu thiết kế gắn siêu dữ liệu.
+- **Giải thích / Trả lời:** `Serializable` là Marker Interface ra đời từ Java 1.1 khi Java chưa có Annotation; nó đánh dấu ở cấp độ kiểu (type level), cho phép kiểm tra qua `instanceof` và định nghĩa một kiểu tĩnh trong chữ ký hàm (ví dụ nhận tham số `Serializable`). Tuy nhiên Marker Interface không mang được tham số cấu hình và bị kế thừa ép buộc xuống mọi lớp con. Annotation (có từ Java 5) linh hoạt hơn nhiều: gắn được lên lớp, trường, hoặc phương thức, mang theo metadata (như `@JsonIgnore`, `@Entity`), và không làm ô nhiễm phân cấp kế thừa.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng Marker Interface hoàn toàn vô dụng hoặc quên ưu điểm định kiểu kiểm tra ở compile-time của Marker Interface so với Annotation.
+- **Điểm cộng:** Biết phân biệt trường hợp hợp lệ ít ỏi của Marker Interface như `RandomAccess` (dùng trong `Collections.binarySearch` để tối ưu nhánh thuật toán bằng `instanceof`).
 
-- **The Broken Chain (Mắt Xích Đứt Gãy):**
-  1. Tạo Class `Engine` chứa biến `horsePower`.
-  2. Tạo Class `Car` implements `Serializable`. Chứa biến `String brand` và `Engine engine`.
-  3. Cố tình Serialize con `Car` đó xuống đĩa cứng. Trải nghiệm cảm giác Lỗi Dây Chuyền `NotSerializableException` vì thằng Engine đứt xích!
-  4. Sửa bài: Đóng cái cờ `Serializable` lên đầu thằng `Engine`. Chạy lại. Lần này mượt mà. Đã học xong Luật Composition!
-- **The Father's Debt (Nợ Của Mẹ):**
-  1. Định nghĩa `class Parent { public int x; public Parent(int x){this.x=x;} }`
-  2. Định nghĩa `class Child extends Parent implements Serializable { public Child(){super(10);} }`
-  3. Serialize `Child`. Dễ Dàng.
-  4. Deserialize lôi lại con `Child` từ File. BÙM! Lỗi Constructor Rỗng! Đọc StackTrace để ghi tạc vào xương tủy nỗi đau Kế Thừa. Sửa nó bằng cách thêm Constructor rỗng cho Mẹ.
+### Câu hỏi 2: Lớp cha không triển khai `Serializable`, lớp con lại triển khai `Serializable`. Điều gì xảy ra khi serialize và deserialize?
+- **Mục đích của câu hỏi:** Kiểm tra quy tắc khôi phục trạng thái qua phân cấp kế thừa trong Java Serialization.
+- **Giải thích / Trả lời:** Khi ghi (`writeObject`), quá trình chạy bình thường nhưng mọi trường của lớp cha không được lưu, chỉ trường của lớp con được ghi. Khi đọc (`readObject`), JVM phải khởi tạo phần khung của lớp cha chưa tuần tự hóa bằng cách gọi **constructor không tham số (có thể truy cập được từ lớp con, tức `public` hoặc `protected`)** của lớp cha gần nhất không `Serializable`. Nếu lớp cha chỉ định nghĩa constructor có tham số và không tự khai báo lại no-arg constructor, JVM ném `InvalidClassException: no valid constructor`.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời cả lúc ghi lẫn lúc đọc đều tự động thất bại vì không kế thừa `Serializable`, hoặc quên điều kiện constructor của lớp cha phải truy cập được (nếu khác package thì `package-private` hoặc `private` đều lỗi).
+- **Điểm cộng:** Nêu rõ mọi khởi tạo trong constructor của lớp cha vẫn được chạy lại khi deserialize, và giá trị trường của lớp cha sẽ quay về mặc định của constructor đó chứ không giữ giá trị lúc trước khi serialize.
 
-## 8. References & Cross References
-- **See Also:** [131-Serialization-Internals.md](131-Serialization-Internals.md).
-- **Prerequisites:** [130-Object-Serialization.md](130-Object-Serialization.md), [38-Inheritance.md](../03-OOP/38-Inheritance.md).
-- **Official Documentation:** [Serializable (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/io/Serializable.html).
+### Câu hỏi 3: Một lớp `User implements Serializable` có chứa trường `private Thread workerThread`. Chuyện gì xảy ra khi tuần tự hóa `User` và cách khắc phục?
+- **Mục đích của câu hỏi:** Kiểm tra quy tắc kiểm tra đệ quy (composition) và hiểu biết về từ khóa `transient`.
+- **Giải thích / Trả lời:** Lệnh `writeObject(user)` sẽ ném `NotSerializableException: java.lang.Thread` trừ khi `workerThread` đang bằng `null`. Lý do là `ObjectOutputStream` kiểm tra đệ quy toàn bộ trường non-transient/non-static và `Thread` gắn chặt với ngữ cảnh thực thi của HĐH nên không thể tuần tự hóa. Cách khắc phục là khai báo `private transient Thread workerThread;` (hoặc thiết kế tách dữ liệu DTO thuần khỏi thành phần chạy nền).
+- **Sai lầm hay gặp (Điểm trừ):** Không nhận ra rằng nếu tại thời điểm gọi `writeObject` trường `workerThread == null`, lỗi sẽ không xảy ra lúc đó (lỗi chỉ nổ khi trường giữ một đối tượng thực sự không `Serializable`!).
+- **Điểm cộng:** Nhắc tới việc nếu dùng JSON (Jackson) hoặc lưu trữ trạng thái chuyên biệt, nên ưu tiên DTO bất biến (`record`) thay vì gắn `Serializable` trực tiếp lên các lớp chứa tài nguyên sống.
+
+### Câu hỏi 4: Mảng (`int[]`, `String[]`, `Object[]`) trong Java có tuần tự hóa được không và điều kiện đi kèm là gì?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về mô hình đối tượng của mảng trong JVM.
+- **Giải thích / Trả lời:** Mọi mảng trong Java (`int[]`, `Object[]`...) đều được JVM ngầm định triển khai `Serializable` và `Cloneable` (theo đặc tả JLS §10.7). Vì vậy ta có thể truyền trực tiếp mảng vào `writeObject()`. Tuy nhiên, với mảng tham chiếu (`Object[]`, `Customer[]`), toàn bộ phần tử khác `null` bên trong mảng vẫn phải tuân thủ quy tắc đệ quy — tức từng phần tử thực tế phải là `Serializable`, nếu không sẽ ném `NotSerializableException`.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ chỉ `ArrayList` mới `Serializable` còn mảng thô `[]` thì không, hoặc tưởng mảng nguyên thủy `int[]` phải autoboxing trước khi ghi.
+- **Điểm cộng:** Chỉ ra rằng các lớp như `ArrayList` đánh dấu mảng nội bộ `transient Object[] elementData` và tự cài đặt `writeObject`/`readObject` chỉ để ghi đúng `size` phần tử thay vì ghi cả các ô trống thừa cuối mảng!
+
+### Câu hỏi 5: Tại sao Java `record` lại an toàn hơn `class` thông thường rất nhiều khi sử dụng `Serializable`?
+- **Mục đích của câu hỏi:** Đánh giá khả năng cập nhật kiến thức Java 16–21 LTS và tư duy bảo mật Deserialization.
+- **Giải thích / Trả lời:** Với `class` truyền thống, `ObjectInputStream` bỏ qua constructor và gán thẳng giá trị byte từ luồng vào các trường via Reflection/Unsafe, khiến tin tặc dễ tạo ra một instance vi phạm ràng buộc dữ liệu (ví dụ `age = -999`) hoặc kích hoạt `readObject` tùy chỉnh làm gadget chain. Ngược lại, theo thiết kế JEP 395, khi deserialize một `record`, JVM đọc các thành phần theo tên và **bắt buộc gọi qua canonical constructor của `record`** để khởi tạo thực thể mới — mọi lệnh kiểm tra `Objects.requireNonNull` hay điều kiện hợp lệ trong compact constructor luôn được thực thi và không hỗ trợ `readObject`/`writeObject` tùy biến ẩn.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng `record` hoạt động y hệt POJO thông thường khi deserialize qua `ObjectInputStream`.
+- **Điểm cộng:** Biết kết hợp thêm `ObjectInputFilter` (Java 9+ JEP 290 / Java 17 JEP 415) để giới hạn trắng danh sách lớp được phép deserialize trên luồng mạng.
+
+---
+
+## 7. Bài tập thực hành (Exercises)
+
+1. **Thực hành quy tắc thành phần đệ quy:** Tạo lớp `Engine` (không `Serializable`) và lớp `Car implements Serializable` chứa trường `Engine`. Thực hiện `ObjectOutputStream.writeObject` với `engine != null` và `engine == null` để quan sát sự khác biệt, sau đó sửa bằng cách cho `Engine implements Serializable` hoặc đánh dấu `transient`.
+2. **Thực hành quy tắc kế thừa & Constructor rỗng:** Tạo lớp `Parent` có trường `public int x` và duy nhất constructor `Parent(int x)`. Tạo lớp `Child extends Parent implements Serializable` có constructor `Child() { super(10); }`. Thực hiện serialize rồi deserialize `Child` để quan sát `InvalidClassException`, sau đó thêm `public Parent() {}` và kiểm tra giá trị `x` trước/sau khi khôi phục.
+3. **Bảo vệ luồng đọc bằng `ObjectInputFilter`:** Khởi tạo một `ObjectInputStream` bọc `ByteArrayInputStream` và thiết lập `ois.setObjectInputFilter(...)` chỉ cho phép các lớp trong package bài tập của bạn (từ chối các lớp khác).
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Interface Serializable](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Serializable.html)
+- [Oracle JDK 21 Documentation: Class ObjectInputFilter](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/ObjectInputFilter.html)
+- Xem thêm: [Serialization Internals](131-Serialization-Internals.md), [Externalizable](133-Externalizable.md), [Object Serialization](130-Object-Serialization.md), [Inheritance](../03-OOP/35-Inheritance.md)

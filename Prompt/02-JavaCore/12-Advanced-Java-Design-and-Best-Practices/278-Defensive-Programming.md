@@ -106,5 +106,5 @@ Tuy nhiên, `assert` BỊ TẮT MẶC ĐỊNH trên môi trường Production (B
 ---
 
 ## 6. References & Cross References
-- **See Also**: [258-Defensive-Copying.md](258-Defensive-Copying.md), [104-Exception-Handling-Best-Practices.md](104-Exception-Handling-Best-Practices.md)
+- **See Also**: [258-Defensive-Copying.md](258-Defensive-Copying.md), [104-Exception-Handling-Best-Practices.md](../04-Exceptions/48-Exceptions.md)
 - **Concept**: Design by Contract (Bertrand Meyer).

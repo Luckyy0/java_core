@@ -145,5 +145,5 @@ Nếu phòng chờ đã chứa 50 người, mà khách thứ 51 đi tới, HĐH 
 ---
 
 ## 6. References & Cross References
-- **See Also**: [293-Socket.md](293-Socket.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md) (Xử lý đa luồng)
+- **See Also**: [293-Socket.md](293-Socket.md), [175-ThreadPoolExecutor.md](../10-Concurrency-Multithreading/175-ThreadPoolExecutor.md) (Xử lý đa luồng)
 - **Concept**: Thread-per-request, C10K Problem, Non-blocking I/O (NIO).

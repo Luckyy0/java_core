@@ -76,5 +76,5 @@ Do đó, trong 99% trường hợp, Java thuần + JIT sẽ nhanh hơn hoặc b�
 ---
 
 ## 5. References & Cross References
-- **See Also**: [391-JNI.md](391-JNI.md), [345-JIT-Compiler.md](345-JIT-Compiler.md).
+- **See Also**: [391-JNI.md](391-JNI.md), [215-JIT-Compiler.md](../11-JVM-Internals-and-Performance/215-JIT-Compiler.md).
 - **Concept**: JNI Overhead, Context Switch, Data Marshalling, JIT Inlining, Safepoint.

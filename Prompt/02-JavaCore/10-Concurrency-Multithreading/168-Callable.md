@@ -126,5 +126,5 @@ Nếu tác vụ là dọn dẹp file, ghi log ngầm mà không cần ai quan t�
 
 ## 8. References & Cross References
 - **See Also:** [167-Runnable.md](167-Runnable.md), [169-Future.md](169-Future.md).
-- **Prerequisites:** [92-Generics.md](92-Generics.md).
-- **Official Documentation:** [Callable (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/Callable.html).
+- **Prerequisites:** [92-Generics.md](../06-Generics/92-Generics.md).
+- **Official Documentation:** [Callable (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Callable.html).

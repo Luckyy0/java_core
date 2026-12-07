@@ -247,4 +247,4 @@ Bảng tổng hợp sống còn mọi Junior phải thuộc nằm lòng:
 ## 10. References & Cross References
 - **See Also:** [63-Deque.md](63-Deque.md), [65-PriorityQueue.md](65-PriorityQueue.md).
 - **Prerequisites:** [56-Collection.md](56-Collection.md).
-- **Official Documentation:** [Queue Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/Queue.html).
+- **Official Documentation:** [Queue Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Queue.html).

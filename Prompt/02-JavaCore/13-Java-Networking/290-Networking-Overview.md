@@ -85,5 +85,5 @@ Gói `java.net` chia làm 2 cấp độ:
 ---
 
 ## 6. References & Cross References
-- **See Also**: [122-IO-Overview.md](122-IO-Overview.md) (Stream IO), [291-TCP-IP.md](291-TCP-IP.md), [293-Socket.md](293-Socket.md)
+- **See Also**: [122-IO-Overview.md](../08-Input-Output/122-IO-Overview.md) (Stream IO), [291-TCP-IP.md](291-TCP-IP.md), [293-Socket.md](293-Socket.md)
 - **Concept**: OSI Model, TCP/IP Model.

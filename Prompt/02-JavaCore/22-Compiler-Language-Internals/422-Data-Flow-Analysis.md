@@ -125,5 +125,5 @@ Nhưng đối với `while`, `for`, `return`, compiler tuân thủ phân tích l
 ---
 
 ## 6. References & Cross References
-- **See Also**: [420-AST.md](420-AST.md), [101-Basic-Syntax.md](101-Basic-Syntax.md).
+- **See Also**: [420-AST.md](420-AST.md), [101-Basic-Syntax.md](../02-Java-Language/11-Basic-Syntax.md).
 - **Concept**: Control Flow Graph (CFG), Data Flow Analysis, Unreachable statement, Definite Assignment, Conditional Compilation.

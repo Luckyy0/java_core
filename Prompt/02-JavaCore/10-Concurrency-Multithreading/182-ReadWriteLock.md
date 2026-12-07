@@ -122,4 +122,4 @@ NẾU ứng dụng có tỷ lệ đọc và ghi xấp xỉ nhau (ví dụ 50% đ
 ## 8. References & Cross References
 - **See Also:** [181-ReentrantLock.md](181-ReentrantLock.md), [183-StampedLock.md](183-StampedLock.md).
 - **Prerequisites:** [178-Synchronization.md](178-Synchronization.md).
-- **Official Documentation:** [ReadWriteLock (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/locks/ReadWriteLock.html).
+- **Official Documentation:** [ReadWriteLock (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/ReadWriteLock.html).

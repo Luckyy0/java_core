@@ -3,40 +3,54 @@ Difficulty: Advanced
 Prerequisites:
   - 92-Generics
   - 93-Generic-Classes
-Estimated Reading Time: 45 min
-Estimated Practice Time: 20 min
-Interview Frequency: Extreme (Câu hỏi kinh điển nhất về Generics)
-Production Importance: High (Nguồn gốc của mọi lỗi ClassCastException bí ẩn)
+Estimated Reading Time: 40 min
+Estimated Practice Time: 25 min
+Interview Frequency: Extreme (Câu hỏi cốt lõi nhất về cơ chế bên dưới Java Generics)
+Production Importance: High (Giải thích các giới hạn runtime, overload clash và bẫy ClassCastException)
 Java Version:
-  - Java 5
+  - Java 5 (Type Erasure)
+  - Java 16–21 LTS (Pattern Matching với Generic Types & Record Patterns)
 ```
 
-# 96 - Xóa Kiểu (Type Erasure) (Bản Bách Khoa Toàn Thư)
+# 96 - Xóa kiểu tại thời điểm biên dịch (Type Erasure) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Generics trong Java thực chất là một "Cú Lừa Ngoạn Mục". Khi mã nguồn Java của bạn được biên dịch, toàn bộ các chữ `<String>`, `<Integer>` bóng bẩy mà bạn viết đều bị bốc hơi không thương tiếc. Máy ảo Java (JVM) chạy ứng dụng của bạn mà không hề biết Generics là gì.
-Sự tàn phá đó được gọi là **Type Erasure (Xóa Kiểu)**. 
-Tại sao những bộ óc vĩ đại của Sun Microsystems lại chọn một giải pháp kỳ cục như vậy thay vì giữ lại Generics như C# hay C++? 
-Kết thúc bài này, bạn sẽ thấu hiểu sự hy sinh vĩ đại vì "Tính tương thích ngược" (Backward Compatibility), nhìn thấu lớp mã máy Bytecode bị ép kiểu, và lý giải được vì sao bạn không bao giờ được gọi `new T()` hay `List<int>`.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of Type Erasure (Giải Phẫu Cơ Chế)
+Mặc dù bạn viết `List<String>` hay `Box<Integer>` trong mã nguồn Java, tại thời điểm thực thi (runtime), JVM lại chạy các lớp này mà không gán thông tin `<String>` hay `<Integer>` vào từng đối tượng trên Heap. Cơ chế chuyển đổi này của trình biên dịch `javac` được gọi là **Type Erasure (Xóa kiểu)**.
 
-**Type Erasure** là quá trình tự động của Java Compiler (Trình biên dịch `javac`). Nó thực hiện 3 bước tàn nhẫn sau:
-1. **Quét và Xóa:** Tìm tất cả các tham số kiểu `<T>`, `<E>` và XÓA BỎ chúng.
-2. **Thay thế bằng Object (Hoặc Bound):** Nếu `<T>` đứng một mình tự do, nó thay bằng `Object`. Nếu bị ràng buộc `<T extends Number>`, nó thay bằng `Number`.
-3. **Chèn ép kiểu (Insert Casts):** Ở những nơi bạn lấy dữ liệu ra, Compiler lén lút chèn các lệnh Ép kiểu `(String)`, `(Integer)` vào mã máy để bảo vệ an toàn cho bạn.
+Kết thúc bài học này, bạn sẽ nắm vững:
+- Quy trình 3 bước của Type Erasure và lý do lịch sử (tương thích nhị phân ngược từ Java 1.4 lên Java 5).
+- Sự phân biệt quan trọng: thông tin nào **bị xóa trên instance** lúc runtime và thông tin nào **vẫn được giữ lại trong thuộc tính `Signature` của file `.class`** (dùng cho Reflection — Bài 103).
+- Luật chính xác của toán tử `instanceof` và **Generic Record Patterns (Java 21)** theo JLS §15.20.2.
 
-## 3. Core Concept (Sự Hy Sinh Vì Tương Thích Ngược)
+---
 
-Năm 2004, Java 5 ra mắt Generics. Lúc đó, trên thế giới đã có hàng tỷ dòng code Java 1.4 đang chạy rầm rập trong các ngân hàng, doanh nghiệp (Sử dụng Raw Type như `List list = new ArrayList()`).
-Nếu Sun Microsystems sửa máy ảo JVM để ép nó phải phân biệt `List<String>` và `List<Integer>`, thì **toàn bộ mã nguồn cũ sẽ bị phá vỡ không thể chạy được trên máy ảo mới**.
-Để giải quyết bài toán lịch sử đó, họ quyết định: **Giữ nguyên máy ảo JVM**. Generics chỉ tồn tại ở tầng Compile. Code mới (Java 5) biên dịch xong sẽ biến thành mã máy y hệt code cũ (Java 1.4). Nhờ vậy, máy ảo JVM 5 có thể chạy trộn lẫn cả code 2004 và code 1999 mà không hề bị sụp đổ!
+## 2. Cơ chế hoạt động của Type Erasure
 
-## 4. Execution Flow (Dòng Chảy Xóa Kiểu Trong Mã Máy)
+Khi biên dịch mã nguồn Java có Generics thành Bytecode (`.class`), trình biên dịch `javac` thực hiện 3 công việc chính:
 
-Hãy xem Trình Biên Dịch thực hiện màn ảo thuật của nó:
+1. **Thay thế tham số kiểu bằng cận trên (Upper Bound Substitution):**
+   - Nếu là tham số không ràng buộc `<T>`: thay thế `T` bằng `Object`.
+   - Nếu có ràng buộc `<T extends Number>`: thay thế `T` bằng `Number`.
+   - Nếu có đa ràng buộc `<T extends Number & Comparable<T>>`: thay thế `T` bằng cận đầu tiên bên trái (`Number`).
+2. **Chèn lệnh ép kiểu (`checkcast`) tự động:** Ở các điểm đọc dữ liệu trả về từ thành viên generic, `javac` chèn sẵn lệnh ép kiểu về kiểu cụ thể (ví dụ `(String)`) để bảo đảm an toàn kiểu cho người gọi.
+3. **Sinh Bridge Methods (Phương thức cầu nối):** Tự động tạo các phương thức ẩn (`ACC_BRIDGE`, `ACC_SYNTHETIC`) khi lớp con ghi đè phương thức từ lớp cha/interface có tham số kiểu cụ thể (chi tiết tại Bài 101).
 
-**Code Gốc (Java 5+):**
+---
+
+## 3. Lý do lịch sử: Tương thích ngược (Backward Compatibility)
+
+Khi Java 5 chuẩn bị ra mắt Generics năm 2004, đã tồn tại khối lượng khổng lồ thư viện và hệ thống doanh nghiệp biên dịch trên Java 1.4 trở về trước sử dụng raw types (`List`, `Map`). Nếu thay đổi định dạng JVM và Collections để ép JVM quản lý Reified Generics tách biệt ở runtime (như tạo `List<String>` không tương thích với `List`), toàn bộ mã bytecode cũ sẽ không thể tương tác trực tiếp với mã mới mà không biên dịch lại.
+
+Lựa chọn **Type Erasure** giữ nguyên mô hình runtime của JVM để:
+- Mã Java 1.4 cũ và mã Java 5+ mới chạy song song trong cùng một JVM và truyền `Collection` qua lại cho nhau được (nhờ hỗ trợ Raw Types).
+- Không phát sinh hiện tượng **Code Bloat** (chỉ có 1 file `ArrayList.class` duy nhất trong Metaspace).
+
+---
+
+## 4. Minh họa biến đổi ở tầng Bytecode
+
+**Mã nguồn Java:**
 ```java
 public class Box<T> {
     private T data;
@@ -44,105 +58,157 @@ public class Box<T> {
     public T get() { return data; }
 }
 
-// Lúc gọi:
+// Sử dụng:
 Box<String> box = new Box<>();
 box.set("Hello");
 String s = box.get();
 ```
 
-**Mã Máy Bytecode (Sau khi Xóa Kiểu):**
+**Bytecode tương đương (sau Type Erasure):**
 ```java
-public class Box { // Mất <T>
-    private Object data; // T biến thành Object
+public class Box {
+    private Object data;
     public void set(Object data) { this.data = data; }
     public Object get() { return data; }
 }
 
-// Lúc gọi:
-Box box = new Box(); // Mất <String>
+// Tại điểm gọi:
+Box box = new Box();
 box.set("Hello");
-// Compiler TỰ ĐỘNG CHÈN LỆNH CỦA JAVA 1.4:
-String s = (String) box.get(); 
+String s = (String) box.get(); // Compiler tự động chèn lệnh ép kiểu
 ```
 
-👉 *Bản chất của Type Erasure:* Nó biến Generics từ một công cụ của Hệ Thống thành một công cụ Hỗ Trợ Đánh Máy (Syntax Sugar) giúp dev không phải tự gõ chữ `(String)`.
-
-## 5. Time & Space Complexity
-- **Time Overhead:** Rất nhỏ (Việc ép kiểu tốn 1 lệnh CPU).
-- **Space Overhead:** O(1). Khác với C++ Templates sinh ra nhiều file Binary cho từng kiểu (gây Code Bloat), Java Generics sinh ra duy nhất 1 file `.class` dùng chung cho mọi đối tượng. Nó vô cùng tiết kiệm RAM.
-
-## 6. Memory Impact (Mất Mát Trí Nhớ - Type Forgetting)
-
-Vì toàn bộ `<T>` biến thành `Object`, nó dẫn đến hàng loạt hệ lụy đau thương về mặt lập trình:
-1. **Không thể dùng Type Information ở Runtime:**
-   ```java
-   List<String> list = new ArrayList<>();
-   // ❌ LỖI COMPILE! (Vì lúc Runtime làm gì có String mà kiểm tra)
-   if (list instanceof ArrayList<String>) { } 
-   ```
-2. **Quá trình Reflection mù lòa:** Bạn gọi `list.getClass()` nó chỉ trả về `ArrayList.class` chứ không hề biết bên trong chứa kiểu gì.
-3. **Giới hạn Lớp Bao Bọc (Wrapper):** Vì `<T>` biến thành `Object`, nên nó không thể chứa Primitive Type như `int`. Phải dùng `Integer`, tốn gấp 4 lần RAM.
-
-## 7. Thread Safety (Không Liên Quan)
-Type Erasure là quá trình biến đổi cú pháp trong lúc build code. Nó không thay đổi hay mang lại bất kỳ yếu tố Thread-safe nào.
-
-## 8. Source Code Analysis (Ngoại Lệ Của Sự Xóa Bỏ - Bounded Types)
-
-Nếu bạn không để `<T>` tự do, mà ép nó có 1 biên giới (Bound), Compiler sẽ Xóa về cái Biên đó thay vì về `Object`.
-
-**Code Gốc:**
+Trường hợp có **Bounded Type (`<T extends Number>`)**:
 ```java
 public class MathBox<T extends Number> {
     private T value;
-    public double doubleValue() {
-        return value.doubleValue();
+    public double doubleValue() { return value.doubleValue(); }
+}
+// Sau Erasure -> field `private Number value;` (thay vì Object) nên gọi thẳng `Number.doubleValue()`.
+```
+
+---
+
+## 5. Điều gì bị xóa và điều gì vẫn được giữ lại?
+
+Một hiểu lầm phổ biến là *"Type Erasure xóa sạch mọi dấu vết Generics khỏi file `.class`"*. Thực tế cần phân biệt rạch ròi 2 mức:
+
+1. **Bị xóa ở tầng Instance lúc Runtime:**
+   - Khi thực thi `new ArrayList<String>()`, bản thân object `ArrayList` trên Heap **không lưu** thông tin phần tử là `String`. Gọi `list.getClass()` chỉ trả về `ArrayList.class`, giống hệt `new ArrayList<Integer>()`.
+   - Không thể viết `new T()`, `new T[10]`, hoặc `static T field`.
+2. **Vẫn được lưu lại trong `.class` (`Signature` attribute):**
+   - Trong khai báo lớp (`class UserRepo extends BaseRepo<User>`), khai báo field (`private List<String> tags`), hoặc chữ ký tham số/trả về của method (`public Map<String, Integer> getScores()`), `javac` **vẫn ghi giữ** metadata Generics vào thuộc tính **`Signature`** của file `.class` để trình biên dịch ở module khác và Reflection API đọc được (chi tiết tại Bài 103).
+
+---
+
+## 6. Quy tắc chính xác của `instanceof` và Generic Record Patterns (JLS §15.20.2)
+
+### 6.1. Khi nào `instanceof` với Generics hợp lệ và khi nào bị lỗi biên dịch?
+Theo đặc tả ngôn ngữ Java (JLS §15.20.2), toán tử `instanceof` **không** được phép kiểm tra thông tin kiểu không tồn tại ở runtime (non-reifiable type), **trừ khi kiểu tĩnh (static type) của biến đang kiểm tra đã chứng minh được tham số kiểu đó chắc chắn hợp lệ**:
+
+```java
+// 1. HỢP LỆ (Biên dịch thành công!):
+// Vì kiểu tĩnh của `list` đã là List<String>, nên nếu thực sự là ArrayList thì chắc chắn phải là ArrayList<String>.
+List<String> list = new ArrayList<>();
+if (list instanceof ArrayList<String> arrList) {
+    // Hợp lệ cả dạng instanceof truyền thống lẫn Pattern Matching!
+}
+
+// 2. LỖI COMPILE:
+// Vì kiểu tĩnh là Object, tại runtime JVM không thể phân biệt ArrayList<String> với ArrayList<Integer>.
+Object obj = getUnknownObject();
+// if (obj instanceof ArrayList<String>) { } // Lỗi: illegal generic type for instanceof
+
+// CÁCH ĐÚNG khi kiểm tra từ Object / Raw type: dùng Unbounded Wildcard `<?>`
+if (obj instanceof ArrayList<?> anyList) {
+    System.out.println("Là ArrayList kích thước: " + anyList.size());
+}
+```
+
+### 6.2. `[Java 21 LTS]` Generic Record Patterns
+Tương tự với Record Patterns (JEP 440):
+```java
+record Box<T>(T value) {}
+
+void inspect(Box<String> typedBox, Object unknownObj) {
+    // Hợp lệ: `typedBox` đã có kiểu tĩnh Box<String>
+    if (typedBox instanceof Box<String>(var str)) {
+        System.out.println(str.toUpperCase());
+    }
+
+    // Với `Object`: phải dùng Box<?> (hoặc suy luận type parameter từ wildcard)
+    if (unknownObj instanceof Box<?>(var val)) {
+        System.out.println("Giá trị bên trong: " + val);
     }
 }
 ```
 
-**Mã Máy Bytecode (Sau khi Xóa Kiểu):**
-```java
-public class MathBox {
-    private Number value; // Thay vì Object, nó trở thành Number!
-    public double doubleValue() {
-        return value.doubleValue(); // Hàm này chạy hợp lệ vì Number có hàm này.
-    }
-}
-```
+---
+
+## 7. Time & Space Complexity
+
+- **Time Overhead:** Phát sinh thêm một lệnh ép kiểu (`checkcast`) cực nhẹ tại điểm đọc dữ liệu; JIT Compiler (C2) thường tối ưu hóa và loại bỏ phần kiểm tra dư thừa ở hot paths.
+- **Space Overhead:** `O(1)` — không lưu metadata kiểu trên từng instance, và chỉ nạp một lớp bytecode duy nhất cho mọi biến thể tham số kiểu.
+
+---
+
+## 8. Thread Safety
+
+Type Erasure là bước chuyển đổi mã nguồn của trình biên dịch trước khi chạy nên không ảnh hưởng hay cung cấp cơ chế bảo vệ đa luồng nào.
+
+---
 
 ## 9. Interview Questions
 
-**1. [Kiến Trúc] Type Erasure là gì? Tại sao Java không thiết kế Generics thực sự (Reified Generics) giống C#?**
-- **Mục đích:** Đánh giá hiểu biết cốt lõi về thiết kế hệ thống ngôn ngữ.
-- **Giải thích / Trả lời:** Type Erasure là quá trình Compiler xóa bỏ các tham số kiểu (thay bằng Object) và tự động chèn lệnh ép kiểu vào bytecode để JVM chạy được. Java chọn cách này vì lý do Tương Thích Ngược (Backward Compatibility). Nếu thay đổi kiến trúc máy ảo để giữ lại Generics (như C# ra mắt muộn hơn nên làm được), hàng triệu dự án Java cũ sẽ đổ vỡ. Đổi lại, Java tiết kiệm được kích thước file `.class` (Code Bloat).
+**1. [Architecture] Type Erasure là gì và tại sao Java không dùng Reified Generics giống C#?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết nền tảng về đánh đổi thiết kế ngôn ngữ của Java.
+- **Giải thích / Trả lời:** Type Erasure là quá trình trình biên dịch xóa bỏ tham số kiểu `<T>` (thay bằng `Object` hoặc bound đầu tiên), chèn sẵn các lệnh ép kiểu (`checkcast`), và sinh bridge methods để tạo bytecode tương thích với JVM cũ. Sun Microsystems chọn hướng này vào năm 2004 (Java 5) để đảm bảo **tương thích nhị phân ngược (binary backward compatibility)** cho hệ sinh thái Java 1.4 khổng lồ đã tồn tại, đồng thời tránh Code Bloat như C++ Templates. C# ra mắt sau nên sớm bổ sung hỗ trợ Reified Generics trực tiếp vào CLR từ .NET 2.0.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời rằng JVM hoàn toàn không thể làm Reified Generics về mặt kỹ thuật, thay vì hiểu đó là sự đánh đổi để giữ tương thích ngược và giảm kích thước bytecode.
+- **Điểm cộng (Bonus / How to impress):** Đề cập tới thuộc tính `Signature` vẫn được giữ trong file `.class` cho declarations (nền tảng của Reflection/Spring/Jackson) và định hướng của **Project Valhalla**.
 
-**2. [Bẫy Code] Có 2 hàm sau trong cùng 1 class. Có lỗi compile không? Tại sao?**
+**2. [Gotcha] Hai phương thức sau nằm chung một lớp có biên dịch được không? Tại sao?**
 ```java
 public void print(List<String> list) {}
 public void print(List<Integer> list) {}
 ```
-- **Mục đích:** Hiểu hệ quả của Erasure lên Method Overloading.
-- **Giải thích / Trả lời:** LỖI COMPILE NGAY LẬP TỨC. Đây là lỗi `name clash`. Theo Type Erasure, sau khi dịch ra bytecode, cả hai hàm trên đều biến thành `public void print(List list)`. Chúng trở thành 2 hàm giống y hệt nhau, vi phạm quy tắc Overloading của Java. 
+- **Mục đích của câu hỏi:** Kiểm tra hệ quả của Type Erasure đối với Method Overloading.
+- **Giải thích / Trả lời:** **Lỗi biên dịch (`name clash: both methods have same erasure`)!** Sau khi áp dụng Type Erasure, cả hai phương thức đều có chữ ký bytecode giống hệt nhau là `print(Ljava/util/List;)V`. JVM không phân biệt được chúng lúc liên kết lời gọi nên `javac` chặn lỗi ngay từ khi biên dịch.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng rằng hai kiểu `List<String>` và `List<Integer>` khác nhau nên có thể overload bình thường.
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra ngoại lệ thú vị: hai phương thức có tham số erasure trùng nhau vẫn không hợp lệ trong Java, ngay cả khi cố thay đổi kiểu trả về — trong khi ở tầng JVM `.class`, trình biên dịch lại dùng sự khác biệt về kiểu trả về để đặt Bridge Methods cạnh hàm gốc (xem Bài 101).
 
-**3. [Mã Nguồn] Có cách nào "lách luật" Type Erasure để tạo một mảng Generic không (`new T[]`)?**
-- **Mục đích:** Kinh nghiệm vượt rào cản.
-- **Giải thích / Trả lời:** Trực tiếp `new T[10]` là bị cấm. Cách thông dụng nhất là truyền đối tượng `Class<T>` vào từ bên ngoài lúc khởi tạo. Dùng Reflection của lớp `Array` để cấp phát: `T[] arr = (T[]) Array.newInstance(typeClass, 10);`. Đây là cách an toàn và đúng đắn nhất để ép JVM cấp vùng nhớ cho một kiểu chưa xác định.
+**3. [JLS / Gotcha] Trong đoạn `List<String> list = new ArrayList<>();`, câu lệnh `if (list instanceof ArrayList<String>)` có bị lỗi biên dịch không?**
+- **Mục đích của câu hỏi:** Kiểm tra sự hiểu chính xác JLS §15.20.2 thay vì học vẹt "cấm dùng Generics với instanceof".
+- **Giải thích / Trả lời:** **Không lỗi — biên dịch và chạy hoàn toàn hợp lệ!** Lý do là kiểu tĩnh của `list` đã là `List<String>`, nên theo hệ thống kiểu của Java, bất kỳ instance `ArrayList` nào gán vào biến `list` đều đã được đảm bảo (hoặc an toàn không cần kiểm tra thêm `<String>` tại runtime) chỉ cần kiểm tra `checkcast`/`instanceof ArrayList` ở runtime. Câu lệnh chỉ bị cấm khi kiểm tra đối với tham số kiểu không chứng minh được từ kiểu tĩnh, ví dụ `Object obj = ...; if (obj instanceof ArrayList<String>)`.
+- **Sai lầm hay gặp (Điểm trừ):** Học thuộc lòng máy móc "mọi câu lệnh `instanceof` chứa `<String>` đều báo lỗi compile".
+- **Điểm cộng (Bonus / How to impress):** Giải thích cách viết chuẩn khi nhận vào `Object`: dùng `if (obj instanceof ArrayList<?> al)` (với wildcard `<?>` là reifiable type theo JLS) hoặc kết hợp **Record Pattern** `if (obj instanceof Box<?>(var v))` ở Java 21+.
 
-**4. [Gotcha] Đoạn code `List<String> list = new ArrayList<>();` chạy đến Runtime, nếu gọi `list.getClass().getName()`, nó in ra gì?**
-- **Mục đích:** Kiểm tra kiến thức Reflection cơ bản.
-- **Giải thích / Trả lời:** Nó in ra `java.util.ArrayList`. Hoàn toàn không có chữ `String` nào ở đây cả. Type Erasure đã xóa mọi bằng chứng về `String`.
+**4. [Coding] Nếu không thể gọi `new T[]`, làm thế nào tạo một mảng có kiểu `T[]` đúng chuẩn cho thư viện?**
+- **Mục đích của câu hỏi:** Kiểm tra kỹ năng thiết kế mảng tổng quát an toàn.
+- **Giải thích / Trả lời:** Có 2 cách chuẩn: (1) Nếu phải trả ra mảng `T[]` thật sự với đúng kiểu runtime (như `List.toArray(T[] a)` hoặc `Collection.toArray(IntFunction<T[]> generator)` từ Java 11), hãy nhận `Class<T>` và cấp phát bằng `Array.newInstance(clazz, size)`, hoặc nhận hàm khởi tạo `IntFunction<T[]> generator` (ví dụ `String[]::new`); (2) Nếu chỉ dùng nội bộ bên trong một cấu trúc dữ liệu đóng kín (như `ArrayList` dùng `Object[] elementData`), tạo `Object[]` rồi ép kiểu khi đọc ra phần tử, tuyệt đối không trả thẳng `(T[]) new Object[n]` ra ngoài API công khai vì sẽ gây `ClassCastException` cho người gọi!
+- **Sai lầm hay gặp (Điểm trừ):** Đề xuất viết `public static <T> T[] createArray(int n) { return (T[]) new Object[n]; }` rồi gán kết quả vào `String[] arr = createArray(5)` — dòng gán sẽ ném `ClassCastException` ngay tại điểm gọi!
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới `Collection.toArray(IntFunction<T[]>)` trong Java 11+: `list.toArray(String[]::new)` — vừa sạch vừa reified an toàn 100%.
 
-**5. [Khái Niệm] Type Erasure có áp dụng cho mảng tĩnh (Array) không? (Ví dụ `String[]`)**
-- **Mục đích:** Phân biệt Array và Generics.
-- **Giải thích / Trả lời:** Không! Mảng tĩnh trong Java có tính chất Reified (Tồn tại thực sự). Một mảng `String[]` luôn biết nó là mảng String lúc Runtime và sẽ quăng lỗi `ArrayStoreException` nếu bạn cố nhét 1 số Integer vào. Chính vì mảng giữ kiểu (Reified) còn Generics mất kiểu (Erasure) nên chúng rất kị nhau và khó kết hợp.
+**5. [Comparison] Tại sao mảng (`String[]`) có thể phát hiện lỗi gán sai kiểu bằng `ArrayStoreException` lúc runtime, còn `List<String>` lại không?**
+- **Mục đích của câu hỏi:** Phân biệt **Reified Arrays** vs **Erased Generics**.
+- **Giải thích / Trả lời:** Mảng trong Java mang tính **Reified** (biết chính xác kiểu phần tử tại runtime: `String[].class` khác `Object[].class`) và **Covariant** (`String[]` là kiểu con của `Object[]`). Do đó `Object[] arr = new String[2]; arr[0] = 10;` biên dịch được và bị JVM ném `ArrayStoreException` ngay lúc gán. Ngược lại, Generics mang tính **Erased** (trên instance mất `<String>`) và **Invariant** — nên nếu trộn kiểu thông qua raw type, JVM không biết đối tượng `ArrayList` vốn là `<String>` lúc ghi, mà chỉ nổ `ClassCastException` khi đọc ra ép kiểu.
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm lẫn thuật ngữ "Mảng là bất biến (Invariant)" hay "Mảng cũng bị Type Erasure".
+- **Điểm cộng (Bonus / How to impress):** Kết nối tới lý do **Effective Java Item 28 ("Prefer lists to arrays")**: mảng phát hiện lỗi muộn lúc runtime (`ArrayStoreException`), còn Generics kết hợp List phát hiện ngay lúc compile.
+
+---
 
 ## 10. Exercises
 
-- **Basic:** Thử tạo 2 hàm Overload `void doJob(List<Double> lst)` và `void doJob(List<String> lst)`. Nhìn thấy lỗi đỏ chót của IDE. Bọc nó vào comment và giải thích lý do lỗi bằng 1 câu.
-- **Debug:** Viết đoạn code tạo `ArrayList<Integer>`. Cố tình dùng một Raw Type List trỏ vào mảng đó, nhét 1 Chuỗi String vào. Sau đó gọi hàm `get()` gán vào biến Integer để chứng kiến khoảnh khắc Compiler lừa bạn, chèn lệnh ép kiểu `(Integer)` gây nổ Runtime Exception.
-- **Refactoring:** Tạo một class `GenericFactory<T>`. Viết hàm `T createInstance(Class<T> clazz)` và dùng Reflection (`clazz.getDeclaredConstructor().newInstance()`) để né tránh lệnh `new T()` bị cấm.
+- **Basic (`Overload Name Clash`):** Thử viết hai phương thức `void handle(List<String> a)` và `void handle(List<Double> a)` trong cùng một lớp, quan sát lỗi biên dịch `same erasure` và giải thích nguyên nhân.
+- **Implementation (`instanceof` JLS vs Generic Array Bug):**
+  1. Thử nghiệm `List<String> s = new ArrayList<>(); boolean ok = s instanceof ArrayList<String>;` so với `Object o = s; boolean fail = o instanceof ArrayList<String>;` để kiểm chứng quy tắc JLS §15.20.2.
+  2. Thử viết hàm `(T[]) new Object[n]` trả về ra ngoài `String[] arr = badArray(5);` để tận mắt thấy `ClassCastException` tại điểm nhận, sau đó sửa bằng `IntFunction<T[]> generator` (`String[]::new`).
+
+---
 
 ## 11. References & Cross References
-- **See Also:** [101-Bridge-Methods.md](101-Bridge-Methods.md), [103-Generic-Reflection.md](103-Generic-Reflection.md).
+
+- **See Also:** [101-Bridge-Methods.md](101-Bridge-Methods.md), [102-Heap-Pollution.md](102-Heap-Pollution.md), [103-Generic-Reflection.md](103-Generic-Reflection.md), [30-Pattern-Matching.md](../02-Java-Language/30-Pattern-Matching.md).
 - **Prerequisites:** [92-Generics.md](92-Generics.md).
-- **Official Documentation:** [Type Erasure (Oracle)](https://docs.oracle.com/javase/tutorial/java/generics/erasure.html).
+- **Official Documentation:**
+  - [Type Erasure (Oracle Java Tutorials)](https://docs.oracle.com/javase/tutorial/java/generics/erasure.html)
+  - [JLS §15.20.2 Type Comparison Operator instanceof](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.20.2)

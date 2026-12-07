@@ -107,4 +107,4 @@ public long sum() {
 ## 8. Tài liệu tham khảo (References & Cross References)
 - **See Also:** [190-Atomic-Classes.md](190-Atomic-Classes.md).
 - **Prerequisites:** [80-Synchronizers] (Lock Contention).
-- **Official Documentation:** [LongAdder API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/atomic/LongAdder.html).
+- **Official Documentation:** [LongAdder API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/atomic/LongAdder.html).

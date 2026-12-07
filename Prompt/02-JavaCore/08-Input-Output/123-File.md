@@ -117,4 +117,4 @@ Bản chất của lớp File là nuốt Lỗi và trả về giá trị `boolea
 ## 9. References & Cross References
 - **See Also:** [124-InputStream.md](124-InputStream.md), [135-Path.md](135-Path.md).
 - **Prerequisites:** [122-IO-Overview.md](122-IO-Overview.md).
-- **Official Documentation:** [Class File (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/io/File.html).
+- **Official Documentation:** [Class File (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/File.html).

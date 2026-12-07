@@ -127,5 +127,5 @@ Ví dụ: Lớp con override `public int getBalance() { return new Random().next
 ---
 
 ## 6. References & Cross References
-- **See Also**: [258-Defensive-Copying.md](258-Defensive-Copying.md), [135-String-Pool.md](135-String-Pool.md)
+- **See Also**: [258-Defensive-Copying.md](258-Defensive-Copying.md), [135-String-Pool.md](../02-Java-Language/18-Strings.md)
 - **Concept**: Thread-Safety, Effective Java Item 17.

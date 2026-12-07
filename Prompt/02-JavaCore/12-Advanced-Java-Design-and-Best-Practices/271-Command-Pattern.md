@@ -167,5 +167,5 @@ remote.pressButton(1);
 ---
 
 ## 7. References & Cross References
-- **See Also**: [169-Executor-Framework.md](169-Executor-Framework.md) (Nơi ứng dụng Command qua Runnable), [118-Functional-Interfaces.md](118-Functional-Interfaces.md) (Kết hợp Lambda)
+- **See Also**: [169-Executor-Framework.md](../10-Concurrency-Multithreading/173-ExecutorService.md) (Nơi ứng dụng Command qua Runnable), [118-Functional-Interfaces.md](../07-Functional-Programming/106-Functional-Interfaces.md) (Kết hợp Lambda)
 - **Concept**: Callback mechanism, Queueing requests.

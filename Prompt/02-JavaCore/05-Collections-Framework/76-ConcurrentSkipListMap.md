@@ -1,221 +1,138 @@
-```yaml
-Difficulty: Advanced
-Prerequisites:
-  - TreeMap (NavigableMap)
-  - ConcurrentHashMap
-  - Skip List Algorithm
-Estimated Reading Time: 60 min
-Estimated Practice Time: 45 min
-Interview Frequency: Medium (Nhưng rất hay hỏi về thuật toán Skip List)
-Production Importance: High (Hệ thống Trading, Leaderboard Đa luồng)
-Java Version:
-  - 1.6
+# ConcurrentSkipListMap (`java.util.concurrent.ConcurrentSkipListMap<K, V>`)
+
+> **Mức độ:** Nâng cao | **Phiên bản Java:** Java 6+ (tối ưu qua Java 8/11, hỗ trợ `SequencedMap` ở Java 21 LTS)
+
+---
+
+## 1. Tổng quan và bài toán cốt lõi
+
+`ConcurrentHashMap` cung cấp hiệu năng truy xuất trung bình $O(1)$ rất tốt cho dữ liệu đồng thời, nhưng **không duy trì thứ tự khóa**. Nếu bài toán cần dữ liệu đồng thời luôn được sắp xếp (như bảng xếp hạng thời gian thực, hàng đợi ưu tiên theo khoảng thời gian, hay truy vấn `subMap`/`ceilingEntry`), dùng `Collections.synchronizedSortedMap(new TreeMap<>())` sẽ khiến toàn bộ ứng dụng nghẽn cổ chai vì mọi thao tác đọc/ghi đều phải xếp hàng chung trên một khóa duy nhất.
+
+Tại sao `java.util.concurrent` không xây dựng một `ConcurrentTreeMap` dựa trên cây đỏ-đen (Red-Black Tree)?
+- Trong cây đỏ-đen, một thao tác `put()` hoặc `remove()` có thể kích hoạt tái cân bằng (xoay trái/phải, đổi màu node) lan truyền từ lá lên tới gốc. Để đảm bảo an toàn trong đa luồng mà không làm hỏng cấu trúc cây, ta gần như phải khóa toàn bộ cây hoặc khóa từng vùng rất phức tạp.
+- **Giải pháp trong JDK:** `ConcurrentSkipListMap` thay thế cây cân bằng bằng cấu trúc **Danh sách nhảy (Skip List)** kết hợp các thao tác **CAS (Compare-And-Swap)** không khóa (lock-free), vừa giữ dữ liệu sắp xếp với độ phức tạp trung bình $O(\log N)$, vừa cho phép nhiều luồng đọc/ghi đồng thời ở các vùng khóa khác nhau mà không cần xoay cây.
+
+---
+
+## 2. Kiến trúc nội tại: Danh sách nhảy (Skip List)
+
+Skip List gồm nhiều tầng danh sách liên kết đơn được sắp xếp tăng dần. Tầng thấp nhất (Level 0) chứa toàn bộ `Node<K, V>`, còn các tầng trên đóng vai trò như "đường cao tốc" giúp nhảy cóc qua nhiều nút khi tìm kiếm.
+
+```text
+HeadIndex (Level 2) ---> [10] -----------------------------> [50] ---> null
+                           |                                  |
+HeadIndex (Level 1) ---> [10] ----------> [30] ------------> [50] ---> null
+                           |                |                  |
+Base Nodes (Level 0) --> [10] --> [20] -> [30] --> [40] ---> [50] ---> null
 ```
 
-# 76 - Bảng Băm Đa Luồng Có Thứ Tự (ConcurrentSkipListMap) (Bản Bách Khoa Toàn Thư)
+**Cấu trúc các thành phần lõi bên trong `ConcurrentSkipListMap`:**
+1. **`Node<K, V>`:** Chứa `final K key`, `volatile Object value`, và `volatile Node<K, V> next`. Nhờ kết hợp `volatile` và cập nhật qua `VarHandle`/CAS (từ Java 9+, trước đó dùng `Unsafe`), việc chèn hoặc đánh dấu xóa một node ở tầng đáy diễn ra nguyên tử ở mức cục bộ hai nút lân cận.
+2. **`Index<K, V>` & `HeadIndex<K, V>`:** Tạo nên khung xương phân tầng phía trên các `Node`. Các tầng chỉ mục có thể được thêm/bớt hoặc dọn dẹp dần bằng CAS mà không làm ảnh hưởng đến tính đúng đắn của tầng đáy.
 
-## 1. Purpose & Design Motivation
-Khi JDK 5 tung ra `ConcurrentHashMap`, thế giới chấn động vì tốc độ Đa luồng khủng khiếp của nó. Nhưng nó có 1 điểm yếu chí mạng: Dữ liệu bị băm nát bét (Lộn xộn).
-Hệ thống Chứng khoán (Trading Systems) lập tức vấp phải vấn đề: Họ cần một Map chạy siêu nhanh đa luồng, nhưng **BẮT BUỘC PHẢI SẮP XẾP TĂNG DẦN THEO GIÁ (Auto-Sorting)** để khớp lệnh.
-Lý thuyết, Oracle chỉ cần làm một cái `ConcurrentTreeMap`. NHƯNG, Cây Đỏ Đen (Red-Black Tree) là một cấu trúc cực kỳ nhạy cảm. Mỗi lần Thêm/Xóa 1 Node, cây có thể bị Quay (Rotate) toàn cục. Thử tưởng tượng 1 luồng đang quay Cây, 100 luồng khác nhảy vào đọc... thảm họa dữ liệu xé rách (Data Corruption) lập tức xảy ra. Đóng khóa Synchronized toàn bộ cây thì lại quá rùa bò.
-**Động lực thiết kế:** Oracle quyết định vứt bỏ Cây Đỏ Đen. Thay vào đó, họ sử dụng một thuật toán mới toanh mang tên **Danh Sách Nhảy (Skip List)**. Thuật toán này cho phép thao tác chèn/xóa không cần Quay cấu trúc, hỗ trợ công nghệ Không Khóa (Lock-free / CAS) tuyệt hảo. `ConcurrentSkipListMap` ra đời.
+---
 
-## 2. Inheritance Hierarchy & Interfaces
+## 3. Khởi tạo và thao tác API
+
+`ConcurrentSkipListMap` hiện thực `ConcurrentNavigableMap<K, V>`, hỗ trợ đầy đủ các thao tác định vị theo khoảng của `NavigableMap` và `SequencedMap` (Java 21+). Lưu ý rằng **cả key lẫn value đều không được phép là `null`**.
+
+### 3.1. Khởi tạo
 
 ```java
-public class ConcurrentSkipListMap<K,V> extends AbstractMap<K,V>
-    implements ConcurrentNavigableMap<K,V>, Cloneable, java.io.Serializable
+import java.util.Comparator;
+import java.util.concurrent.ConcurrentNavigableMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+
+// 1. Sắp xếp theo thứ tự tự nhiên (Key phải implements Comparable)
+ConcurrentNavigableMap<Integer, String> byNaturalOrder = new ConcurrentSkipListMap<>();
+
+// 2. Sắp xếp tùy biến bằng Comparator (ví dụ khóa giảm dần)
+ConcurrentNavigableMap<Integer, String> leaderboard =
+    new ConcurrentSkipListMap<>(Comparator.reverseOrder());
 ```
-Nó tích hợp cả 2 thế lực tối cao: `ConcurrentMap` (Sức mạnh đa luồng atomic) và `NavigableMap` (Sức mạnh tra cứu lân cận).
 
-## 3. Internal Data Structure & Memory Analysis
-
-Không dùng Mảng (Array), Không dùng Cây (Tree). Lõi của nó là mạng lưới **Danh sách liên kết đa tầng (Multi-level Linked List)**.
+### 3.2. Các thao tác CRUD và điều hướng (`NavigableMap`)
 
 ```java
-// Đỉnh của mạng lưới (Head index)
-private transient volatile HeadIndex<K,V> head;
+leaderboard.put(1500, "PlayerA");
+leaderboard.put(2400, "PlayerB");
+leaderboard.putIfAbsent(2400, "PlayerC"); // Bỏ qua vì key 2400 đã tồn tại (nguyên tử)
+
+// Truy vấn khóa/entry biên với độ phức tạp trung bình O(log N)
+var topEntry = leaderboard.firstEntry(); // 2400=PlayerB (nhờ reverseOrder)
+var nearest = leaderboard.ceilingEntry(1600); // Entry đầu tiên có khóa >= (theo Comparator)
+
+// Cắt khung nhìn phụ theo khoảng khóa (view động, không copy dữ liệu, an toàn đa luồng)
+ConcurrentNavigableMap<Integer, String> topWindow = leaderboard.subMap(3000, true, 1500, true);
 ```
 
-**Memory Layout:**
-Hãy tưởng tượng hệ thống Tàu Điện Ngầm (Subway):
-- **Tầng Đáy (Level 0):** Là 1 Danh sách liên kết Chứa 100% dữ liệu. Sắp xếp từ Nhỏ đến Lớn (Vd: 1 ➔ 2 ➔ 3 ➔ ... 100).
-- **Tầng Tốc Hành 1 (Level 1):** Rút gọn, chỉ chứa vài trạm lớn. (Vd: 1 ➔ 10 ➔ 20 ...).
-- **Tầng Siêu Tốc (Level 2):** Rút gọn hơn nữa. (Vd: 1 ➔ 50 ➔ 100).
+### 3.3. Cơ chế phân tầng ngẫu nhiên (Probabilistic Level Promotion)
 
-Mỗi Node cõng trên lưng RẤT NHIỀU con trỏ để phi lên tầng trên hoặc rớt xuống tầng dưới.
-👉 Tiêu tốn Cực Kỳ Nhiều RAM (Hao phí bộ nhớ lớn nhất trong các Map của Java). Đổi lại, tốc độ tra cứu là **O(log N)** và hoàn toàn LOCK-FREE.
+Thay vì tái cân bằng cứng nhắc như cây đỏ-đen, khi một `Node` mới được chèn thành công vào tầng đáy, `ConcurrentSkipListMap` tung đồng xu dựa trên trình sinh số ngẫu nhiên cục bộ luồng (`ThreadLocalRandom.nextSecondarySeed()`):
+- Mỗi bit tương ứng xác suất phân tầng: trung bình một nút có xác suất lên tầng trên theo chuỗi nhị phân (ví dụ $p = 1/2$ mỗi mức hoặc kiểm tra xác suất $p = 1/4$ ở bước khởi đầu trong biến thể JDK tùy phiên bản), giúp số lượng phần tử ở các tầng cao giảm theo hàm mũ và chiều cao kỳ vọng đạt $O(\log N)$ mà không cần bất kỳ thao tác khóa hay xoay nhánh nào.
 
 ---
 
-## 4. Comprehensive Initialization Rules (Các cách khởi tạo)
+## 4. So sánh với các cấu trúc liên quan
 
-Giống hệt `TreeMap`, nó bắt buộc Key phải so sánh được.
-
-### 4.1. Khởi tạo Sắp xếp Tự nhiên
-- **`new ConcurrentSkipListMap<>()`**
-  - *Java Code Example:* `Map<Integer, String> map = new ConcurrentSkipListMap<>();`
-  - Tự động dùng `Comparable` của Key (Vd: Integer tự sắp xếp 1-2-3).
-
-### 4.2. Khởi tạo Ép luật So Sánh (Custom Comparator)
-- **`new ConcurrentSkipListMap<>(Comparator<? super K> comparator)`**
-  - *Java Code Example:* `Map<Integer, String> reverseMap = new ConcurrentSkipListMap<>(Collections.reverseOrder());`
-
----
-
-## 5. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
-
-Tuyệt đối tuân thủ Deep Dive 12-bullet. Đặc thù hàm thêm/xóa dùng CAS thay vì Khóa vật lý.
-
-### 5.1. Nhóm Hàm Cơ Bản (CRUD Lock-Free)
-
-#### 🔥 Deep Dive: `V put(K key, V value)`
-- **Signature:** `public V put(K key, V value)`
-- **Purpose:** Chèn dữ liệu đa luồng an toàn, tự động xếp đúng vị trí.
-- **Parameters:** `key`, `value` (CẢ 2 CẤM NULL).
-- **Return Value:** Value CŨ nếu bị ghi đè, `null` nếu mới.
-- **Exceptions:** `NullPointerException` (Cấm null tuyệt đối để tránh ảo giác đa luồng). `ClassCastException`.
-- **Time Complexity:** **O(log N)**. (Nhảy từ Tầng Tốc Hành xuống Tầng Đáy).
-- **Space Complexity:** O(1) vật lý, nhưng tốn nhiều Node chỉ mục ngẫu nhiên.
-- **Memory Impact:** Sinh ra 1 Node Đáy, và Hên xui có thể sinh ra thêm N Node Chỉ Mục ở các tầng trên.
-- **Thread Safety:** CÓ. Hoàn toàn Không dùng `synchronized` (Lock-Free).
-- **Execution Flow:** 
-  1. Kiểm tra null.
-  2. Tung xúc xắc (Random) để quyết định xem Node này sẽ cao mấy Tầng. (Tỷ lệ lên tầng là 25%).
-  3. Duyệt từ Đỉnh Đầu Cầu (Head của Tầng cao nhất). Tìm đường nhảy (Skip) chéo dần xuống Tầng Đáy.
-  4. Chèn Node vào đúng Tọa độ bằng vòng lặp **`CAS`** (Compare-And-Swap). 
-  5. Xây dựng các Trạm Tốc Hành cho nó ở các Tầng trên (Cũng bằng CAS).
-- **Source Code Analysis:** Dòng code lõi luôn bị kẹp trong vòng lặp vô tận `for (;;)` để luồng tự thử lại nếu lỡ bị luồng khác nhanh tay chèn trước.
-- **Java Code Example:**
-  ```java
-  Map<Integer, String> orders = new ConcurrentSkipListMap<>();
-  orders.put(100, "Buy AAPL"); 
-  ```
-
-#### 🔥 Deep Dive: `V get(Object key)`
-- **Signature:** `public V get(Object key)`
-- **Purpose:** Tra cứu tốc hành siêu tốc không cần khóa.
-- **Parameters:** `key`.
-- **Return Value:** `Value` hoặc `null`.
-- **Exceptions:** NPE nếu key null.
-- **Time Complexity:** **O(log N)**.
-- **Space Complexity:** O(1).
-- **Memory Impact:** Không.
-- **Thread Safety:** CÓ. Bất chấp hàng vạn luồng đang `put` hay `remove`.
-- **Execution Flow:** Nhảy từ Tầng cao nhất, duyệt vèo vèo qua các trạm lớn. Nếu thấy Trạm Lớn bị Lố giá trị ➔ Lặn xuống Tầng dưới chạy chậm lại. Cứ thế lặn về Tầng 0 tìm trúng mục tiêu.
-- **Source Code Analysis:** Chạy chớp mắt nhờ từ khóa `volatile` cắm trên mọi con trỏ Node.
-- **Java Code Example:**
-  ```java
-  String action = orders.get(100);
-  ```
-
-#### 🔥 Deep Dive: `V remove(Object key)`
-- **Signature:** `public V remove(Object key)`
-- **Purpose:** Hủy diệt phần tử an toàn.
-- **Time Complexity:** **O(log N)**.
-- **Execution Flow:** 
-  1. Tìm Node. 
-  2. CAS đánh dấu cờ (Marker) Value thành `null`. (Để thông báo cho các luồng khác là tao đã bị xóa).
-  3. CAS tháo khớp nối `next` của thằng Đứng Trước đâm xuyên qua thằng bị xóa.
-  4. Hệ thống Garbage Collector dọn dẹp các Trạm Chỉ Mục.
+| Tiêu chí | `ConcurrentSkipListMap` | `TreeMap` | `ConcurrentHashMap` |
+| :--- | :--- | :--- | :--- |
+| **Cấu trúc dữ liệu** | Skip List phân tầng + CAS | Cây đỏ-đen (Red-Black Tree) | Mảng Bucket + List / TreeBin |
+| **Thứ tự phần tử** | Luôn được sắp xếp | Luôn được sắp xếp | Không đảm bảo thứ tự |
+| **Truy xuất `get`/`put`/`remove`** | $O(\log N)$ trung bình | $O(\log N)$ | $O(1)$ trung bình |
+| **Chi phí `size()`** | $O(N)$ (duyệt đếm tầng đáy) | $O(1)$ | $O(1)$ ước lượng/cộng `CounterCell[]` |
+| **An toàn đa luồng** | Lock-free (CAS + `volatile`) | Không an toàn đa luồng | Lock-free đọc, khóa mịn từng bin khi ghi |
+| **Tính chất Iterator** | Weakly consistent | Fail-fast (`ConcurrentModificationException`) | Weakly consistent |
+| **Cho phép `null`** | Cấm cả Key và Value | Cấm Key `null` (nếu dùng `Comparable`), cho phép Value `null` | Cấm cả Key và Value |
 
 ---
 
-### 5.2. Nhóm Hàm Navigable (Định Vị Tọa Độ Cực Trị)
+## 5. Câu hỏi phỏng vấn (Interview Questions)
 
-Sức mạnh thực sự làm hệ thống Trading mê mẩn.
+### Câu hỏi 1: Vì sao Java thiết kế `ConcurrentSkipListMap` thay vì `ConcurrentTreeMap`?
+- **Mục đích của câu hỏi:** Đánh giá tư duy thiết kế cấu trúc dữ liệu đồng thời (concurrency vs tree rebalancing).
+- **Giải thích / Trả lời:** Cây đỏ-đen đòi hỏi xoay nhánh (rotation) và đổi màu node lan truyền trên phạm vi rộng mỗi khi chèn hoặc xóa làm lệch cân bằng. Thực hiện thao tác xoay đa con trỏ bằng CAS nguyên tử là cực kỳ phức tạp và dễ xung đột, còn dùng lock rộng sẽ phá hỏng khả năng mở rộng đa luồng. Ngược lại, trong Skip List, thao tác chèn/xóa chỉ cần cập nhật con trỏ `next` cục bộ tại hai nút liền kề bằng CAS, cho phép hàng chục luồng ghi vào các khoảng khóa khác nhau song song nhau.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời "vì Skip List nhanh hơn `TreeMap`". Thực tế trong đơn luồng, `TreeMap` thường nhanh hơn và ít tốn bộ nhớ hơn `ConcurrentSkipListMap`.
+- **Điểm cộng:** Chỉ rõ chi phí đánh đổi bộ nhớ của Skip List (mỗi `Node` kèm các đối tượng `Index` tạo ra nhiều object header và con trỏ hơn so với node cây đỏ-đen).
 
-#### 🔥 Deep Dive: `K firstKey()` và `K lastKey()`
-- **Signature:** `public K firstKey()` / `public K lastKey()`
-- **Purpose:** Lấy Mã Giá Nhỏ Nhất (Đầu bảng) và Lớn Nhất (Cuối bảng).
-- **Exceptions:** `NoSuchElementException` nếu Map rỗng.
-- **Time Complexity:** O(1) cho FirstKey. O(log N) cho LastKey.
-- **Execution Flow:** `firstKey` chỉ cần thò tay xuống Tầng 0 tháo Node đầu tiên sau Head. `lastKey` phải trượt một chặng dài.
+### Câu hỏi 2: Khi nào nên chọn `ConcurrentSkipListMap` thay cho `ConcurrentHashMap` hoặc `TreeMap`?
+- **Mục đích của câu hỏi:** Kiểm tra khả năng lựa chọn đúng công cụ theo yêu cầu nghiệp vụ.
+- **Giải thích / Trả lời:** Chọn `ConcurrentSkipListMap` khi đồng thời thỏa mãn hai điều kiện: (1) nhiều luồng đọc/ghi song song cao và (2) cần giữ dữ liệu sắp xếp hoặc truy vấn theo khoảng (`subMap`, `headMap`, `ceilingKey`, `firstEntry`), ví dụ: bảng xếp hạng (leaderboard), sổ lệnh khớp giá (order book), hoặc chỉ mục cửa sổ thời gian (time-series index). Nếu không cần thứ tự, chọn `ConcurrentHashMap` vì nhanh hơn ($O(1)$) và tốn ít RAM hơn; nếu chạy đơn luồng có thứ tự, chọn `TreeMap`.
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `ConcurrentSkipListMap` cho cache thông thường kiểu `key -> session` chỉ vì nghe tên hiện đại, làm chậm hệ thống từ $O(1)$ xuống $O(\log N)$ và tăng rác cho GC.
+- **Điểm cộng:** Nhắc tới bộ khung nhìn `subMap`/`tailMap` cũng an toàn đa luồng mà không cần khóa toàn cục.
 
-#### 🔥 Deep Dive: `Map.Entry<K,V> ceilingEntry(K key)` và `floorEntry(K key)`
-- **Signature:** `public Map.Entry<K,V> ceilingEntry(K key)` / `floorEntry`
-- **Purpose:** Khớp lệnh mờ. `ceiling` tìm Mức Giá >= Key (Sát vách). `floor` tìm Mức Giá <= Key.
-- **Return Value:** Snapshot (Bản sao đứt đoạn) của Entry tại thời điểm đó. HOẶC `null`.
-- **Exceptions:** NPE.
-- **Time Complexity:** **O(log N)**.
-- **Thread Safety:** Trả về một `SimpleImmutableEntry` (Bản sao Read-Only). Vì nếu nó trả về Node thật, lỡ bạn đang đọc mà luồng khác xóa mất thì hỏng logic.
-- **Java Code Example:**
-  ```java
-  // Khách muốn mua cổ phiếu giá 100. Khớp cho khách cái Thấp Nhất nhưng lớn hơn 100.
-  Map.Entry<Integer, String> match = orders.ceilingEntry(100);
-  ```
+### Câu hỏi 3: Iterator của `ConcurrentSkipListMap` có ném `ConcurrentModificationException` khi có luồng khác đang ghi không?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về *Fail-Fast Iterator* so với *Weakly Consistent Iterator*.
+- **Giải thích / Trả lời:** Không. `ConcurrentSkipListMap` cung cấp **Weakly Consistent Iterator**. Nó bảo đảm:
+  - Không bao giờ ném `ConcurrentModificationException`.
+  - Phản ánh trạng thái phần tử tại hoặc sau thời điểm Iterator được tạo.
+  - Có thể nhìn thấy (hoặc không nhìn thấy) các thay đổi diễn ra sau khi Iterator khởi tạo, nhưng bảo đảm không duyệt trùng phần tử đã qua và không làm hỏng bộ nhớ.
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm rằng Iterator của mọi class `Concurrent*` chụp một bản snapshot cứng hoàn toàn tại thời điểm gọi `.iterator()` (đó là hành vi của `CopyOnWriteArrayList`, không phải `ConcurrentSkipListMap`).
+- **Điểm cộng:** Giải thích cách đánh dấu xóa logic (`value` trỏ về marker/chính node và bỏ qua bằng CAS trước khi gỡ liên kết) giúp Iterator đi qua an toàn mà không bị lạc con trỏ.
 
----
+### Câu hỏi 4: Tại sao gọi `concurrentSkipListMap.size()` lại có độ phức tạp $O(N)$ chứ không phải $O(1)$?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về bài toán đồng bộ biến đếm trên cấu trúc phân tán lock-free.
+- **Giải thích / Trả lời:** Nếu duy trì một biến đếm chung `AtomicInteger size` cho toàn bộ bản đồ, mọi luồng chèn/xóa dù ở các dải khóa hoàn toàn tách biệt cũng sẽ tranh chấp (cache line contention) trên cùng một ô nhớ đếm đó, làm triệt tiêu lợi thế lock-free của Skip List. Hơn nữa, kết quả đếm tức thời trong môi trường đồng thời vốn đã lỗi thời ngay khi hàm trả về. Vì thế `size()` của `ConcurrentSkipListMap` chọn cách duyệt qua các phần tử hợp lệ ở tầng đáy với độ phức tạp $O(N)$, và với số phần tử vượt `Integer.MAX_VALUE`, kết quả bị giới hạn ở `Integer.MAX_VALUE`.
+- **Sai lầm hay gặp (Điểm trừ):** Đinh ninh mọi `Collection`/`Map` đều giữ biến `size` sẵn trong $O(1)$ và gọi `map.size()` bên trong vòng lặp nóng hoặc điều kiện kiểm tra thường xuyên.
+- **Điểm cộng:** So sánh với `isEmpty()`: kiểm tra xem `findFirst() == null` chỉ tốn gần như $O(1)$, nên luôn dùng `isEmpty()` thay vì `size() == 0`.
 
-### 5.3. Nhóm Hàm Kẹp Nguyên Tử (Atomic JDK 8)
-
-#### 🔥 Deep Dive: `V putIfAbsent(K key, V value)`
-- **Signature:** `public V putIfAbsent(K key, V value)`
-- **Purpose:** Nhét lệnh Mới. Nếu lệnh Đã Tồn Tại thì từ chối.
-- **Time Complexity:** O(log N).
-- **Execution Flow:** Không cần Khóa. Nhờ vòng lặp CAS tự dò tìm sự tồn tại của Node trên Tầng 0.
-
----
-
-## 6. Internal Mechanism Rules (Sự Thần Kỳ Của Cờ Bạc Hợp Pháp)
-
-Bạn có tự hỏi: Làm sao thuật toán quyết định Node nào được làm "Trạm Tốc Hành" (Level 1, Level 2)?
-Đáp án: **Tung Xúc Xắc (Randomization).**
-Bên trong mã nguồn, có một máy sinh số ảo (PRNG). Mỗi khi bạn `put` một Node:
-- Mặc định nó nằm ở Level 0.
-- Tung xúc xắc: Nếu ra Mặt Ngửa (50% hoặc 25% tùy JDK) ➔ Nó được xây 1 Trạm Tốc Hành Level 1.
-- Tung tiếp: Nếu lại Ngửa ➔ Lên Level 2. Cứ thế cho tới tầng 31.
-Nghe có vẻ lố bịch và hên xui. Nhưng theo Định lý Xác suất Số Lớn, khi hệ thống có hàng vạn Node, cấu trúc Tầng Cao thấp tự động tạo thành Bậc Thang hoàn hảo, phân phối tuyệt đẹp chia cắt Tầng Đáy làm nhiều đoạn ngắn bằng nhau. Đảm bảo tốc độ O(log N) luôn luôn hội tụ.
+### Câu hỏi 5: Việc chọn số tầng ngẫu nhiên khi thêm phần tử mới có khiến cấu trúc bị lệch hoặc lỗi khi chạy đa luồng không?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết sâu về tính xác suất và khả năng kháng xung đột của thuật toán Skip List.
+- **Giải thích / Trả lời:** Trong lý thuyết Skip List, xác suất để chiều cao phân bổ lệch nghiêm trọng trên tập dữ liệu lớn là cực nhỏ vì trình sinh số ngẫu nhiên hoạt động độc lập theo từng thao tác chèn mà không phụ thuộc thứ tự khóa đầu vào (khác với cây tìm kiếm nhị phân chưa cân bằng dễ suy biến thành danh sách liên kết khi chèn dữ liệu đã sắp sẵn). Trong đa luồng, `ConcurrentSkipListMap` dùng `ThreadLocalRandom.nextSecondarySeed()` nên không phát sinh tranh chấp khóa trên bộ sinh số ngẫu nhiên chung như `java.util.Random`.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng hai luồng có thể sinh cùng mức level dẫn đến xung đột dữ liệu; thực tế mỗi nút có số tầng độc lập chỉ phục vụ tăng tốc đường đi tìm kiếm.
+- **Điểm cộng:** Nêu rõ việc xóa nhiều phần tử có thể để lại một số tầng thưa, nhưng `ConcurrentSkipListMap` tự động cắt giảm bậc đầu (reduce level) của `HeadIndex` khi các tầng cao trống dần.
 
 ---
 
-## 7. Performance Analysis Rules
+## 6. Bài tập thực hành (Exercises)
 
-| Tiêu chí | ConcurrentSkipListMap | ConcurrentHashMap | TreeMap (Chặn Lock) |
-|----------|-----------------------|-------------------|---------------------|
-| Môi trường lý tưởng | **Cần Sort & Đa luồng** | Cần Đa luồng băm | Đơn luồng |
-| Tốc độ Truy xuất | **O(log N) Khá Nhanh**| O(1) Cực bốc | O(log N) |
-| Chặn Luồng (Lock) | **KHÔNG CÓ KHÓA** | Khóa Cục Bộ 1 Giỏ | Khóa Toàn Cục |
-| Hao phí RAM | **Tốn Siêu Khủng Khiếp** | Bình thường | Tốn Khá Nhiều |
-| API Tra cứu (Min/Max)| **Hỗ trợ Tận Răng** | Không Hỗ Trợ | Hỗ trợ Tận Răng |
+1. **Hệ thống bảng xếp hạng thời gian thực:** Viết `LeaderboardService` sử dụng `ConcurrentSkipListMap` lưu `(score, Set/Queue các player)` hoặc dùng khóa kết hợp `(score, playerId)` với `record ScoreKey(int score, String playerId) implements Comparable<ScoreKey>` để hỗ trợ điểm trùng nhau và truy vấn Top 10 người chơi cao điểm nhất dưới tải đa luồng.
+2. **Đo kiểm `size()` vs `isEmpty()`:** Tạo một `ConcurrentSkipListMap` chứa 500.000 phần tử và đo thời gian gọi `isEmpty()` so với `size() == 0` để quan sát trực tiếp chi phí $O(N)$ của `size()`.
+3. **Khung nhìn khoảng thời gian (Sliding Window):** Sử dụng `ConcurrentSkipListMap<Instant, MetricEvent>` (UTC `java.time.Instant`) để lưu log sự kiện đồng thời, dùng `headMap(cutoff, false).clear()` định kỳ dọn dữ liệu cũ và `subMap(from, true, to, true)` để truy xuất chỉ số trong một khoảng thời gian bất kỳ.
 
 ---
 
-## 8. Version Evolution Rules
-- **JDK 1.6:** Doug Lea mang thuật toán Skip List lừng danh của William Pugh (1990) vào Java. Chấm dứt kỷ nguyên phải xài `Collections.synchronizedSortedMap(new TreeMap())` rùa bò.
-- **JDK 8:** Kế thừa bộ áo giáp Lambda (compute, merge).
+## Tài liệu tham khảo
 
----
-
-## 9. Interview Questions
-
-**1. [Deep] Tại sao Oracle lại dùng thuật toán Skip List cho `ConcurrentSkipListMap` thay vì dùng Cây Đỏ Đen (Red-Black Tree) đa luồng?**
-- **Mục đích của câu hỏi:** Hiểu rào cản của Lock-Free Algorithm.
-- **Giải thích / Trả lời:** Cây Đỏ Đen cực kỳ khó (Gần như bất khả thi) để viết mã Lock-Free. Mỗi lần Xóa/Thêm 1 Node làm mất cân bằng Cây, thuật toán đòi hỏi phải Quay Cây (Rotate). Việc quay cây thay đổi con trỏ của Cha, Ông Nội, Chú Bác cùng 1 lúc. Để 1 Luồng làm được việc đó an toàn, nó phải khóa toàn bộ nhánh Cây lại. Trong khi đó, Skip List chỉ là tập hợp của nhiều lớp Danh Sách Liên Kết. Việc chèn 1 Node chỉ thay đổi con trỏ `next` của thằng Đứng Trước nó. Rất dễ sử dụng lệnh CAS (Compare-And-Swap) ở cấp độ Vi xử lý mà không cần Khóa ai cả.
-
-**2. [System Design] Bạn thiết kế hệ thống Leaderboard Game (Bảng xếp hạng Đa luồng). Hàng ngàn người chơi bắn điểm lên liên tục. Có nên dùng PriorityQueue bọc Synchronized không?**
-- **Mục đích của câu hỏi:** Chọn vũ khí Concurrency.
-- **Giải thích / Trả lời:** Tuyệt đối Không. Global Lock của Synchronized sẽ bóp nghẹt Server. Lựa chọn vô đối cho Leaderboard Đa luồng là `ConcurrentSkipListMap`. Cấu hình Constructor là Đảo Ngược `reverseOrder()` để Điểm Cao Nhất (VIP) nổi lên đầu. Hàng ngàn người chơi gọi lệnh `put` cùng lúc không bị nghẽn vì cơ chế CAS. Người chơi dễ dàng gọi lệnh `subMap` để xem xếp hạng của Top 10.
-
-**3. [Troubleshooting] `ConcurrentSkipListMap` có ném ra `ConcurrentModificationException` khi lặp (Iterator) không?**
-- **Mục đích của câu hỏi:** Iterator Contract của gói JUC.
-- **Giải thích / Trả lời:** KHÔNG. Mọi Collection thuộc gói `java.util.concurrent` đều cung cấp Iterator dạng "Weakly Consistent" (Nhất quán yếu). Nó không bao giờ văng lỗi CME nếu có thằng khác phá mảng. Nó sẽ lầm lũi in ra những gì nó Tóm được ở trạng thái gần nhất. 
-
-**4. [Basic] Hàm `size()` của `ConcurrentSkipListMap` tốn bao nhiêu thời gian?**
-- **Mục đích của câu hỏi:** Bẫy API đa luồng.
-- **Giải thích / Trả lời:** Tốn **O(N)**. Khác với HashMap lưu sẵn biến size. Cấu trúc Lock-Free vô cùng trơn trượt, nó không thể dùng 1 biến Global đếm size vì dễ nghẽn cổ chai. Lệnh `size()` bắt buộc phải đi bộ qua toàn bộ List Tầng 0 để đếm từng cái một. Tuyệt đối Hạn Chế gọi `size()` trong vòng lặp hệ thống.
-
-**5. [Basic] Cấu trúc Skip List quyết định Phân Tầng Node bằng cách nào?**
-- **Mục đích của câu hỏi:** Cơ chế Random.
-- **Giải thích / Trả lời:** Bằng Thuật Toán Xúc Xắc Ngẫu Nhiên (Randomization PRNG). Luồng nào Insert Node sẽ tự lắc xúc xắc để quyết định Node của mình được mọc lên Cao mấy Tầng.
-
-## 10. Exercises
-
-- **Basic:** Tạo `ConcurrentSkipListMap`. Tạo 10 Thread cùng chèn các Key ngẫu nhiên từ 1 đến 1000. Đợi các Thread chạy xong. In ra map. Thấy toàn bộ Map tự động Sắp Xếp tăng dần tuyệt đẹp bất chấp Đa Luồng hỗn loạn.
-- **Implementation:** Xây dựng Hệ thống Sổ Khớp Lệnh Chứng Khoán (Order Book). Tạo Map. Key là Giá Cổ Phiếu. Value là Chuỗi Tên Khách Mua. Dùng hàm `pollLastEntry()` để bốc Mức Giá Cao Nhất ra bán trước.
-- **Refactoring:** Chuyển đổi mã `Map map = Collections.synchronizedSortedMap(new TreeMap());` của dự án cũ sang `ConcurrentSkipListMap`. Đo thời gian chạy Jmeter 100 luồng để thấy sự tăng tốc hàng trăm lần.
-
-## 11. References & Cross References
-- **See Also:** [75-ConcurrentHashMap.md](75-ConcurrentHashMap.md), [73-TreeMap.md](73-TreeMap.md).
-- **Prerequisites:** [87-NavigableMap.md](87-NavigableMap.md), [180-volatile.md](180-volatile.md).
-- **Official Documentation:** [ConcurrentSkipListMap Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ConcurrentSkipListMap.html).
+- [Oracle JDK 21 Documentation: Class ConcurrentSkipListMap<K,V>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentSkipListMap.html)
+- Xem thêm: [TreeMap](73-TreeMap.md), [ConcurrentHashMap](75-ConcurrentHashMap.md), [từ khóa volatile](../10-Concurrency-Multithreading/180-volatile.md)

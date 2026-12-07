@@ -97,5 +97,5 @@ Ví dụ: Lớp cha có hàm `public void connect(String user)`. Lớp con ghi �
 
 ## 10. References & Cross References
 - **See Also:** [107-Lambda-Expressions.md](../07-Functional-Programming/107-Lambda-Expressions.md), [151-Annotation.md](151-Annotation.md).
-- **Prerequisites:** OOP [38-Inheritance.md](../03-OOP/38-Inheritance.md).
+- **Prerequisites:** OOP [38-Inheritance.md](../03-OOP/35-Inheritance.md).
 - **Official Documentation:** [Predefined Annotations (Oracle)](https://docs.oracle.com/javase/tutorial/java/annotations/predefined.html).

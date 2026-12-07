@@ -121,5 +121,5 @@ Vì vậy, Bob bắt buộc phải có Chứng chỉ SSL (Public Key + Chữ ký
 ---
 
 ## 5. References & Cross References
-- **See Also**: [303-SSL-TLS.md](303-SSL-TLS.md) (TLS Handshake), [319-Digital-Signature.md](319-Digital-Signature.md).
+- **See Also**: [303-SSL-TLS.md](../13-Java-Networking/303-SSL-TLS.md) (TLS Handshake), [319-Digital-Signature.md](319-Digital-Signature.md).
 - **Concept**: Diffie-Hellman (DH), ECDHE, Perfect Forward Secrecy.

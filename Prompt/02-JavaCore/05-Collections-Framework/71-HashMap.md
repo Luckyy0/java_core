@@ -368,4 +368,4 @@ JDK 8 xử lý: Khi chuỗi dây thòng lọng này dài tới **8** phần tử
 ## 11. References & Cross References
 - **See Also:** [72-LinkedHashMap.md](72-LinkedHashMap.md), [75-ConcurrentHashMap.md](75-ConcurrentHashMap.md), [67-HashSet.md](67-HashSet.md).
 - **Prerequisites:** [70-Map.md](70-Map.md).
-- **Official Documentation:** [HashMap Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/HashMap.html).
+- **Official Documentation:** [HashMap Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html).

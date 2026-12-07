@@ -236,4 +236,4 @@ Sau đó set lại mảng phẳng lỳ: `head = 0`, `tail = n`. Dù phải dãn 
 ## 11. References & Cross References
 - **See Also:** [63-Deque.md](63-Deque.md), [61-Stack.md](61-Stack.md), [59-LinkedList.md](59-LinkedList.md).
 - **Prerequisites:** [62-Queue.md](62-Queue.md).
-- **Official Documentation:** [ArrayDeque Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/ArrayDeque.html).
+- **Official Documentation:** [ArrayDeque Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayDeque.html).

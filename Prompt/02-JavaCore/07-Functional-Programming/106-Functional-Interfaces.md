@@ -133,5 +133,5 @@ Bản thân Functional Interface chỉ là cái Khung (Contract). Có an toàn �
 
 ## 10. References & Cross References
 - **See Also:** [107-Lambda-Expressions.md](107-Lambda-Expressions.md), [111-Built-in-Functional-Interfaces.md](111-Built-in-Functional-Interfaces.md).
-- **Prerequisites:** [42-Interfaces.md](../03-OOP/42-Interfaces.md).
-- **Official Documentation:** [Functional Interfaces (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/FunctionalInterface.html).
+- **Prerequisites:** [42-Interfaces.md](../03-OOP/39-Interfaces.md).
+- **Official Documentation:** [Functional Interfaces (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/FunctionalInterface.html).

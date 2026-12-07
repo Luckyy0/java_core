@@ -168,4 +168,4 @@ Chỉ dùng `size()` để gỡ lỗi (debug). Trong code Production, nếu mu�
 ## 11. References & Cross References
 - **See Also:** [76-ConcurrentSkipListMap.md](76-ConcurrentSkipListMap.md), [69-TreeSet.md](69-TreeSet.md).
 - **Prerequisites:** [66-Set.md](66-Set.md).
-- **Official Documentation:** [ConcurrentSkipListSet Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ConcurrentSkipListSet.html).
+- **Official Documentation:** [ConcurrentSkipListSet Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentSkipListSet.html).

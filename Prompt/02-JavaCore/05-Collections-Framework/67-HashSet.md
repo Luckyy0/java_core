@@ -228,5 +228,5 @@ Nếu không trùng ➔ Nhét vào cành Cây Đỏ Đen hoặc Đuôi Danh sác
 
 ## 11. References & Cross References
 - **See Also:** [71-HashMap.md](71-HashMap.md), [66-Set.md](66-Set.md), [68-LinkedHashSet.md](68-LinkedHashSet.md).
-- **Prerequisites:** [66-Set.md](66-Set.md), [48-Equals-HashCode.md](48-Equals-HashCode.md).
-- **Official Documentation:** [HashSet Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/HashSet.html).
+- **Prerequisites:** [66-Set.md](66-Set.md), [48-Equals-HashCode.md](../03-OOP/45-Equals-HashCode.md).
+- **Official Documentation:** [HashSet Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashSet.html).

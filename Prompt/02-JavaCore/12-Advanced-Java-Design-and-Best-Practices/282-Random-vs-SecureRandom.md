@@ -93,5 +93,5 @@ Luôn cấu hình JVM sử dụng `/dev/urandom` bằng cách thêm tham số l�
 ---
 
 ## 6. References & Cross References
-- **See Also**: [281-Cryptography-Basics.md](281-Cryptography-Basics.md), [139-ThreadLocal.md](139-ThreadLocal.md)
+- **See Also**: [281-Cryptography-Basics.md](281-Cryptography-Basics.md), [139-ThreadLocal.md](../10-Concurrency-Multithreading/199-ThreadLocal.md)
 - **Concept**: Entropy, PRNG vs CSPRNG.

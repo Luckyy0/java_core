@@ -119,4 +119,4 @@ Việc chuyển đổi luồng qua lại giữa các trạng thái tiêu tốn r
 ## 8. References & Cross References
 - **See Also:** [166-Creating-Threads.md](166-Creating-Threads.md), [167-Runnable.md](167-Runnable.md).
 - **Prerequisites:** [163-Concurrency-Introduction.md](163-Concurrency-Introduction.md).
-- **Official Documentation:** [Thread.State Enum (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/Thread.State.html).
+- **Official Documentation:** [Thread.State Enum (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Thread.State.html).

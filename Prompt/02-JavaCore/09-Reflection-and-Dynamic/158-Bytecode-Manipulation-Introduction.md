@@ -100,6 +100,6 @@ Ngược lại, Java Agent thông qua giao diện `Instrumentation` có thể ca
   Thay vào đó, bạn có thể tham khảo tài liệu hướng dẫn trên [Trang chủ ByteBuddy](https://bytebuddy.net/) và viết một chương trình đơn giản để in ra "Hello World" bằng cách chèn tự động đoạn mã đó thông qua một Java Agent. Đây là cách làm cơ bản của các công cụ giám sát APM.
 
 ## 8. Tài liệu tham khảo
-- **See Also:** [08-Bytecode.md](../01-Java-Foundation/08-Bytecode.md).
+- **See Also:** [08-Bytecode.md](../01-Java-Foundation/05-Bytecode.md).
 - **Prerequisites:** [156-Dynamic-Proxy.md](156-Dynamic-Proxy.md) (Kiến thức về cơ chế hoạt động của Dynamic Proxy).
-- **Official Documentation:** [java.lang.instrument (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/instrument/package-summary.html).
+- **Official Documentation:** [java.lang.instrument (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.instrument/java/lang/instrument/package-summary.html).

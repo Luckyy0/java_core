@@ -133,6 +133,6 @@ Sử dụng `synchronized` đảm bảo an toàn luồng (Thread-safe) nhưng c�
 - **Implementation:** Xây dựng cấu trúc kế thừa: lớp `Parent` có một phương thức `synchronized`, lớp `Child` ghi đè phương thức đó, cũng khai báo `synchronized` và bên trong gọi `super.method()`. Khởi chạy luồng để gọi phương thức của lớp con nhằm quan sát cách Reentrancy (Khóa tái nhập) hoạt động một cách trơn tru giữa lớp con và lớp cha trên cùng một đối tượng khóa.
 
 ## 9. References & Cross References
-- **See Also:** [181-ReentrantLock.md](181-ReentrantLock.md), [180-Deadlock.md](180-Deadlock.md).
+- **See Also:** [181-ReentrantLock.md](181-ReentrantLock.md), [180-Deadlock.md](203-Deadlock.md).
 - **Prerequisites:** [165-Thread-Lifecycle.md](165-Thread-Lifecycle.md) (Trạng thái BLOCKED).
 - **Official Documentation:** [Synchronization (Oracle)](https://docs.oracle.com/javase/tutorial/essential/concurrency/sync.html).

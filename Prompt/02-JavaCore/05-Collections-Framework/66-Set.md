@@ -215,4 +215,4 @@ Mặc dù chỉ là Interface, bạn luôn phải nắm vững chi phí Performa
 ## 10. References & Cross References
 - **See Also:** [67-HashSet.md](67-HashSet.md), [68-LinkedHashSet.md](68-LinkedHashSet.md), [69-TreeSet.md](69-TreeSet.md).
 - **Prerequisites:** [56-Collection.md](56-Collection.md).
-- **Official Documentation:** [Set Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/Set.html).
+- **Official Documentation:** [Set Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Set.html).

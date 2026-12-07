@@ -72,5 +72,5 @@ Khi Compiler quét thấy bạn đang gọi đến một phương thức hoặc 
 
 ## 7. References & Cross References
 - **See Also:** [152-Built-in-Annotations.md](152-Built-in-Annotations.md), [153-Custom-Annotations.md](153-Custom-Annotations.md).
-- **Prerequisites:** OOP [38-Inheritance.md](../03-OOP/38-Inheritance.md) để hiểu về ghi đè phương thức (Override).
+- **Prerequisites:** OOP [38-Inheritance.md](../03-OOP/35-Inheritance.md) để hiểu về ghi đè phương thức (Override).
 - **Official Documentation:** [Annotations (Oracle Tutorials)](https://docs.oracle.com/javase/tutorial/java/annotations/index.html).

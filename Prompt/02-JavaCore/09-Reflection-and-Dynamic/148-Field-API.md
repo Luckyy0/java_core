@@ -134,4 +134,4 @@ Nhờ phương thức `getGenericType()`, các thư viện như Jackson có th�
 ## 9. References & Cross References
 - **See Also:** [147-Class-API.md](147-Class-API.md), [149-Method-API.md](149-Method-API.md).
 - **Prerequisites:** [100-Recursive-Type-Bounds.md](../06-Generics/100-Recursive-Type-Bounds.md) - Ôn tập lại kiến thức về Type Erasure.
-- **Official Documentation:** [Field API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/Field.html).
+- **Official Documentation:** [Field API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Field.html).

@@ -200,4 +200,4 @@ public class CollectionDemo {
 ## 12. References & Cross References
 - **See Also:** [57-List.md](57-List.md), [66-Set.md](66-Set.md), [87-Collections-Utility.md](87-Collections-Utility.md).
 - **Prerequisites:** [55-Iterable.md](55-Iterable.md).
-- **Official Documentation:** [Interface Collection (Oracle Documentation)](https://docs.oracle.com/javase/8/docs/api/java/util/Collection.html).
+- **Official Documentation:** [Interface Collection (Oracle Documentation)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collection.html).

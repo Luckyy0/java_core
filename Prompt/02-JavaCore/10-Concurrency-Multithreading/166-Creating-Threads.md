@@ -156,5 +156,5 @@ Việc khởi tạo một luồng mới tiêu tốn nhiều tài nguyên của h
 
 ## 8. References & Cross References
 - **See Also:** [165-Thread-Lifecycle.md](165-Thread-Lifecycle.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md).
-- **Prerequisites:** [40-Abstraction.md](40-Abstraction.md), [107-Lambda-Expressions.md](107-Lambda-Expressions.md).
-- **Official Documentation:** [Thread Class (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/Thread.html), [Runnable Interface (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/Runnable.html).
+- **Prerequisites:** [40-Abstraction.md](../03-OOP/37-Abstraction.md), [107-Lambda-Expressions.md](../07-Functional-Programming/107-Lambda-Expressions.md).
+- **Official Documentation:** [Thread Class (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Thread.html), [Runnable Interface (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Runnable.html).

@@ -166,5 +166,5 @@ Do đó, Set này chỉ Khuyên Dùng đối với Mảng Vô Cùng Nhỏ (List 
 
 ## 11. References & Cross References
 - **See Also:** [78-CopyOnWriteArrayList.md](78-CopyOnWriteArrayList.md), [66-Set.md](66-Set.md).
-- **Prerequisites:** [55-ArrayList.md](55-ArrayList.md), [48-Equals-HashCode.md](48-Equals-HashCode.md).
-- **Official Documentation:** [CopyOnWriteArraySet Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/CopyOnWriteArraySet.html).
+- **Prerequisites:** [55-ArrayList.md](58-ArrayList.md), [48-Equals-HashCode.md](../03-OOP/45-Equals-HashCode.md).
+- **Official Documentation:** [CopyOnWriteArraySet Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CopyOnWriteArraySet.html).

@@ -2,27 +2,33 @@
 Difficulty: Medium
 Prerequisites:
   - 93-Generic-Classes
-  - 42-Interfaces
+  - 39-Interfaces
 Estimated Reading Time: 30 min
 Estimated Practice Time: 30 min
 Interview Frequency: Medium
-Production Importance: Extreme (Xương sống của kiến trúc Microservices và DAO/Repository Pattern)
+Production Importance: Extreme (Nền tảng của Collections, Functional Interfaces, Repository/DAO Pattern, Sealed ADTs)
 Java Version:
-  - Java 5
+  - Java 5 (Generic Interfaces)
+  - Java 8 (`@FunctionalInterface` với Generics)
+  - Java 17+ (`sealed` Generic Interfaces & Pattern Matching)
 ```
 
-# 95 - Giao Diện Tổng Quát (Generic Interfaces) (Bản Bách Khoa Toàn Thư)
+# 95 - Giao diện tổng quát (Generic Interfaces) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Các Interface đóng vai trò là "Bản Hợp Đồng" trong Java. Nhưng nếu Bản Hợp Đồng đó bị đóng đinh cứng ngắc vào một kiểu dữ liệu duy nhất (ví dụ: `User`, `Product`), bạn sẽ phải viết hàng trăm hợp đồng giống hệt nhau cho hệ thống.
-**Generic Interfaces (Giao diện tổng quát)** giải quyết triệt để vấn đề này. Nó cho phép Hợp đồng trở nên mềm dẻo, uyển chuyển, định nghĩa hành vi mà không cần quan tâm đến dữ liệu cụ thể.
-Kết thúc bài này, bạn sẽ hiểu cách các thư viện vĩ đại như Spring Data JPA xây dựng cấu trúc `CrudRepository<T, ID>`, cách kế thừa (implement) một Generic Interface theo 2 trường phái khác nhau, và vì sao nó là công cụ sống còn của các Software Architect (Kiến trúc sư phần mềm).
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of a Generic Interface (Giải Phẫu Giao Diện)
+Interface trong Java định nghĩa bản hợp đồng hành vi mà các lớp triển khai phải tuân thủ. Nếu gắn cứng kiểu dữ liệu cụ thể (ví dụ `User`, `Product`) vào Interface, bạn sẽ phải lặp lại hàng chục Interface giống hệt nhau về cấu trúc. **Generic Interfaces** tách bạch phần hành vi khỏi kiểu dữ liệu cụ thể bằng tham số kiểu (`<T>`, `<T, ID>`).
 
-**Cú pháp khai báo:**
+Kết thúc bài học này, bạn sẽ nắm vững:
+- Hai cách triển khai (implement) một Generic Interface (chỉ định kiểu cụ thể vs giữ nguyên tính Generic).
+- Thiết kế đa tham số kiểu (`CrudRepository<T, ID>`).
+- Vai trò của Generic Interfaces trong JDK chuẩn (`Comparable<T>`, `Iterable<T>`, `Function<T, R>`) và thiết kế hiện đại với **`sealed` Generic Interfaces (Java 17–21 LTS)** để mô hình hóa Algebraic Data Types (ADTs).
+
+---
+
+## 2. Cấu trúc khai báo và 2 cách triển khai
+
 ```java
-// Tham số kiểu <T> đi ngay sau tên Interface
 public interface Repository<T> {
     void save(T entity);
     T findById(Long id);
@@ -30,140 +36,151 @@ public interface Repository<T> {
 }
 ```
 
-- **Mục Đích (Purpose):** Tách bạch Hành Vi (Ví dụ: Thêm, Xóa, Sửa, Tìm kiếm) ra khỏi Đối Tượng Dữ Liệu. Code trên nói rằng: Bất cứ thứ gì cũng có thể lưu (save), nhưng là lưu cái gì thì để người lập trình tự quyết định.
+Khi một class `implements` một Generic Interface, có 2 cách phổ biến:
 
-## 3. Core Concept (2 Cách Kế Thừa Generic Interface)
-
-Khi một Class quyết định ký hợp đồng với `Repository<T>`, nó có 2 con đường lựa chọn:
-
-### Lựa chọn 1: Ký hợp đồng "Đích Danh" (Xác định kiểu cụ thể)
-Lúc này, Class con sẽ MẤT ĐI tính Generic, nó trở thành một Class bình thường chuyên biệt cho một kiểu.
-
+### Cách 1: Chỉ định kiểu cụ thể (Concrete Type Implementation)
+Lớp con cố định luôn kiểu `T` cho toàn bộ hợp đồng (tính generic kết thúc ở lớp con này):
 ```java
-// Xác định rõ ràng T là User
 public class UserRepository implements Repository<User> {
-    
     @Override
     public void save(User entity) {
-        System.out.println("Lưu User vào bảng users: " + entity.getName());
+        System.out.println("Lưu User: " + entity.getName());
     }
 
     @Override
     public User findById(Long id) {
-        return new User(id, "John Doe");
+        return new User(id, "Alice");
     }
 
     @Override
     public List<User> findAll() {
-        return new ArrayList<>();
+        return List.of();
     }
 }
 ```
+*(Lúc biên dịch, compiler giữ thông tin `Repository<User>` trong `Signature` attribute của `UserRepository.class` và tự động sinh **Bridge Method** — xem Bài 101 & 103 — để giữ nguyên đa hình sau Type Erasure).*
 
-### Lựa chọn 2: Ký hợp đồng "Ủy Thác" (Tiếp tục giữ tính Generic)
-Class con không thèm xác định `T` là gì, nó truyền quả bóng trách nhiệm `<T>` cho người khởi tạo ra nó.
-
+### Cách 2: Tiếp tục giữ tính Generic (Delegating Type Parameter)
+Lớp con giữ tham số kiểu `<T>` và chuyển tiếp lên cho interface cha:
 ```java
-// Class con cũng mang <T> và truyền thẳng <T> đó lên cho cha
-public class SqlRepository<T> implements Repository<T> {
-
+public class InMemoryRepository<T> implements Repository<T> {
     @Override
     public void save(T entity) {
-        System.out.println("Tự động sinh lệnh INSERT INTO cho class: " + entity.getClass().getSimpleName());
+        System.out.println("Lưu entity thuộc lớp: " + entity.getClass().getSimpleName());
     }
 
     @Override
-    public T findById(Long id) {
-        return null;
-    }
+    public T findById(Long id) { return null; }
 
     @Override
-    public List<T> findAll() {
-        return null;
-    }
+    public List<T> findAll() { return List.of(); }
 }
 
-// Lúc dùng:
-Repository<User> userRepo = new SqlRepository<>();
-Repository<Product> productRepo = new SqlRepository<>();
+Repository<User> userRepo = new InMemoryRepository<>();
+Repository<Product> productRepo = new InMemoryRepository<>();
 ```
 
-## 4. Key Rules (Đa Tham Số Kiểu - Multiple Type Parameters)
+---
 
-Trong thực tế, một ID của Database có thể là `Long`, có thể là `String` (UUID), hoặc `Integer`. Thiết kế 1 chữ `<T>` là không đủ. Ta cần `ID`.
+## 3. Đa tham số kiểu & Giao diện chức năng (`@FunctionalInterface`)
 
+Trong thực tế (như Spring Data JPA), kiểu khóa chính `ID` có thể là `Long`, `UUID`, hoặc `String`:
 ```java
-// T là Entity, ID là kiểu của khóa chính
 public interface CrudRepository<T, ID> {
     void save(T entity);
-    T findById(ID id);
+    Optional<T> findById(ID id);
 }
 
-// Khi implement "Đích Danh":
-public class OrderRepository implements CrudRepository<Order, String> {
+public class OrderRepository implements CrudRepository<Order, UUID> {
     @Override
-    public Order findById(String uuid) {
-        // Tìm Order theo UUID kiểu String
-        return new Order();
+    public void save(Order entity) { /* ... */ }
+
+    @Override
+    public Optional<Order> findById(UUID id) {
+        return Optional.empty();
     }
-    // ...
 }
 ```
-*Ghi chú:* Đây chính xác là cách Spring Data JPA thiết kế các Interface huyền thoại của họ.
 
-## 5. Time & Space Complexity
-Giống như Generic Classes, Interfaces cũng bị Trình biên dịch xóa xổ tham số kiểu vào thời điểm Runtime (Type Erasure).
-- **Time/Space Overhead:** O(1). Không có độ trễ hay lãng phí RAM lúc chạy. Mọi chữ `<T>` trong Interface `Repository` sẽ biến thành `Object`.
+Ngoài ra, hầu hết các giao diện quan trọng của JDK đều là Generic Interfaces:
+- **`Comparable<T>`**, **`Comparator<T>`**, **`Iterable<T>`**, **`Collection<E>`**, **`Map<K, V>`**.
+- Toàn bộ gói `java.util.function` (Java 8+): **`Predicate<T>`**, **`Consumer<T>`**, **`Supplier<T>`**, **`Function<T, R>`** — kết hợp Generics với Lambda Expressions.
 
-## 6. Memory Impact (Triệt Tiêu Code Rác)
-Nhờ Generic Interface, thay vì có 50 file `XXXRepository.class` khác nhau cho 50 bảng trong CSDL (Database) mà ruột hàm y hệt nhau, bạn chỉ cần 1 file `SqlRepository.class` duy nhất tải lên MetaSpace của JVM. Nó giải phóng bộ nhớ và khiến mã nguồn siêu sạch sẽ (DRY - Don't Repeat Yourself).
+---
 
-## 7. Execution Flow (Tại Runtime chuyện gì xảy ra?)
-Khi bạn dùng: `Repository<User> userRepo = new SqlRepository<>();` và gọi `userRepo.findById(1L)`, mã máy sẽ chạy như thế nào?
-1. Interface `Repository` và class `SqlRepository` sau khi biên dịch không hề biết về chữ `User`. Hàm `findById` trả về kiểu `Object`.
-2. Trình biên dịch lén lút chèn một lệnh ép kiểu ở nơi bạn Hứng dữ liệu.
-3. Bytecode thực tế chạy: `User user = (User) userRepo.findById(1L);`
+## 4. `[Java 17–21 LTS]` Generic Sealed Interfaces & Algebraic Data Types (ADTs)
 
-## 8. Ứng Dụng Khủng Khiếp Của Generic Interfaces (JDK Core)
+Từ Java 17 (chính thức `sealed` classes) và Java 21 (Pattern Matching for `switch`), kết hợp `sealed interface` với Generics và `record` tạo ra kiểu dữ liệu tổng hợp cực kỳ an toàn (Sum Types / Result Pattern) không cần dùng nhánh `default`:
 
-Hầu hết các Interface cốt lõi nhất của Java hiện đại đều là Generic Interface:
-- **`Comparable<T>`**: Thay vì so sánh `Object`, Java 5 giúp ta so sánh chính xác `T`. (`public int compareTo(T o)`)
-- **`Iterable<T>`**: Trả về `Iterator<T>` để duyệt bất cứ loại danh sách nào bằng vòng lặp for-each.
-- **Toàn bộ hệ sinh thái Functional Programming (Java 8)**:
-  - `Supplier<T>`: Hàm sinh ra đối tượng T (Không đầu vào, Đầu ra là T).
-  - `Consumer<T>`: Hàm tiêu thụ đối tượng T (Đầu vào là T, Không đầu ra).
-  - `Predicate<T>`: Hàm kiểm tra (Đầu vào là T, Trả về boolean).
-  - `Function<T, R>`: Hàm biến đổi (Đầu vào là T, Biến thành R).
+```java
+public sealed interface Result<T> permits Result.Success, Result.Failure {
+    record Success<T>(T data) implements Result<T> {}
+    record Failure<T>(String errorCode, String message) implements Result<T> {}
+}
 
-## 9. Interview Questions
+// Xử lý triệt để (Exhaustive switch) ở Java 21+:
+String formatResult(Result<Integer> result) {
+    return switch (result) {
+        case Result.Success<Integer>(var val) -> "Thành công: " + val;
+        case Result.Failure<Integer>(var code, var msg) -> "Lỗi " + code + ": " + msg;
+    }; // Không cần default vì trình biên dịch biết Result<T> chỉ có đúng 2 subtype!
+}
+```
 
-**1. [Kiến Trúc] Khi tôi định nghĩa `class UserRepo implements CrudRepository<User, Long>`, chữ `User` và `Long` có bị xóa bởi Type Erasure không?**
-- **Mục đích:** Bẫy kinh điển về Type Erasure.
-- **Giải thích / Trả lời:** KHÔNG HẲN BỊ XÓA HẾT! Mặc dù bản thân class `CrudRepository` gốc vẫn bị dịch thành Object. Nhưng vì `UserRepo` là một Class có thật, và nó xác định ĐÍCH DANH kiểu kế thừa, Trình biên dịch sẽ DÀNH RA (Lưu lại) một siêu dữ liệu (Metadata) bên trong file `UserRepo.class` gọi là Signature Attribute. Thông qua Reflection (`getGenericInterfaces()`), bạn hoàn toàn CÓ THỂ ĐỌC ĐƯỢC chữ `User` và `Long` lúc Runtime. Đây là lỗ hổng lớn nhất (và hữu ích nhất) của Type Erasure!
+---
 
-**2. [Coding] Có thể tạo một Interface vừa Generic vừa là Functional Interface (Chỉ có 1 hàm trừu tượng) được không?**
-- **Mục đích:** Kết nối kiến thức Java 8.
-- **Giải thích / Trả lời:** Hoàn toàn được và rất mạnh. Ví dụ: `@FunctionalInterface public interface Transformer<T, R> { R transform(T input); }`. Nó kết hợp sự uyển chuyển của Generics và sự ngắn gọn của Lambda Expression.
+## 5. Time, Space, Memory & Execution Flow
 
-**3. [Khái Niệm] Nếu tôi implements một Generic Interface nhưng QUÊN KHÔNG truyền tham số `<T>` thì sao? (Ví dụ: `class MyRepo implements Repository`)**
-- **Mục đích:** Cảnh báo về Raw Types.
-- **Giải thích / Trả lời:** Code vẫn sẽ biên dịch thành công (do tính tương thích ngược với Java 4), nhưng nó trở thành **Raw Type (Kiểu Thô)**. Hàm `save(T entity)` sẽ bị giáng cấp xuống thành `save(Object entity)`. Bạn đã vứt bỏ tấm lá chắn an toàn của Generics và có thể hứng chịu `ClassCastException` nếu truyền sai kiểu dữ liệu. Sẽ có Warning "Unchecked operation" hiện lên để cảnh báo bạn.
+- **Runtime Overhead:** Không phát sinh chi phí phụ ở runtime (`O(1)`). Mọi tham số kiểu trong định nghĩa Interface gốc được xóa về `Object` (hoặc bound).
+- **Memory Impact:** Giảm số lượng file `.class` trùng lặp trong Metaspace khi dùng chung một implementation như `InMemoryRepository<T>`.
+- **Bridge Methods trong Execution Flow:** Khi `UserRepository` triển khai `save(User)`, trình biên dịch sinh thêm một bridge method ẩn `save(Object)` gọi chuyển tiếp sang `save((User) obj)` để tương thích với bytecode `Repository.save(Object)`.
 
-**4. [Design Pattern] Mẫu thiết kế nào hưởng lợi lớn nhất từ Generic Interfaces?**
-- **Mục đích:** Tư duy hệ thống / System Design.
-- **Giải thích / Trả lời:** **DAO (Data Access Object) Pattern** và **Repository Pattern**. Chúng dùng Generic Interfaces để tạo ra một BaseRepository chung cho thao tác C.R.U.D (Tạo, Đọc, Sửa, Xóa). Thay vì lặp code cho từng Entity, các Developer chỉ cần tạo interface con kế thừa Base và truyền T vào, giảm 80% lượng code Boilerplate thao tác với cơ sở dữ liệu.
+---
 
-**5. [Cú Pháp] Nếu Class cha là Generic, Class con kế thừa nó có bắt buộc phải giữ nguyên chữ `<T>` không? VD: Cha là `Repository<T>`, con là `class SqlRepo<E> implements Repository<E>`?**
-- **Mục đích:** Hiểu về định danh biến.
-- **Giải thích / Trả lời:** Hoàn toàn hợp lệ. Chữ `<T>` hay `<E>` chỉ là tên định danh (Placeholder). Khi class con dùng `<E>` và truyền `<E>` đó lên cho cha, Trình biên dịch sẽ hiểu "Bất cứ kiểu dữ liệu nào mà E đại diện, hãy đưa kiểu đó cho T của Cha". Nó giống như việc bạn truyền biến `x` vào hàm nhận tham số tên là `y`.
+## 6. Interview Questions
 
-## 10. Exercises
+**1. [Internal] Khi định nghĩa `class UserRepo implements CrudRepository<User, Long>`, thông tin `User` và `Long` có bị xóa hoàn toàn lúc runtime không?**
+- **Mục đích của câu hỏi:** Phân biệt erasure trên instance và metadata trên class declaration.
+- **Giải thích / Trả lời:** Không bị xóa hoàn toàn khỏi classfile. Dù thân interface bị erase về `Object`, khai báo kế thừa đích danh trên `UserRepo` vẫn được `javac` ghi lại trong thuộc tính **`Signature`** của file `UserRepo.class`. Nhờ vậy lúc runtime, các framework (như Spring Data JPA, Hibernate, Jackson) có thể dùng Reflection `UserRepo.class.getGenericInterfaces()` ép kiểu về `ParameterizedType` để lấy đúng `User.class` và `Long.class`.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời tuyệt đối rằng "Type Erasure xóa sạch mọi thông tin Generics trong toàn bộ file `.class` nên không bao giờ đọc lại được lúc runtime".
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra giới hạn ngược lại: nếu khởi tạo `new InMemoryRepository<User>()`, tham số `User` trên instance đó mới thực sự bị xóa vì biến không tạo một lớp con kế thừa cụ thể.
 
-- **Basic:** Tạo interface `Transformer<T, R>` với hàm `R transform(T input)`. Viết 1 class `StringToInt` implements đích danh interface này (`T`=String, `R`=Integer) giúp chuyển Chuỗi thành Chiều dài chuỗi.
-- **Implementation:** Viết Generic Interface `Cache<K, V>` với 2 hàm `void put(K key, V value)` và `V get(K key)`. Sau đó viết class `MemoryCache<K, V>` implements nó, dùng 1 `HashMap<K, V>` nội bộ để lưu trữ.
-- **Architecture (Khó):** (Mô phỏng Spring Data JPA). Tạo Base Interface `Repository<T, ID>`. Tạo class `AbstractRepository<T, ID>` implements Base Interface này, viết ruột hàm in ra Console "Saving entity". Cuối cùng tạo `UserRepository extends AbstractRepository<User, Long>`, và chỉ với 1 dòng khai báo đó, bạn có trong tay toàn bộ hàm lưu User!
+**2. [Gotcha] Chuyện gì xảy ra nếu một lớp cố gắng `implements` cùng một Generic Interface hai lần với hai tham số kiểu khác nhau (ví dụ `class Foo implements Comparable<Foo>, Comparable<Bar>`)?**
+- **Mục đích của câu hỏi:** Hiểu hậu quả trực tiếp của Type Erasure đối với kế thừa đa giao diện.
+- **Giải thích / Trả lời:** **Lỗi biên dịch ngay lập tức (`interface Comparable cannot be inherited with different arguments`)!** Lý do là sau Type Erasure, cả `Comparable<Foo>` và `Comparable<Bar>` đều bị rút gọn thành cùng một raw interface `Comparable` với cùng phương thức `int compareTo(Object)`, dẫn tới xung đột chữ ký và không thể phân biệt bridge method ở runtime.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng rằng Java cho phép implement cả hai vì trông `compareTo(Foo)` và `compareTo(Bar)` có vẻ là hai hàm overload khác tham số.
+- **Điểm cộng (Bonus / How to impress):** Liên kết quy tắc này sang cả kế thừa gián tiếp: một lớp `Sub` cũng không thể `extends Base<String>` nếu `Sub` lại `implements GenericIfc<Integer>` mà cả hai cùng trỏ về một tổ tiên `GenericIfc` chung với type arguments khác nhau.
 
-## 11. References & Cross References
-- **See Also:** [94-Generic-Methods.md](94-Generic-Methods.md), [42-Interfaces.md](../03-OOP/42-Interfaces.md).
-- **Prerequisites:** [93-Generic-Classes.md](93-Generic-Classes.md).
-- **Official Documentation:** [Generic Types & Interfaces (Oracle)](https://docs.oracle.com/javase/tutorial/java/generics/types.html).
+**3. [Coding] Có thể tạo một Interface vừa là Generic Interface vừa là `@FunctionalInterface` không?**
+- **Mục đích của câu hỏi:** Kết nối Generics với Lập trình hàm từ Java 8+.
+- **Giải thích / Trả lời:** Hoàn toàn hợp lệ và là nền tảng của gói `java.util.function` (như `Function<T, R>`, `Comparator<T>`). Điều kiện duy nhất của `@FunctionalInterface` là interface chỉ có **đúng một phương thức trừu tượng (SAM)** (chưa tính các phương thức `default`, `static`, hoặc phương thức trùng chữ ký public của `java.lang.Object`).
+- **Sai lầm hay gặp (Điểm trừ):** Đếm cả các hàm `default` (như `andThen`, `compose` trong `Function<T, R>`) hay `equals(Object)` trong `Comparator<T>` và tưởng rằng interface đó không phải functional interface.
+- **Điểm cộng (Bonus / How to impress):** Lưu ý rằng dù functional interface mang tính generic, một **generic method đơn lẻ** bên trong interface không thể được cài đặt bằng biểu thức Lambda trong Java (Java không hỗ trợ cú pháp generic lambda `() -> <T> ...`); lambda chỉ gắn với tham số kiểu khai báo ở cấp độ interface.
+
+**4. [Design] Khi viết lớp triển khai `class SqlRepo<E> implements Repository<E>`, tên tham số kiểu `<E>` ở lớp con có bắt buộc giống chữ `<T>` ở interface cha không?**
+- **Mục đích của câu hỏi:** Hiểu đúng về phạm vi định danh của Type Parameter.
+- **Giải thích / Trả lời:** Không bắt buộc. Tên tham số kiểu (`T`, `E`, `ENTITY`) chỉ mang tính cục bộ trong phạm vi khai báo của mỗi kiểu, tương tự tên tham số trong hàm. Điều quan trọng duy nhất là `<E>` của lớp con được truyền vào vị trí đối số của interface cha (`Repository<E>`). Tuy nhiên, để code dễ bảo trì, nên giữ quy ước đặt tên thống nhất và có ngữ nghĩa (như `<T, ID>`).
+- **Sai lầm hay gặp (Điểm trừ):** Hiểu nhầm rằng chữ `T` có ý nghĩa toàn cục nên lớp con bắt buộc phải dùng đúng tên `T`.
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới trường hợp lớp con vừa truyền tiếp kiểu cha vừa thêm ràng buộc chặt hơn: `class NumberRepo<N extends Number> implements Repository<N>` — hoàn toàn hợp lệ và hay dùng trong thiết kế thư viện.
+
+**5. [Modern Java] Kết hợp `sealed` Generic Interface với `record` (Java 17–21+) mang lại lợi ích gì trong thiết kế hệ thống?**
+- **Mục đích của câu hỏi:** Đánh giá khả năng áp dụng thiết kế hướng dữ liệu (Data-Oriented Programming) trong Java hiện đại.
+- **Giải thích / Trả lời:** Cho phép mô hình hóa **Algebraic Data Types (Sum Types)** an toàn tuyệt đối (ví dụ `Result<T>` chỉ có `Success<T>` hoặc `Failure<T>`, hoặc `TreeNode<T>` chỉ có `Leaf<T>` hoặc `Branch<T>`). Khi dùng kèm `switch` Pattern Matching (Java 21), trình biên dịch tự động kiểm tra tính bao phủ (exhaustiveness): nếu về sau có ai thêm một subtype thứ ba vào `permits`, mọi câu lệnh `switch` thiếu xử lý trường hợp mới sẽ báo lỗi compile ngay lập tức.
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `sealed interface` nhưng vẫn giữ nhánh `default -> ...` trong `switch`, vô tình che mất lỗi compile khi bổ sung biến thể mới.
+- **Điểm cộng (Bonus / How to impress):** Phân tích sự kết hợp cùng **Record Patterns** (JEP 440) để bóc tách trực tiếp `case Result.Success<Order>(var order) when order.isPaid() -> ...`.
+
+---
+
+## 7. Exercises
+
+- **Basic:** Tạo `@FunctionalInterface public interface Transformer<T, R> { R transform(T input); }` và triển khai lớp `StringLengthTransformer implements Transformer<String, Integer>`.
+- **Implementation:** Xây dựng cặp `Generic` interface `Cache<K, V>` (`put`, `get`, `evict`) và lớp triển khai `InMemoryCache<K, V>` sử dụng `ConcurrentHashMap<K, V>` nội bộ.
+- **Modern Java (`sealed` ADT):** Thiết kế `sealed interface ValidationResult<T>` với hai nhánh `record Valid<T>(T value)` và `record Invalid<T>(List<String> errors)`. Viết hàm xử lý kết quả bằng `switch` Pattern Matching (Java 21) không có nhánh `default`.
+
+---
+
+## 8. References & Cross References
+
+- **See Also:** [94-Generic-Methods.md](94-Generic-Methods.md), [101-Bridge-Methods.md](101-Bridge-Methods.md), [26-Sealed-Classes.md](../02-Java-Language/26-Sealed-Classes.md).
+- **Prerequisites:** [93-Generic-Classes.md](93-Generic-Classes.md), [39-Interfaces.md](../03-OOP/39-Interfaces.md).
+- **Official Documentation:** [Generic Types (Oracle Java Tutorials)](https://docs.oracle.com/javase/tutorial/java/generics/types.html)

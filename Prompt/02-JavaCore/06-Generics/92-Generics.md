@@ -1,180 +1,186 @@
 ```yaml
 Difficulty: Basic
 Prerequisites:
-  - 34-OOP-Concepts
-  - 39-Polymorphism
+  - 31-OOP-Concepts
+  - 36-Polymorphism
   - 54-Collections-Overview
-Estimated Reading Time: 30 min
-Estimated Practice Time: 20 min
-Interview Frequency: High (Bắt buộc phải nắm để code)
-Production Importance: Extreme (Không thể code Java hiện đại nếu thiếu Generics)
+Estimated Reading Time: 35 min
+Estimated Practice Time: 25 min
+Interview Frequency: High (Nền tảng bắt buộc về Type Safety và Invariance)
+Production Importance: Extreme (Sử dụng trong hầu hết mọi API và Collection của Java hiện đại)
 Java Version:
-  - Java 5 (Khai sinh Generics)
+  - Java 5 (Ra mắt Generics)
   - Java 7 (Diamond Operator `<>`)
+  - Java 8–10 (Target Type Inference, Type-Use Annotations, `var` + Diamond)
+  - Java 16–21 (Generic Records, Sealed Interfaces, Generic Record Patterns)
+  - Tương lai (Project Valhalla: Value Classes & Null-Restricted Types)
 ```
 
-# 92 - Tổng Quan Về Generics (Bản Bách Khoa Toàn Thư)
+# 92 - Tổng quan về Generics trong Java (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Trước năm 2004 (Java 4 trở về trước), lập trình viên Java luôn sống trong nỗi ám ảnh mang tên `ClassCastException`. Mỗi lần lôi một đồ vật ra khỏi `Collection`, họ phải nhắm mắt "ép kiểu" (Casting) và cầu nguyện rằng đồ vật đó đúng là thứ họ nghĩ.
-Sự ra đời của **Generics (Kiểu Dữ Liệu Tham Số Hóa)** trong Java 5 đã thay đổi lịch sử ngôn ngữ này mãi mãi.
-Kết thúc bài này, bạn sẽ hiểu được động lực to lớn đằng sau sự ra đời của Generics, cách nó mang lại sự an toàn tuyệt đối lúc biên dịch (Compile-time Type Safety), và nắm bắt được các quy ước đặt tên kinh điển như `<T>`, `<E>`, `<K>`, `<V>`.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of Generics (Giải Phẫu)
+Trước năm 2004 (Java 1.4 trở về trước), lập trình viên Java phải làm việc với các `Collection` chỉ lưu trữ `Object`. Mỗi khi lấy phần tử ra, bạn buộc phải tự tay ép kiểu (explicit cast) và đối mặt nguy cơ sập ứng dụng lúc chạy với `ClassCastException` nếu có ai đó vô tình đưa nhầm kiểu dữ liệu vào tập hợp.
 
-**Cú pháp khai báo cơ bản (Diamond Operator):**
+Sự ra đời của **Generics (Kiểu dữ liệu tham số hóa)** trong Java 5 đã giải quyết triệt để vấn đề này bằng kiểm tra kiểu tĩnh tại thời điểm biên dịch (compile-time type safety). Kết thúc bài học này, bạn sẽ nắm vững động lực thiết kế của Generics, quy ước đặt tên chuẩn (`<T>`, `<E>`, `<K>`, `<V>`), lý do không hỗ trợ kiểu nguyên thủy (và bài toán bố cục bộ nhớ thực tế của HotSpot 64-bit), cũng như lộ trình tiến hóa của Generics từ Java 5 đến Java 21–25 LTS và Project Valhalla.
+
+---
+
+## 2. Cấu trúc khai báo & Mục đích của Generics
+
+**Cú pháp cơ bản với toán tử kim cương (Diamond Operator `<>` từ Java 7):**
 ```java
-// Từ Java 7, trình biên dịch đủ thông minh để tự suy ra kiểu ở vế phải (Diamond <>)
+// Từ Java 7, trình biên dịch tự suy luận kiểu ở vế phải dựa vào khai báo bên trái
 List<String> names = new ArrayList<>();
 ```
 
-**Mục Đích (Purpose):**
-Generics sinh ra để giải quyết 2 bài toán lớn:
-1. **Type Safety (An toàn kiểu dữ liệu):** Bắt lỗi sai kiểu ngay lúc gõ code (Compile-time), thay vì để ứng dụng sụp đổ lúc đang chạy (Runtime).
-2. **Elimination of Casts (Loại bỏ ép kiểu thủ công):** Code sạch hơn, ngắn hơn, không còn những dòng `(String) list.get(0)` xấu xí.
-3. **Generic Algorithms (Thuật toán tổng quát):** Viết một hàm `sort()` duy nhất có thể sắp xếp cả mảng String, Integer, hay User.
+Generics được tạo ra cho 3 mục tiêu chính:
+1. **An toàn kiểu lúc biên dịch (Compile-time Type Safety):** Phát hiện sai kiểu dữ liệu ngay khi gõ code hoặc compile, thay vì để xảy ra `ClassCastException` trên production.
+2. **Loại bỏ ép kiểu thủ công (Elimination of Casts):** Không còn phải viết `(String) list.get(0)` lặp đi lặp lại.
+3. **Tái sử dụng thuật toán tổng quát (Generic Algorithms):** Viết một thuật toán duy nhất (như `Collections.sort()`, `List<T>`, `Optional<T>`) áp dụng an toàn cho nhiều kiểu dữ liệu khác nhau.
 
-## 3. Core Concept (Khái Niệm Cốt Lõi: Lỗ Hổng Quá Khứ)
+---
 
-Để hiểu sâu Generics, ta phải quay về quá khứ xem Java 1.4 thảm họa thế nào.
+## 3. Core Concept: So sánh trước và sau khi có Generics
 
-**Thời kỳ Đồ Đá (Pre-Generics):**
-Khi bạn tạo một `ArrayList`, bản chất nó là một mảng `Object[]`. Vì `Object` là tổ tiên của muôn loài, bạn có thể nhét BẤT CỨ THỨ GÌ vào cái túi đó.
+**Thời kỳ Pre-Generics (Java 1.4):**
 ```java
-List oldList = new ArrayList();
-oldList.add("Hello");     // Nhét một Chuỗi
-oldList.add(new File(""));// Lỡ tay nhét một File
-oldList.add(99);          // Lỡ tay nhét một Số
+List oldList = new ArrayList(); // Raw type: thực chất chứa Object[]
+oldList.add("Hello");
+oldList.add(99); // Biên dịch hợp lệ dù vô tình trộn kiểu
 
-// Khi lấy dữ liệu ra, bạn bị ép buộc phải ÉP KIỂU (Casting) bằng tay
-String s1 = (String) oldList.get(0); // Chạy tốt!
-String s2 = (String) oldList.get(1); // 💥 CRASH RUNTIME: ClassCastException! File không thể ép thành String.
+String s1 = (String) oldList.get(0); // Hợp lệ
+String s2 = (String) oldList.get(1); // Runtime Crash: ClassCastException (Integer -> String)
 ```
 
-**Kỷ nguyên Hiện Đại (Generics):**
-Bạn dán nhãn `<String>` cho cái túi. Trình biên dịch (Compiler) sẽ trở thành người bảo vệ gác cửa nghiêm ngặt.
+**Với Generics (Java 5+):**
 ```java
 List<String> modernList = new ArrayList<>();
 modernList.add("Hello");
-// modernList.add(99); // ❌ LỖI COMPILE NGAY LẬP TỨC: Không cho phép build code!
+// modernList.add(99); // Lỗi Compile ngay lập tức! Không thể biên dịch
 
-// Không cần ép kiểu nữa
-String s = modernList.get(0);
+String s = modernList.get(0); // An toàn tuyệt đối, không cần ép kiểu thủ công
 ```
 
-## 4. Key Naming Conventions (Quy Ước Đặt Tên)
+---
 
-Khi bạn mở mã nguồn Java, bạn sẽ thấy vô vàn các chữ cái viết hoa nằm trong dấu ngoặc nhọn `<>`. Đây không phải là ngữ pháp bắt buộc của Java, mà là **Quy ước toàn cầu (Best Practices)** để code dễ đọc:
+## 4. Quy ước đặt tên tham số kiểu (Type Parameter Naming Conventions)
 
-- **`<T>` (Type):** Bất kỳ kiểu dữ liệu nào. Dùng phổ biến khi định nghĩa Class hoặc Method (VD: `class Box<T>`).
-- **`<E>` (Element):** Dùng độc quyền cho các cấu trúc Tập Hợp (Collections). Đại diện cho một "Phần tử" bên trong túi (VD: `interface List<E>`).
-- **`<K, V>` (Key, Value):** Dùng cho các cấu trúc Bản Đồ / Từ Điển (VD: `interface Map<K, V>`).
-- **`<N>` (Number):** Dùng khi thao tác giới hạn với các con số.
-- **`<S, U, V, v.v.>`:** Nếu dùng nhiều Generic Type liên tiếp nhau, người ta dùng các chữ cái lân cận `T`.
+Đây không phải từ khóa bắt buộc của trình biên dịch, nhưng là quy ước tiêu chuẩn toàn bộ JDK và cộng đồng Java tuân thủ để giữ mã nguồn dễ đọc:
 
-## 5. Time & Space Complexity (Chi Phí Generics)
+- **`<T>` (Type):** Kiểu dữ liệu bất kỳ (phổ biến nhất cho class và method tổng quát, ví dụ `Box<T>`).
+- **`<E>` (Element):** Phần tử trong Collection (`List<E>`, `Set<E>`).
+- **`<K, V>` (Key, Value):** Cặp khóa – giá trị (`Map<K, V>`).
+- **`<N>` (Number):** Kiểu dữ liệu số.
+- **`<R>` (Result / Return):** Kiểu trả về trong Functional Interfaces (`Function<T, R>`).
+- **`<S, U, V, ...>`:** Dùng cho tham số kiểu thứ 2, 3, 4 khi cần nhiều tham số kiểu liên tiếp.
 
-Generics trong Java là một "Cú lừa ngoạn mục" (Chúng ta sẽ học sâu ở bài *Type Erasure*).
-- **Time Complexity:** O(1). Không có bất kỳ độ trễ hay overhead nào khi ứng dụng chạy. Vì Compiler đã dịch mọi thứ về `Object` và tự động chèn lệnh Casting giùm bạn ở tầng mã máy.
-- **Space Complexity:** O(1). Hoàn toàn không tốn thêm byte RAM nào để lưu trữ thông tin về `<String>` hay `<Integer>` khi chương trình đang chạy.
+---
 
-## 6. Memory Impact (Tác Động Bộ Nhớ & Hạn Chế)
+## 5. Tiến hóa của Generics (Java 5 -> Java 21–25 & Project Valhalla)
 
-Vì Generics không tồn tại ở lúc Runtime, Java có một HẠN CHẾ CHÍ MẠNG: **Generics KHÔNG THỂ đi kèm với Kiểu Nguyên Thủy (Primitive Types).**
+Generics tiếp tục được mở rộng qua nhiều phiên bản JDK để giảm rườm rà và tăng tính biểu đạt:
 
-*Bạn không bao giờ có thể viết:*
-```java
-List<int> numbers = new ArrayList<int>(); // ❌ Báo lỗi
-```
-*Bắt buộc phải dùng Lớp Bao Bọc (Wrapper Class):*
-```java
-List<Integer> numbers = new ArrayList<>(); // ✅ Hợp lệ
-```
-Hệ lụy của việc này là sự lãng phí Memory khủng khiếp (Memory Overhead). Một số `int` chiếm 4 bytes. Nhưng một `Integer` Object chiếm đến 16 bytes (Object Header) + 4 bytes dữ liệu = 20 bytes! Mảng `List<Integer>` 1 triệu phần tử sẽ ngốn RAM gấp 5 lần mảng `int[]`.
-👉 *(Lưu ý: Dự án Project Valhalla của Java trong tương lai đang cố gắng sửa chữa khuyết điểm lịch sử này).*
+- **Java 7 (Diamond Operator `<>`):** Cho phép rút gọn `new ArrayList<String>()` thành `new ArrayList<>()`.
+- **Java 8 (Target Type Inference & Type-Use Annotations):** Cải thiện khả năng suy luận kiểu qua ngữ cảnh đích (nhờ đó `Collections.emptyList()` truyền thẳng vào hàm nhận `List<String>` mà không cần chỉ định type witness) và hỗ trợ gắn annotation trực tiếp lên tham số kiểu (`List<@NonNull String>`).
+- **Java 9 (Diamond trên Anonymous Inner Classes):** Cho phép dùng `<>` với lớp ẩn danh (miễn kiểu suy luận được là biểu diễn hợp lệ trong classfile), ví dụ `new TypeReference<>() {}`.
+- **Java 10 (Bẫy `var` + `<>`):** Khi kết hợp local variable type inference `var` với `<>`:
+  ```java
+  var list = new ArrayList<>();        // Suy luận thành ArrayList<Object> — DỄ MẤT AN TOÀN KIỂU!
+  var names = new ArrayList<String>(); // ĐÚNG: luôn ghi rõ kiểu ở vế phải khi dùng var
+  ```
+- **Java 16–21 LTS (Generic Records, Sealed Interfaces & Record Patterns):** Kết hợp mượt mà Generics với Algebraic Data Types (`sealed interface Result<T> permits Success<T>, Failure<T>`) và giải cấu trúc trực tiếp trong Pattern Matching (`if (res instanceof Success<String>(var data))`).
+- **Tương lai — Project Valhalla:** Vì Type Erasure xóa `<T>` thành `Object`, Java hiện tại chưa hỗ trợ `List<int>` (generic specialization trên primitive/value types). **Project Valhalla** (đang phát triển qua các JEP thử nghiệm như Value Classes and Objects và Null-Restricted Types) hướng tới cho phép tạo các Value Class không cần Object Header/Identity trên Heap, đặt nền móng cho Generic Specialization hiệu năng cao trong các bản JDK tương lai.
 
-## 7. Thread Safety (An Toàn Đa Luồng)
+---
 
-Generics là cơ chế của Trình Biên Dịch (Compile-time feature), nó thuộc về mảng **Kiểm tra Cú Pháp (Syntax & Type Checking)**. Do đó, nó hoàn toàn KHÔNG LIÊN QUAN gì đến Thread-Safety.
-Một `List<String>` sinh ra bởi `new ArrayList<>()` vẫn sẽ văng `ConcurrentModificationException` như thường nếu bị hai luồng tranh cướp.
+## 6. Time, Space & Memory Impact (Bố cục bộ nhớ HotSpot 64-bit)
 
-## 8. Execution Flow (Bản chất ngầm định)
+- **Time & Space Overhead:** Nhờ **Type Erasure** (Bài 96), Generics không tốn thêm bộ nhớ metadata cho mỗi instance lúc runtime và không sinh ra nhiều file `.class` khác nhau như C++ Templates (`O(1)` overhead).
+- **Giới hạn kiểu nguyên thủy (Primitive Limitation):** Vì `<T>` bị xóa thành `Object` (kiểu tham chiếu), Java hiện tại **không cho phép** viết `List<int>`, mà phải dùng wrapper `List<Integer>`.
+  - **Chi phí bộ nhớ thực tế trên HotSpot JVM 64-bit (căn lề 8-byte alignment):**
+    - Với **CompressedOops bật (mặc định với Heap < 32GB):** Một đối tượng `Integer` gồm **12 bytes Object Header** + **4 bytes `int value`** = **16 bytes** (cộng thêm **4 bytes con trỏ** nằm trong mảng `Object[]` của `ArrayList`, tổng cộng ~20 bytes cho mỗi phần tử trong `ArrayList<Integer>`!).
+    - Khi **tắt CompressedOops (Heap >= 32GB hoặc ZGC cổ điển):** **16 bytes Header** + **4 bytes `int`** + **4 bytes padding** = **24 bytes** cho riêng đối tượng `Integer` (cộng thêm 8 bytes con trỏ trong mảng = 32 bytes/phần tử).
+    - Trong khi đó, mảng `int[]` nguyên thủy chỉ tốn đúng **4 bytes/phần tử** liên tiếp trong RAM (tốt cho CPU cache gấp nhiều lần). Vì vậy với dữ liệu số lượng lớn, hãy cân nhắc `int[]`, `IntStream`, hoặc các thư viện primitive collections (Eclipse Collections, Agrona).
+
+---
+
+## 7. Thread Safety
+
+Generics là tính năng kiểm tra kiểu ở **thời điểm biên dịch (compile-time)**. Nó hoàn toàn **không** mang lại tính an toàn đa luồng (thread-safety). Một `List<String>` tạo từ `new ArrayList<>()` vẫn sẽ bị hỏng dữ liệu hoặc ném `ConcurrentModificationException` khi bị nhiều luồng ghi/đọc đồng thời.
+
+---
+
+## 8. Execution Flow & Code Example
 
 Khi bạn viết:
 ```java
-List<String> list = new ArrayList<>();
-list.add("Java");
-String name = list.get(0);
-```
-
-Dòng chảy biên dịch (Compilation Flow) biến code của bạn thành Bytecode y hệt như thời Java 1.4:
-```java
-// Bytecode Decompiled
-List list = new ArrayList(); // <String> BỊ XÓA BỎ HOÀN TOÀN
-list.add("Java");
-String name = (String) list.get(0); // Compiler TỰ ĐỘNG CHÈN LỆNH ÉP KIỂU
-```
-Đây chính là khái niệm **Type Erasure (Xóa Kiểu)** - Nền tảng kiến trúc sâu sắc nhất của Java Generics.
-
-## 9. Code Example (Thực Hành Cơ Bản)
-
-Sức mạnh của Generics không chỉ dừng ở `Collection`. Bạn có thể tự tạo ra "Cái túi ma thuật" của riêng mình.
-
-```java
-// Một lớp Generic chấp nhận BẤT KỲ loại dữ liệu nào (Chữ T)
-public class MagicBox<T> {
+public class Box<T> {
     private T item;
-
-    public void pack(T item) {
-        this.item = item;
-    }
-
-    public T open() {
-        return this.item;
-    }
+    public void pack(T item) { this.item = item; }
+    public T open() { return this.item; }
 
     public static void main(String[] args) {
-        // Hộp chứa Chuỗi
-        MagicBox<String> stringBox = new MagicBox<>();
+        Box<String> stringBox = new Box<>();
         stringBox.pack("Secret Message");
-        String msg = stringBox.open(); // Không cần ép kiểu!
-
-        // Hộp chứa Số
-        MagicBox<Integer> intBox = new MagicBox<>();
-        intBox.pack(999);
-        Integer num = intBox.open(); // Không cần ép kiểu!
+        String msg = stringBox.open(); // Không cần ép kiểu thủ công
     }
 }
 ```
+Ở tầng bytecode (sau khi `javac` thực hiện Type Erasure), mã máy tương đương:
+```java
+Box stringBox = new Box();
+stringBox.pack("Secret Message");
+String msg = (String) stringBox.open(); // Trình biên dịch tự chèn lệnh checkcast
+```
 
-## 10. Interview Questions
+---
 
-**1. [Cơ Bản] Mục đích chính của Generics trong Java là gì?**
-- **Mục đích:** Kiểm tra kiến thức nền.
-- **Giải thích / Trả lời:** Generics sinh ra với 2 mục đích tối thượng: (1) Cung cấp sự an toàn kiểu dữ liệu lúc biên dịch (Compile-time Type Safety), giúp phát hiện lỗi sai kiểu ngay lúc gõ code thay vì chờ ứng dụng crash lúc runtime. (2) Loại bỏ việc ép kiểu thủ công (Casting) mệt mỏi và rủi ro.
+## 9. Interview Questions
 
-**2. [Cú Pháp] Ký hiệu `List<String> list = new ArrayList<>();` gọi là gì? Từ phiên bản Java nào nó ra đời?**
-- **Mục đích:** Nắm bắt lịch sử và tính năng Java.
-- **Giải thích / Trả lời:** Cặp dấu ngoặc nhọn rỗng `<>` ở vế phải được gọi là **Diamond Operator (Toán tử kim cương)**. Nó được giới thiệu từ **Java 7**. Mục đích của nó là Type Inference (Tự động suy luận kiểu), giúp lập trình viên không cần lặp lại chữ `<String>` ở vế phải, làm code ngắn gọn hơn.
+**1. [Basic] Mục đích chính của Generics trong Java là gì?**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức nền tảng về an toàn kiểu tĩnh.
+- **Giải thích / Trả lời:** Generics giải quyết 3 vấn đề: (1) cung cấp compile-time type safety để phát hiện lỗi sai kiểu sớm trước khi chạy; (2) loại bỏ ép kiểu thủ công dễ gây lỗi; (3) cho phép viết các cấu trúc dữ liệu và thuật toán tổng quát có khả năng tái sử dụng cao.
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm lẫn rằng Generics giúp chương trình chạy nhanh hơn hoặc giúp Collection tự động thread-safe.
+- **Điểm cộng (Bonus / How to impress):** Giải thích rõ thực tế runtime bytecode gần như không đổi do Type Erasure — thậm chí về bản chất `List<Integer>` vẫn chịu chi phí autoboxing/unboxing và object indirection nếu so với `int[]`.
 
-**3. [Kiến Trúc] Tại sao Java không cho phép dùng kiểu nguyên thủy (như `int`, `double`) làm tham số Generic (ví dụ `List<int>`)?**
-- **Mục đích:** Đánh giá hiểu biết về Type Erasure.
-- **Giải thích / Trả lời:** Vì cơ chế cốt lõi của Java Generics là Type Erasure (Xóa Kiểu). Lúc biên dịch ra Bytecode, chữ `<T>` bị xóa bỏ và ép ngược về kiểu tổ tiên là `Object`. Vì `Object` là một Reference Type (Con trỏ), nó chỉ có thể trỏ tới các Đối Tượng trên Heap, không thể chứa được giá trị Nguyên Thủy (Primitive) nằm trên Stack (như `int` hay `double`). Do đó bắt buộc phải dùng Lớp Bao Bọc (Wrapper Classes như `Integer`, `Double`).
+**2. [Syntax] Ký hiệu `<>` trong `List<String> list = new ArrayList<>();` là gì và khi kết hợp với `var` cần tránh bẫy nào?**
+- **Mục đích của câu hỏi:** Kiểm tra sự nắm vững về Type Inference từ Java 7 đến Java 10+.
+- **Giải thích / Trả lời:** `<>` là **Diamond Operator** (ra đời ở Java 7), giúp trình biên dịch suy luận tham số kiểu ở vế phải từ kiểu khai báo ở vế trái. Tuy nhiên từ **Java 10**, nếu viết `var list = new ArrayList<>();` thì vế trái không còn cung cấp kiểu đích `<String>` nữa nên trình biên dịch suy luận thành **`ArrayList<Object>`**! Phải viết đầy đủ `var list = new ArrayList<String>();`.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng `var list = new ArrayList<>();` là lỗi biên dịch hoặc tự động suy luận kiểu dựa trên dòng `list.add("abc")` ở phía sau (Java không suy luận ngược từ lời gọi sau như Rust/TypeScript).
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới cải tiến Java 9 cho phép dùng Diamond `<>` ngay cả trên Anonymous Inner Classes miễn kiểu suy luận là denotable type.
 
-**4. [Bẫy Lỗi] Đoạn code sau có báo lỗi biên dịch không? `List<Object> list = new ArrayList<String>();`**
-- **Mục đích:** Trắc nghiệm tính Đa hình (Polymorphism) trong Generics.
-- **Giải thích / Trả lời:** SẼ BÁO LỖI COMPILE! Đây là lỗi kinh điển nhất. Mặc dù `String` kế thừa `Object`, nhưng `List<String>` **KHÔNG HỀ KẾ THỪA** `List<Object>`. Generics trong Java mang tính chất Invariant (Bất biến). Nếu cho phép khai báo như vậy, bạn có thể gọi `list.add(new Integer(5))` (vì biến là List<Object>), gây hỏng toàn bộ mảng ArrayList<String> ban đầu.
+**3. [Architecture] Tại sao Java hiện tại không hỗ trợ kiểu nguyên thủy trong Generics (như `List<int>`)?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về Type Erasure và thiết kế đối tượng trong JVM.
+- **Giải thích / Trả lời:** Do cơ chế **Type Erasure**: lúc biên dịch, `<T>` không ràng buộc bị xóa về `java.lang.Object`. Vì `Object` là lớp cơ sở cho các kiểu tham chiếu (reference types) trên Heap chứ không bao gồm 8 kiểu nguyên thủy (`int`, `double`, ...), nên tham số kiểu không thể nhận `int` trực tiếp. Bắt buộc phải dùng lớp bao bọc (`Integer`, `Double`).
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời đơn thuần "vì Java thuần hướng đối tượng nên không có primitive trong generic" mà không nhắc tới Type Erasure về `Object`.
+- **Điểm cộng (Bonus / How to impress):** Phân tích chi phí RAM thực tế trên HotSpot 64-bit (16B cho `Integer` object + 4B tham chiếu trong `Object[]` với CompressedOops, so với 4B của `int[]`) và nhắc tới **Project Valhalla** đang giải quyết bài toán Value Classes & Generic Specialization.
 
-**5. [Thực Chiến] Bạn có một biến kiểu cũ `List oldList = new ArrayList()`. Bạn lấy oldList gán cho biến `List<String> newList = oldList;`. Chuyện gì sẽ xảy ra?**
-- **Mục đích:** Hiểu về Raw Types và cảnh báo của trình biên dịch.
-- **Giải thích / Trả lời:** Đoạn code vẫn biên dịch thành công và chạy được (Vì tính tương thích ngược của Java). Tuy nhiên, Trình biên dịch sẽ ném ra một cảnh báo vàng (Warning) có tên là: `Unchecked assignment`. Đây là quả bom nổ chậm, vì nếu trong `oldList` lỡ chứa một số `Integer`, khi bạn gọi `newList.get(0)`, ứng dụng sẽ sụp đổ với `ClassCastException` dù bạn đang dùng Generics. *Best practice: Tuyệt đối không dùng Raw Types.*
+**4. [Gotcha] Đoạn code `List<Object> list = new ArrayList<String>();` có biên dịch được không? Tại sao?**
+- **Mục đích của câu hỏi:** Kiểm tra khái niệm Invariance (Bất biến) của Generics.
+- **Giải thích / Trả lời:** **Lỗi Compile!** Mặc dù `String` là lớp con của `Object`, `List<String>` **không** phải lớp con của `List<Object>`. Generics trong Java có tính **bất biến (invariant)**. Nếu gán này hợp lệ, bạn có thể gọi `list.add(Integer.valueOf(5))` thông qua biến `List<Object>`, làm hỏng tập dữ liệu `ArrayList<String>` gốc ở runtime.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `List<String>` kế thừa `List<Object>` giống như mảng `Object[] arr = new String[10]` (mảng là covariant, còn Generics là invariant).
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra cách sửa đúng nếu chỉ cần đọc phần tử như `Object`: dùng `List<?>`, hoặc `List<? extends Object>` (Wildcards / Covariance có kiểm soát).
 
-## 11. Exercises
+**5. [Best Practice] Điều gì xảy ra nếu gán một Raw Type `List oldList = new ArrayList();` cho `List<String> newList = oldList;`?**
+- **Mục đích của câu hỏi:** Hiểu về di sản tương thích ngược và nguy cơ Heap Pollution.
+- **Giải thích / Trả lời:** Code vẫn biên dịch và chạy được (vì Java giữ tương thích ngược với mã trước Java 5), nhưng trình biên dịch phát cảnh báo `unchecked assignment`. Nếu `oldList` từng bị thêm phần tử không phải `String` (ví dụ `Integer`), lỗi sẽ không xảy ra tại dòng gán mà phát nổ trễ với `ClassCastException` tại thời điểm bạn đọc phần tử từ `newList`.
+- **Sai lầm hay gặp (Điểm trừ):** Phớt lờ cảnh báo `unchecked` hoặc gắn `@SuppressWarnings("unchecked")` bừa bãi lên cả file.
+- **Điểm cộng (Bonus / How to impress):** Liên hệ tới khái niệm **Heap Pollution** và nhắc mẹo dùng `Collections.checkedList(rawList, String.class)` khi phải tương tác với thư viện legacy để bắt lỗi fail-fast ngay lúc `add()`.
 
-- **Basic:** Tạo một class `Pair<K, V>`. Class này chứa 2 thuộc tính private là `key` (kiểu K) và `value` (kiểu V). Viết constructor, getter, setter. Trong hàm main, tạo một Pair chứa `<String, Integer>` đại diện cho tên sinh viên và điểm số.
-- **Debug:** Viết đoạn code tạo ra 1 `List` không có Generics (Raw Type). Nhét vào đó 1 chữ "Hello" và 1 số 10. Dùng vòng lặp For-Each: `for(String s : list)` để in ra màn hình. Quan sát ứng dụng sụp đổ (Crash) để nhớ mãi lý do tại sao Generics ra đời.
+---
 
-## 12. References & Cross References
-- **See Also:** [93-Generic-Classes.md](93-Generic-Classes.md), [96-Type-Erasure.md](96-Type-Erasure.md).
-- **Prerequisites:** [39-Polymorphism.md](../03-OOP/39-Polymorphism.md).
-- **Official Documentation:** [Generics (Oracle Java Tutorials)](https://docs.oracle.com/javase/tutorial/java/generics/index.html).
+## 10. Exercises
+
+- **Basic:** Tạo class `Pair<K, V>` bất biến (hoặc dùng `record Pair<K, V>(K key, V value) {}` từ Java 16) đại diện cho cặp khóa–giá trị. Khởi tạo trong `main` với `<String, Integer>` cho tên và điểm số.
+- **Debug (`Raw Type` & `var` Trap):**
+  1. Tạo một `List` raw type, thêm `"Hello"` và `10`, rồi duyệt bằng `for (String s : list)` để quan sát `ClassCastException`.
+  2. Thử khai báo `var items = new ArrayList<>();` và kiểm chứng với `items.add("A"); items.add(123);` rằng `items` thực chất mang kiểu `ArrayList<Object>`.
+
+---
+
+## 11. References & Cross References
+
+- **See Also:** [93-Generic-Classes.md](93-Generic-Classes.md), [96-Type-Erasure.md](96-Type-Erasure.md), [97-Wildcards.md](97-Wildcards.md), [104-Generic-Best-Practices.md](104-Generic-Best-Practices.md).
+- **Prerequisites:** [36-Polymorphism.md](../03-OOP/36-Polymorphism.md), [54-Collections-Overview.md](../05-Collections-Framework/54-Collections-Overview.md).
+- **Official Documentation:** [Generics Lesson (Oracle Java Tutorials)](https://docs.oracle.com/javase/tutorial/java/generics/index.html)

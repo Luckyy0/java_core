@@ -178,4 +178,4 @@ public class Team implements Iterable<String> {
 ## 13. References & Cross References
 - **See Also:** [56-Collection.md](56-Collection.md), [90-Iterator.md](90-Iterator.md).
 - **Prerequisites:** [92-Generics.md](../06-Generics/92-Generics.md).
-- **Official Documentation:** [Interface Iterable (Oracle Documentation)](https://docs.oracle.com/javase/8/docs/api/java/lang/Iterable.html).
+- **Official Documentation:** [Interface Iterable (Oracle Documentation)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Iterable.html).

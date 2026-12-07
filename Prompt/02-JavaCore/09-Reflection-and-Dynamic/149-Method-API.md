@@ -142,5 +142,5 @@ try {
 
 ## 9. References & Cross References
 - **See Also:** [147-Class-API.md](147-Class-API.md), [148-Field-API.md](148-Field-API.md).
-- **Prerequisites:** [09-ClassLoader.md](../01-Java-Foundation/09-ClassLoader.md).
-- **Official Documentation:** [Method API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/Method.html).
+- **Prerequisites:** [09-ClassLoader.md](../01-Java-Foundation/06-ClassLoader.md).
+- **Official Documentation:** [Method API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Method.html).

@@ -155,5 +155,5 @@ Tuy nhiên, cách tốt nhất vẫn là lưu Private Key vào một file Két s
 ---
 
 ## 6. References & Cross References
-- **See Also**: [316-RSA.md](316-RSA.md), [305-KeyStore.md](305-KeyStore.md).
+- **See Also**: [316-RSA.md](316-RSA.md), [305-KeyStore.md](../13-Java-Networking/305-KeyStore.md).
 - **Concept**: X.509, PKCS#8, PEM format, KeyFactory.

@@ -6,128 +6,187 @@ Prerequisites:
   - 138-Buffer
 Estimated Reading Time: 45 min
 Estimated Practice Time: 35 min
-Interview Frequency: High (Tâm điểm kiến trúc Server Không Đồng Bộ)
-Production Importance: Extreme (Linh hồn của mô hình Event Loop - Cột sống của Netty Server)
+Interview Frequency: High (Trọng tâm kiến trúc Event Loop, selectedKeys.remove và OP_WRITE)
+Production Importance: Extreme (Linh hồn của kiến trúc Reactor trong Netty và Web Server hiệu năng cao)
 Java Version:
-  - Java 1.4
+  - Java 1.4+ (Selector API)
+  - Java 11+ (Selector.select(Consumer<SelectionKey>) giảm cấp phát Iterator)
 ```
 
-# 139 - Người Soát Vé Khổng Lồ (Selector) (Bản Bách Khoa Toàn Thư)
+# 139 - Bộ đa hợp sự kiện mạng (`java.nio.channels.Selector`)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu Kênh (Channel) là Mạng Lưới Ống Nước chằng chịt, thì Selector là một Vị Tổng Quản lý van nước vĩ đại.
-Bạn không thể phung phí mở 10,000 cái Luồng (Thread) chỉ để canh gác 10,000 cái Ống Nước (Xem có nước chảy tới không). Bạn có một Lựa Chọn rẻ tiền và bá đạo hơn: Thuê đúng 1 Ông Lão (1 Thread Duy Nhất). Ông lão này có một khả năng Ngoại Cảm Nhìn Xuyên Tường 10,000 cái Ống cùng lúc. Ống nào Đang Có Nước chảy tới, ông Lão Báo Động, bạn chạy ra xách nước.
-Đó chính là Cỗ Máy **Multiplexing (Ghép kênh)** đỉnh cao.
-Kết thúc bài học, bạn sẽ biết cách thiết lập Kiến Trúc Event-Loop y hệt NodeJS, thao tác với Các Sự Kiện Đọc/Ghi, và xử lý Cạm Bẫy Quên Xóa Key Kinh Điển của Lập Trình Mạng.
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. Giải Phẫu Cỗ Máy Chọn Lọc
+Để một hoặc một số ít luồng có thể xử lý hàng chục nghìn kết nối socket đồng thời mà không rơi vào vòng lặp kiểm tra liên tục ngốn 100% CPU (busy waiting), Java NIO cung cấp **`Selector`** — cơ chế ghép kênh I/O (I/O Multiplexing) ánh xạ trực tiếp xuống các lời gọi hệ thống như `epoll` (Linux), `kqueue` (macOS/BSD), hoặc IOCP/WSAPoll (Windows).
 
-**`Selector`** chỉ làm việc với Kênh Mạng (Network). Nhắc lại Bài 134, File đĩa vật lý KHÔNG hỗ trợ chế độ Non-blocking nên cấm chỉ định xài với Selector!
+Sau bài học này, bạn sẽ nắm vững:
+- Quy trình 4 bước vận hành một **Event Loop (Reactor Pattern)** chuẩn bằng `Selector`.
+- Bốn loại cờ sự kiện `SelectionKey` (`OP_ACCEPT`, `OP_CONNECT`, `OP_READ`, `OP_WRITE`).
+- Hai lỗi nghiêm trọng nhất trong thực tế: **quên `keyIterator.remove()`** và **đăng ký thừa `OP_WRITE` gây quay vòng 100% CPU**.
+- Cách đánh thức `Selector` an toàn từ luồng khác (`selector.wakeup()`).
 
-Quá trình hoạt động gồm 4 Phân Đoạn Sinh Tử:
+---
 
-### Phân Đoạn 1: Mở Selector và Khởi Tạo Kênh Bất Đồng Bộ
+## 2. Quy trình 4 bước của mô hình Event Loop với `Selector`
+
+**Lưu ý phạm vi:** `Selector` chỉ làm việc với `SelectableChannel` (các kênh mạng `SocketChannel`, `ServerSocketChannel`, `DatagramChannel`, `Pipe`), **không** hỗ trợ `FileChannel`.
+
 ```java
-// 1. Tuyển dụng Ông Lão Giám Sát (Selector)
-Selector selector = Selector.open();
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.SelectionKey;
+import java.nio.channels.Selector;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
+import java.util.Iterator;
+import java.util.Set;
 
-// 2. Mở cổng Server chờ Hứng Khách
-ServerSocketChannel serverChannel = ServerSocketChannel.open();
-serverChannel.bind(new InetSocketAddress(8080)); // Mở cổng 8080
+public class NioEchoServer {
+    public static void main(String[] args) throws IOException {
+        // Bước 1: Mở Selector và ServerSocketChannel ở chế độ NON-BLOCKING
+        try (Selector selector = Selector.open();
+             ServerSocketChannel serverChannel = ServerSocketChannel.open()) {
 
-// BẮT BUỘC SỐNG CÒN: TẮT CHẾ ĐỘ NGHẼN CỔ CHAI (BLOCKING)
-serverChannel.configureBlocking(false); 
-```
+            serverChannel.bind(new InetSocketAddress(8080));
+            serverChannel.configureBlocking(false); // BẮT BUỘC gọi trước khi register()
 
-### Phân Đoạn 2: Đăng Ký Chờ Sự Kiện (Register)
-Ta không ném Ống Nước cho Ông Lão một cách thô bạo. Ta Đăng Ký (Gắn Chip Báo Động) vào Ống.
-```java
-// Đăng Ký Ống Nước vào Giám Sát. Lắp Chip Cảm Biến: CHỜ KHÁCH (OP_ACCEPT)
-SelectionKey key = serverChannel.register(selector, SelectionKey.OP_ACCEPT);
-```
-**4 Loại Chip Cảm Biến (`SelectionKey.OP_...`):**
-- `OP_ACCEPT`: Có 1 Thằng Khách (Client) Chui Vào Mạng Của Server (Dành riêng cho ServerChannel).
-- `OP_CONNECT`: Client Báo Cáo Đã Bắt Tay Mạng Thành Công Tới Server (Dành cho ClientChannel).
-- `OP_READ`: Ống Nước Đang Có DATA của Khách Gửi Tới. Mời Đọc!
-- `OP_WRITE`: Kênh Mạng Đang Thông Thoáng (Không nghẽn). Mời Ghi Gửi Trả Khách!
+            // Bước 2: Đăng ký theo dõi sự kiện chấp nhận kết nối mới (OP_ACCEPT)
+            serverChannel.register(selector, SelectionKey.OP_ACCEPT);
 
-### Phân Đoạn 3: Vòng Lặp Vô Tận (The Event-Loop Core)
-Đây là Vòng lặp Tim Đập của Mọi Server NodeJS/Netty trên thế giới: 1 Thread duy nhất xoay vòng.
-```java
-while (true) {
-    // 1. Ông Lão Nhắm Mắt Ngồi Thiền. Hàm Này BLOCKING HỆ THỐNG cho đến khi có ÍT NHẤT 1 Chip Cảm Biến Rung Lên.
-    // Nếu Không Có Khách -> Thread Đứng Ngủ Ngon Lành -> Tiết Kiệm 100% CPU.
-    int readyChannels = selector.select(); 
-    
-    if (readyChannels == 0) continue;
-    
-    // 2. Chụp Lấy Tất Cả Những Cảm Biến Đang Rung (Có Thể Vài Trăm Khách Vô Cùng Lúc)
-    Set<SelectionKey> selectedKeys = selector.selectedKeys();
-    Iterator<SelectionKey> keyIterator = selectedKeys.iterator();
-    
-    while (keyIterator.hasNext()) {
-        SelectionKey key = keyIterator.next();
-        
-        // --- 3. ĐIỀU HƯỚNG SỰ KIỆN TƯƠNG ỨNG ---
-        if (key.isAcceptable()) {
-            // Có Thằng Khách Chui Vào! Gọi lệnh Bắt Lấy Thằng Khách.
-            // Bắt xong, Bẻ Ống Của Khách đó thành Non-Blocking, Lại Đăng Ký Ống Khách Cắm Vào Selector. Dán Chip OP_READ.
-        } else if (key.isReadable()) {
-            // Khách Đang Nhả Data! Ném Buffer ra mà Hút (channel.read(buffer))
+            ByteBuffer buffer = ByteBuffer.allocate(1024);
+
+            // Bước 3: Event Loop chính
+            while (true) {
+                int readyCount = selector.select(); // Block cho tới khi có ít nhất 1 kênh sẵn sàng
+                if (readyCount == 0) {
+                    continue;
+                }
+
+                // Bước 4: Xử lý từng SelectionKey sẵn sàng và BẮT BUỘC remove() khỏi selectedKeys
+                Set<SelectionKey> selectedKeys = selector.selectedKeys();
+                Iterator<SelectionKey> it = selectedKeys.iterator();
+
+                while (it.hasNext()) {
+                    SelectionKey key = it.next();
+                    it.remove(); // BẮT BUỘC xóa ngay để tránh lặp lại ở lượt select() kế tiếp
+
+                    if (!key.isValid()) {
+                        continue;
+                    }
+
+                    if (key.isAcceptable()) {
+                        SocketChannel client = serverChannel.accept();
+                        if (client != null) {
+                            client.configureBlocking(false);
+                            client.register(selector, SelectionKey.OP_READ);
+                        }
+                    } else if (key.isReadable()) {
+                        SocketChannel client = (SocketChannel) key.channel();
+                        buffer.clear();
+                        int bytesRead = client.read(buffer);
+                        if (bytesRead == -1) {
+                            key.cancel();
+                            client.close();
+                        } else if (bytesRead > 0) {
+                            buffer.flip();
+                            client.write(buffer); // Với dữ liệu lớn cần quản lý partial write + OP_WRITE
+                        }
+                    }
+                }
+            }
         }
-        
-        // 4. LUẬT SINH TỬ: Rút cái Cảm Biến vừa xử lý xong Vứt Đi Không Nó Rung Quài!
-        keyIterator.remove(); 
     }
 }
 ```
 
-## 3. Quả Bom Nổ Chậm Của Iterator Cũ Kỹ
+### Bốn cờ quan tâm sự kiện (`SelectionKey.OP_*`)
 
-Lệnh quan trọng nhất và Giết Chết nhiều Tester nhất nằm ở Dòng Cuối Cùng: **`keyIterator.remove()`**.
-- Khi OS báo cáo Kênh X đang Có Nước (Rung Lên), Máy Ảo tự động Ném cái Cảm biến X đó vào Mảng `selectedKeys()`.
-- Bạn Bốc cái Cảm Biến đó ra xử lý (Hút nước).
-- Nhưng Máy Ảo **KHÔNG BAO GIỜ TỰ ĐỘNG XÓA** cái Cảm Biến X Khỏi Mảng Đó Cho Bạn. 
-- Nếu Hút nước xong Bạn Quên Gõ Lệnh Chặt Tay (`remove`). Ở vòng xoay Tiếp Theo, cái Cảm Biến X Vẫn Còn Nằm Trong Mảng Selected (Dù Nước Đã Bị Hút Sạch Bách). Code Của Bạn Thấy Có Nằm Trong Danh Sách -> Vẫn Hút Tiếp -> Văng Lỗi Sụp Đổ Hệ Thống Bất Thình Lình Mặc Dù Code Nhìn Rất Đúng!
+| Cờ sự kiện | Kênh áp dụng | Ý nghĩa |
+| :--- | :--- | :--- |
+| **`SelectionKey.OP_ACCEPT`** | `ServerSocketChannel` | Có kết nối TCP mới từ client đang chờ `accept()` |
+| **`SelectionKey.OP_CONNECT`** | `SocketChannel` (client) | Quá trình bắt tay TCP non-blocking vừa hoàn tất (`finishConnect()`) |
+| **`SelectionKey.OP_READ`** | `SocketChannel`, `DatagramChannel` | Bộ đệm nhận của OS đang có dữ liệu sẵn sàng đọc |
+| **`SelectionKey.OP_WRITE`** | `SocketChannel`, `DatagramChannel` | Bộ đệm gửi của OS còn chỗ trống để ghi tiếp dữ liệu |
 
-## 4. Giải Cứu Ông Lão Bị Thiền Đứng Hình (WakeUp)
+---
 
-Hàm `selector.select()` là Chặn Luồng (Blocking) Hoàn Toàn. Nếu 2 Tiếng Không Ai Nhắn Tin Cho Server, Ông Lão Đứng Bất Động 2 Tiếng!
-Nếu Ở Máy Chủ Có Một Luồng Khác (VD: Nút Bấm Shutdown Admin) Muốn Ép Ông Lão Tỉnh Dậy Bỏ Thiền (Để Dọn Dẹp Đóng Server Chẳng Hạn).
-Nó Đơn Giản Gọi Từ Một Thread Khác: **`selector.wakeup()`**.
-Lập tức Hàm `select()` Dù Không Có Tí Khách Nào Cũng Trả Về `0` Và Ngay Lập Tức Thoát Ra Khỏi Trạng Thái Chặn! Quyền Năng Cắt Ngang Vô Cùng Thanh Lịch, Hay Hơn Việc Chém Chết Thread Rất Nhiều.
+## 3. Ba cạm bẫy kinh điển khi lập trình với `Selector`
 
-## 5. Time & Space Complexity
-- **Time Complexity:** 
-  - Khám phá Sự kiện bằng `select()` dưới OS Tương Đương Lệnh `epoll` (Linux). Độ Phức Tạp Tuyệt Đối Tuyến Tính `O(M)` (M: Khách Tới Chơi) chứ không phải `O(N)` (Khách Đang Trực Tuyến Chờ Ở Đáy Biển). Nghĩa Là 1 Triệu Khách Cắm Ở Server Không Gây Lãng Phí Time. Chỉ Báo Động Với 3 Khách Đang Trò Chuyện. Tốc Độ Dã Man.
-- **Space Complexity:** 
-  - Đỉnh Cao Của Lập Trình Nhân Cầm Nhẹ Mực (Memory Footprint). 1 Thread. Tốn Thêm Khoảng Vài Kilobytes RAM Cho Danh Sách Cảm Biến Băm (Hash Set of Keys). Một Máy Raspberry Pi Nhỏ Bằng Nắm Tay Gánh Được 100,000 Kết Nối Tĩnh. Bằng 1/100 Lượng RAM So Với Java IO Cổ Đại.
+### 3.1. Quên `it.remove()` khỏi `selector.selectedKeys()`
 
-## 6. Interview Questions
+`Selector` quản lý hai tập hợp riêng biệt: `keys()` (tất cả kênh đang đăng ký) và `selectedKeys()` (các kênh vừa có sự kiện). `Selector` **chỉ tự thêm** key sẵn sàng vào `selectedKeys()`, nhưng **không bao giờ tự xóa** sau khi bạn xử lý xong! Nếu quên `it.remove()`, key đó vẫn nằm lì trong `selectedKeys()` ở vòng lặp kế tiếp: code tưởng kênh đang sẵn sàng `OP_ACCEPT` hoặc `OP_READ` nhưng thực tế `accept()` trả về `null` (gây `NullPointerException`) hoặc `read()` trả về `0`.
 
-**1. [Kiến Trúc] NodeJS Được Rêu Rao Là Kiến Trúc Single-Threaded Event Loop. Bức Tranh Đó Có Ứng Dụng Được Vào Java Bằng NIO Selector Không? Chúng Khác Gì Nhau?**
-- **Mục đích:** Sàng Lọc Tầm Nhìn Kiến Trúc Đa Ngôn Ngữ.
-- **Giải thích / Trả lời:** Hàng Triệu NodeJS Đều Làm Vòng Lặp Vô Tận Cốt Lõi Bằng C thư viện `libuv`, Java Dùng Selector Lõi Của `epoll`. Về Bản Chất Là Đồng Quy (Identical Blueprint). Java NIO THẬM CHÍ CÒN ƯU VIỆT HƠN, Vì Bạn Có Thể Mở 8 CÁI Selector Tương Ứng Với 8 CÁI EVENT LOOP Trên Cùng 1 Máy Java (Nếu Có 8 Lõi CPU - Kiến Trúc Boss/Worker Của Netty). Còn NodeJS Đang Bị Trói Ở 1 Lõi Chết Cứng (Thường Phải Bật Cụm Cluster). Java Đỉnh Cao Ở Chỗ Vừa Tận Dụng Non-Blocking Rẻ Tiền, Lại Vừa Bào Tận Xương Mô Hình Đa Lõi Siêu Luồng. 
+*(Mẹo từ Java 11+: có thể dùng `selector.select(key -> { ... });` — API mới tự quản lý xử lý và xóa key sau callback giúp tránh quên `it.remove()` và giảm cấp phát đối tượng `Iterator`!)*
 
-**2. [Mã Nguồn] SelectionKey.OP_WRITE Được Sử Dụng Rất Hiếm Gặp Ở Trong Phần Lớn Dự Án. Tại Sao Phải Đăng Ký Bắt Cảm Biến "Mời Ghi (Write)" Khi Mà Lúc Nào Thích Thì Ghi Lúc Đó (Gọi channel.write) Bất Chấp Non-blocking Mà Chả Được?**
-- **Mục đích:** Kỹ năng Điều Phối Mạng Khó Hơn Cả Senior.
-- **Giải thích / Trả lời:** Khi Kênh Ghi Có Chế Độ Non-Blocking. Bạn Xả Rác 1 Mảng Nặng 500MB Bằng Lệnh `channel.write(buffer)`. Rất Đau Buồn Là Cạc Mạng Bị Bội Thực Đệm Đầy (Buffer Full Ở Tầng TCP). Hàm `write()` đó sẽ Lập Tức Trả Về Số (VD: Trả Về Mới Chép Ghi Được 2MB Thôi. Trả Về Đất Mặt).
-Đoạn Này Khủng Hoảng Gì Xảy Ra? Nếu Bỏ Qua, 498MB Còn Lại Mất Trắng Giữa Trời! Nếu Xài Vòng Lặp While Ép Ghi Bằng Được Đặng Tận Cùng TCP Trống. THÌ BẠN ĐANG LÀM CHẶN LUỒNG (BLOCKING) THREAD DUY NHẤT EVENT LOOP LẠI (Thread phải xoay mòng mòng Chờ Cạc Mạng Rút Dần)!
-Giải Pháp Siêu Khó: Hủy Bỏ Xoay While Mòng Mòng Của Write. ĐĂNG KÝ VỚI SELECTOR CỜ CHIP `OP_WRITE`! Lệnh Đó Có Nghĩa Mách Với Ông Lão: "Khi Nào Cạc Mạng Dưới Gốc Trống Bụng (Có Thể Nhét Đồ Tiếp Đã Giải Phóng). Nhắc Tui Lại Đây Nhét Nốt 498 MB Kia Nhé". Đó Mới Thực Sự Là Đỉnh Cao Của Non-Blocking Không Cản Bước Đi Chơi.
+### 3.2. Đăng ký thường trực `OP_WRITE` làm CPU vọt lên 100%
 
-**3. [Thực Chiến] Tôi Đã Gắn `channel.configureBlocking(false)`, Đã Tạo Selector. Nhưng Chạy Ứng Dụng Lên, Quăng Lỗi Bắn Thẳng Màn Hình `IllegalBlockingModeException`. Tại Sao Lại Phản Lời Cáo Buộc Như Thế?**
-- **Mục đích:** Mẹo Debug NIO Lặt Vặt (Thường Xuyên Gặp Của Lính Mới).
-- **Giải thích / Trả lời:** Bạn Vừa Mắc Phải 1 Cú Đảo Lộn Ngược Ngạo. 
-Lỗi Xảy Ra Vì BẠN GỌI ĐĂNG KÝ `channel.register(selector)` TRƯỚC KHI BẠN GỌI Tắt Nghẽn Cổ Chai `channel.configureBlocking(false)`. Luật Bất Biến Là Ống Nước BẮT BUỘC Phải Bẻ Qua Phía Bất Đồng Bộ Xong Xui Mới Cho Phép Nộp Mạng Vào Lực Lượng Giám Sát. Lật Ngược Khối Lệnh Của 2 Dòng Này Lại Lỗi Chết Trôi Sẽ Biến Mất!
+Trong 99% thời gian, bộ đệm gửi (TCP send buffer) của socket **luôn còn chỗ trống**, nên `OP_WRITE` gần như lúc nào cũng thỏa điều kiện sẵn sàng! Nếu bạn đăng ký sẵn `OP_READ | OP_WRITE` ngay từ đầu, `selector.select()` sẽ trả về ngay lập tức không ngừng nghỉ khiến Event Loop đốt 100% một lõi CPU.
 
-## 7. Exercises
+**Cách dùng chuẩn:** Chỉ bật `OP_WRITE` khi gọi `channel.write(buf)` trả về một phần (vẫn còn `buf.hasRemaining()`, tức OS send buffer vừa đầy), và **gỡ ngay `OP_WRITE`** ngay khi đã đẩy hết dữ liệu còn lại trong hàng đợi ghi!
 
-- **Build Your Own Node.js (Siêu Thử Thách Code Server TCP Thô Trong 1 Lớp Duy Nhất)**
-  - Thử Mở 1 Trình IDE, Tạo 1 Main Xoay Theo Sườn 4 Bước Phân Đoạn Nêu Ở Bài Đọc.
-  - Vòng Cặp Accept: Nếu Có Khách Server Chui Vào `(key.isAcceptable())`, Bạn Bốc `serverChannel.accept()`, Bạn Nhận Ra Được Thằng Client Vừa Nối Lại Mạng `SocketChannel client = ...`, Xong Cho Thằng Con Client Cấu Hình False, Dán Tem Cho Nó Báo Rung OP_READ, Cắm Nộp Selector Chung Vòng Xoay.
-  - Vòng Cặp Read: `(key.isReadable())`, Bạn Hút Rỗng Thùng Chứa Text Lên Của Thằng Ống Nước Trả Kể Nó. In Lời Nhắn Nằm Trên Màn Hình Rất Kích Động `System.out.print()`. Bật Cmd Terminal Mở Chức Năng Cửa Sổ Máy Chủ Dành Chờ: Lệnh Bổ Sung Trò Chơi Kết Mạng Của Máy `telnet 127.0.0.1 8080`. Chờ Bàn Phím Đánh Chữ Enter Bắn Thành Lời Qua Mạng Bất Chấp 100 Tab Đen Telnet Đồng Phóng. Trải Nghiệm 1 Cái App Cả Chục Tab Telnet Tấn Công Giao Tiếp Kênh Lòng Nhau 1 Nút Chặn Thờ Chết Server Mà CPU Chỉ Hiện 1% Hoạt Động!
+### 3.3. Gọi `register()` trước `configureBlocking(false)` hoặc gọi `register()` bị kẹt từ thread khác
 
-## 8. References & Cross References
-- **See Also:** [137-Channel.md](137-Channel.md), [138-Buffer.md](138-Buffer.md), [212-Thread-Pools.md](../10-Concurrency/212-Thread-Pools.md).
-- **Prerequisites:** Đọc và hiểu kỹ Vòng xoay Cấu Túc ở 3 phần Trước.
-- **Official Documentation:** [Selector API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/nio/channels/Selector.html).
+- Phải gọi `channel.configureBlocking(false)` **trước** `channel.register(selector, ...)`, nếu không sẽ ném `IllegalBlockingModeException`.
+- Trong khi Event Loop đang chặn ở `selector.select()`, các phương thức thay đổi bộ khóa (hoặc đánh thức dừng server từ thread khác) có thể bị nghẽn nếu giữ cùng khóa đồng bộ nội bộ của `Selector`. Để đánh thức luồng Event Loop dậy xử lý hàng đợi đăng ký mới hoặc tắt server êm ái, thread ngoài gọi **`selector.wakeup()`**.
+
+---
+
+## 4. Kiến trúc Reactor đa luồng (Boss / Worker) vs Virtual Threads
+
+Một `Selector` đơn chạy trên 1 luồng không tận dụng được máy chủ nhiều nhân CPU và có thể bị chặn toàn bộ các kết nối khác nếu một tác vụ tính toán CPU nặng hoặc gọi JDBC chạy trực tiếp trong Event Loop! Vì vậy các framework như Netty triển khai mô hình **Multi-Reactor (Boss–Worker)**:
+- **Boss EventLoop (1 thread / 1 Selector):** Chỉ làm nhiệm vụ nhẹ là nhận kết nối `OP_ACCEPT` rồi bàn giao `SocketChannel` mới cho Worker pool.
+- **Worker EventLoops ($N$ threads / $N$ Selectors):** Mỗi nhân CPU gánh một `Selector` riêng xử lý đọc/ghi mạng; còn nghiệp vụ nặng/DB được đẩy sang Worker Thread Pool tách biệt (hoặc Virtual Threads).
+
+---
+
+## 5. Câu hỏi phỏng vấn (Interview Questions)
+
+### Câu hỏi 1: Phân biệt vai trò của `selector.keys()` và `selector.selectedKeys()`, và vì sao bắt buộc gọi `iterator.remove()`?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức trực tiếp về vòng lặp Reactor và bug hay gặp nhất của NIO `Selector`.
+- **Giải thích / Trả lời:** `selector.keys()` là tập hợp toàn bộ kênh đã đăng ký theo dõi trên `Selector` (tập chỉ đọc trực tiếp, chỉ rút ra khi gọi `key.cancel()`). `selector.selectedKeys()` là tập con chứa những `SelectionKey` đã có ít nhất một sự kiện sẵn sàng từ các lượt `select()`. Bản thân `Selector` chỉ bổ sung key mới sẵn sàng vào `selectedKeys()` chứ không tự dọn sạch tập này trước lượt `select()` tiếp theo. Vì thế code xử lý bắt buộc phải gọi `it.remove()` sau khi lấy key ra; nếu quên, ở vòng lặp kế tiếp ta sẽ xử lý lại key cũ dù không hề có dữ liệu mới, gây `NullPointerException` ở `accept()` hoặc đọc rỗng lặp lại vô ích.
+- **Sai lầm hay gặp (Điểm trừ):** Lo sợ rằng gọi `it.remove()` sẽ hủy đăng ký kênh khỏi `Selector` (đó là `key.cancel()`, không phải `it.remove()` trên `selectedKeys`!).
+- **Điểm cộng:** Biết `selector.select(Consumer<SelectionKey>)` mới từ Java 11 vừa loại bỏ rủi ro quên `it.remove()` vừa tránh tạo rác `Iterator` ở mỗi nhịp Event Loop.
+
+### Câu hỏi 2: Tại sao không bao giờ nên đăng ký `SelectionKey.OP_WRITE` liên tục như `OP_READ`? Quy trình xử lý ghi lớn đúng chuẩn là gì?
+- **Mục đích của câu hỏi:** Kiểm tra kỹ năng xử lý mạng cấp Senior (backpressure và TCP send buffer).
+- **Giải thích / Trả lời:** Khác với `OP_READ` (chỉ kích hoạt khi thực sự có dữ liệu từ mạng gửi tới), điều kiện của `OP_WRITE` là "OS socket send buffer còn chỗ trống để ghi thêm" — trạng thái này đúng trong hầu như mọi thời điểm socket đang rảnh! Nếu bật sẵn `OP_WRITE`, `select()` không bao giờ chặn chờ mà lập tức trả về liên tục làm Event Loop quay vòng đốt 100% CPU. Quy trình đúng: (1) Thử gọi thẳng `channel.write(buf)` trước; (2) Chỉ khi buffer còn dư (`hasRemaining()` — chứng tỏ OS send buffer vừa đầy), mới đưa phần dư vào hàng đợi của kết nối và cập nhật cờ `key.interestOps(key.interestOps() | SelectionKey.OP_WRITE)`; (3) Khi `OP_WRITE` kích hoạt và đã xả cạn hàng đợi, **tắt ngay cờ `OP_WRITE`** (`key.interestOps(ops & ~SelectionKey.OP_WRITE)`).
+- **Sai lầm hay gặp (Điểm trừ):** Gọi `while (buf.hasRemaining()) channel.write(buf);` bên trong Event Loop non-blocking (biến vòng lặp event thành busy-wait làm đứng toàn bộ kết nối khác trên cùng Selector!).
+- **Điểm cộng:** Hiểu cả bài toán điều tiết lưu lượng (`channel.isWritable()` trong Netty high/low watermark) để không làm tràn heap khi client đọc quá chậm.
+
+### Câu hỏi 3: Nguyên nhân gây `IllegalBlockingModeException` khi đăng ký kênh vào `Selector` là gì?
+- **Mục đích của câu hỏi:** Kiểm tra lỗi thứ tự cấu hình cơ bản nhưng rất hay gặp với `SelectableChannel`.
+- **Giải thích / Trả lời:** `Selector` yêu cầu mọi kênh đăng ký phải ở chế độ non-blocking. Nếu bạn gọi `channel.register(selector, ...)` khi chưa gọi `channel.configureBlocking(false)` (vì mặc định khi `open()` mọi kênh đều ở chế độ blocking `true`), JDK lập tức ném `IllegalBlockingModeException`. Tương tự, cũng không được chuyển ngược lại `configureBlocking(true)` khi kênh đang còn đăng ký hợp lệ trên `Selector`.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ lỗi này liên quan tới việc chọn sai loại `OP_*` (ví dụ gắn `OP_ACCEPT` cho `SocketChannel` sẽ ném `IllegalArgumentException`, không phải `IllegalBlockingModeException`).
+- **Điểm cộng:** Phân biệt rõ: sai thứ tự `configureBlocking(false)` -> `IllegalBlockingModeException`; truyền `OP_ACCEPT` cho `SocketChannel` -> `IllegalArgumentException`; thử gắn `FileChannel` -> thậm chí không có phương thức `register` hay `configureBlocking` để gọi.
+
+### Câu hỏi 4: Đang có một luồng đứng chặn ở `selector.select()`. Làm thế nào để luồng quản trị bên ngoài cập nhật `interestOps` hoặc tắt server sạch sẽ?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức điều phối đa luồng an toàn xung quanh `Selector`.
+- **Giải thích / Trả lời:** Có 3 cách chuẩn:
+  1. Nếu thread khác muốn đăng ký kênh mới hoặc đóng server, gọi **`selector.wakeup()`** để khiến `select()` lập tức thoát khỏi trạng thái chặn và trả về kiểm tra cờ dừng hoặc hàng đợi tác vụ đăng ký (Netty dùng mẫu `ConcurrentLinkedQueue<Runnable>` kết hợp `wakeup()` để mọi thay đổi `Selector` diễn ra trên đúng luồng Event Loop!).
+  2. Dùng `selector.select(long timeout)` nếu cần chạy chu kỳ kiểm tra định kỳ (heartbeats, timeouts).
+  3. Gọi `selector.close()` sẽ đánh thức mọi luồng đang chặn trên `select()`, hủy toàn bộ `SelectionKey`, và giải phóng tài nguyên `Selector` ở tầng OS.
+- **Sai lầm hay gặp (Điểm trừ):** Tự tin gọi `newChannel.register(selector, ...)` trực tiếp từ một thread ngoài trong lúc Event Loop đang kẹt trong `selector.select()` — hai luồng tranh chấp monitor nội bộ `publicKeys`/`selectedKeys` khiến lời gọi `register()` bị treo chờ `select()` vô thời hạn!
+- **Điểm cộng:** Nắm được quy tắc vàng của mô hình Reactor đa luồng: giữ mọi thao tác `register`/`interestOps`/`cancel` qua một task queue chạy ngay bên trong chính luồng Event Loop, kích hoạt bằng `selector.wakeup()`.
+
+### Câu hỏi 5: Hiện tượng "Epoll 100% CPU busy-spin bug" nổi tiếng trong lịch sử Java NIO trên Linux là gì và được khắc phục ra sao?
+- **Mục đích của câu hỏi:** Đánh giá kinh nghiệm thực chiến sản xuất với Java NIO Selector (từng ảnh hưởng cả Netty/Jetty/Kafka).
+- **Giải thích / Trả lời:** Trên một số kernel Linux và bản JDK cũ, `selector.select()` đôi khi trả về sớm (`readyCount == 0` với `selectedKeys()` hoàn toàn rỗng!) trong một số điều kiện ngắt/reset kết nối TCP, nhưng lại không chờ nữa ở những lần gọi kế tiếp — khiến vòng `while (true) { if (select() == 0) continue; }` xoay tròn liên tục đốt 100% CPU. Cách phòng ngừa kinh điển của các thư viện như Netty là đếm số lần `select()` trả về `0` liên tiếp trong khoảng thời gian cực ngắn; nếu vượt ngưỡng (ví dụ 512 lần liên tiếp không có sự kiện), chủ động tạo `Selector` mới, chuyển toàn bộ `SelectableChannel` hợp lệ sang `Selector` mới và đóng `Selector` cũ.
+- **Sai lầm hay gặp (Điểm trừ):** Không nhận ra tác hại của `while (true)` + `if (ready == 0) continue;` khi `select()` bị trả về sớm liên tục.
+- **Điểm cộng:** Biết đây là lý do thực tế giải thích vì sao viết Event Loop bằng tay trên NIO thô cho production cực kỳ nhiều cạnh sắc (edge cases) so với dùng Netty hoặc Java 21+ Virtual Threads.
+
+---
+
+## 6. Bài tập thực hành (Exercises)
+
+1. **Xây dựng Echo Server đơn giản bằng `Selector`:** Cài đặt lại ví dụ Echo Server ở mục 2 dùng API Java 11+ `selector.select(key -> ...)` hoặc `Iterator`, chạy kết nối thử từ 2–3 cửa sổ terminal (`nc localhost 8080` hoặc một client Java nhỏ) cùng lúc trên đúng 1 thread Event Loop.
+2. **Xử lý Shutdown sạch với `wakeup()`:** Thêm biến `volatile boolean running = true` và một thread phụ sau 10 giây đặt `running = false; selector.wakeup();` để xác nhận Event Loop thoát êm ái mà không cần chờ kết nối mới.
+3. **Thử nghiệm partial write & `OP_WRITE`:** Tạo một buffer dữ liệu lớn (ví dụ 5 MB) gửi qua `SocketChannel` non-blocking, kiểm tra giá trị trả về của `client.write(buf)` để phát hiện khi nào buffer còn `hasRemaining()` và chuyển sang bật/tắt `OP_WRITE` đúng cách.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Class Selector](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/Selector.html)
+- [Oracle JDK 21 Documentation: Class SelectionKey](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/SelectionKey.html)
+- Xem thêm: [NIO Overview](134-NIO-Overview.md), [Channel](137-Channel.md), [Buffer](138-Buffer.md), [ThreadPoolExecutor](../10-Concurrency-Multithreading/175-ThreadPoolExecutor.md)

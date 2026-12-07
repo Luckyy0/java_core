@@ -180,4 +180,4 @@ Trong LinkedList, hành vi chạy vòng lặp `Node x = x.next` buộc CPU phả
 ## 11. References & Cross References
 - **See Also:** [58-ArrayList.md](58-ArrayList.md), [64-ArrayDeque.md](64-ArrayDeque.md).
 - **Prerequisites:** [57-List.md](57-List.md), [63-Deque.md](63-Deque.md).
-- **Official Documentation:** [LinkedList Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/LinkedList.html).
+- **Official Documentation:** [LinkedList Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedList.html).

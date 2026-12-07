@@ -115,5 +115,5 @@ Khi JIT thấy `static final`, nó coi biến này là HẰNG SỐ (Constant Fol
 ---
 
 ## 7. References & Cross References
-- **See Also**: [146-Reflection.md](146-Reflection.md), [425-invokedynamic.md](425-invokedynamic.md).
+- **See Also**: [146-Reflection.md](../09-Reflection-and-Dynamic/146-Reflection.md), [425-invokedynamic.md](425-invokedynamic.md).
 - **Concept**: MethodHandle, MethodType, Lookup, @PolymorphicSignature, Reflection vs MethodHandle.

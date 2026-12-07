@@ -120,4 +120,4 @@ Trong khi đó, `FixedDelay` đảm bảo hệ thống luôn có một khoảng 
 ## 9. Tài liệu tham khảo (References & Cross References)
 - **See Also:** [173-ExecutorService.md](173-ExecutorService.md).
 - **Prerequisites:** [167-Runnable.md](167-Runnable.md).
-- **Official Documentation:** [ScheduledExecutorService (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ScheduledExecutorService.html).
+- **Official Documentation:** [ScheduledExecutorService (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledExecutorService.html).

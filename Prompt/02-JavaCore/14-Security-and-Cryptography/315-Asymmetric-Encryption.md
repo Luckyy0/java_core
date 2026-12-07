@@ -88,5 +88,5 @@ Tuy nhiên, nếu tôi cung cấp cho bạn 1 cái "Cửa sập" (Private Key), 
 ---
 
 ## 6. References & Cross References
-- **See Also**: [316-RSA.md](316-RSA.md) (Thuật toán thực tế), [303-SSL-TLS.md](303-SSL-TLS.md) (TLS Handshake).
+- **See Also**: [316-RSA.md](316-RSA.md) (Thuật toán thực tế), [303-SSL-TLS.md](../13-Java-Networking/303-SSL-TLS.md) (TLS Handshake).
 - **Concept**: Public Key, Private Key, Key Distribution Problem.

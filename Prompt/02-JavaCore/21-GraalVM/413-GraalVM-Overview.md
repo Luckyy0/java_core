@@ -97,5 +97,5 @@ Hơn nữa, Native Image cực kỳ ghét **Reflection** và **Dynamic Proxy** (
 ---
 
 ## 6. References & Cross References
-- **See Also**: [345-JIT-Compiler.md](345-JIT-Compiler.md), [414-Graal-JIT.md](414-Graal-JIT.md), [415-Native-Image.md](415-Native-Image.md).
+- **See Also**: [215-JIT-Compiler.md](../11-JVM-Internals-and-Performance/215-JIT-Compiler.md), [414-Graal-JIT.md](414-Graal-JIT.md), [415-Native-Image.md](415-Native-Image.md).
 - **Concept**: GraalVM, Truffle, Polyglot, JIT vs AOT, Native Image, HotSpot.

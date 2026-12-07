@@ -58,7 +58,7 @@ Việc gọi phương thức `interrupt()` trên một Thread sẽ `happens-befo
 Hành động kết thúc chạy hàm khởi tạo (constructor) của một đối tượng sẽ `happens-before` việc bắt đầu thực thi hàm `finalize()` của đối tượng đó. 
 
 ### Luật 8: Transitivity Rule (Luật bắc cầu)
-**TUYỆT KỸ QUAN TRỌNG NHẤT CỦA HAPPENS-BEFORE!**
+**Nguyên tắc cốt lõi quan trọng nhất của Happens-Before:**
 Nếu hành động `A` happens-before `B`, và hành động `B` happens-before `C`, THÌ hành động `A` sẽ `happens-before` hành động `C`. 
 
 ---

@@ -115,5 +115,5 @@ Với thiết kế `invokedynamic`, file `.class` là một **Hợp đồng lỏ
 ---
 
 ## 6. References & Cross References
-- **See Also**: [142-Lambda-Expressions.md](142-Lambda-Expressions.md), [425-invokedynamic.md](425-invokedynamic.md).
+- **See Also**: [142-Lambda-Expressions.md](../07-Functional-Programming/107-Lambda-Expressions.md), [425-invokedynamic.md](425-invokedynamic.md).
 - **Concept**: LambdaMetafactory, Capturing vs Non-capturing Lambda, Anonymous Inner Class, Code Generation.

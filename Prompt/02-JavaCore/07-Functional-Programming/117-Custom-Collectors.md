@@ -5,120 +5,160 @@ Prerequisites:
   - 119-Parallel-Streams (Khái niệm cơ bản)
 Estimated Reading Time: 45 min
 Estimated Practice Time: 35 min
-Interview Frequency: Low (Chỉ dành cho phỏng vấn Senior/Architect)
-Production Importance: Medium (Đa số dùng hàm có sẵn là đủ, nhưng khi cần tối ưu cực hạn thì phải tự viết)
+Interview Frequency: Medium (Phỏng vấn Senior/Architect về mở rộng Stream API)
+Production Importance: Medium (Dùng khi cần cấu trúc gom nhóm đặc thù hoặc tối ưu hóa cực cao)
 Java Version:
-  - Java 8
+  - Java 8 (Collector<T, A, R>)
+  - Java 24 / Java 25 LTS (So sánh với Gatherer<T, A, R> - JEP 485)
 ```
 
-# 117 - Tự Tạo Bộ Thu Thập (Custom Collectors) (Bản Bách Khoa Toàn Thư)
+# 117 - Tự xây dựng Collector (Custom Collectors) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Lớp `Collectors` cung cấp cho bạn khoảng 40 hàm thu thập dữ liệu có sẵn. Vậy nếu Sếp yêu cầu bạn: *"Hãy gom nhóm tất cả nhân viên theo độ tuổi, sau đó đóng gói kết quả vào một cái `ImmutableMap` của thư viện Google Guava, đồng thời tính luôn độ lệch chuẩn (Standard Deviation) tiền lương của bọn họ trong quá trình gom"* thì bạn làm thế nào?
-Đó là giới hạn của API có sẵn. Lúc này, bạn phải tự chế tạo vũ khí cho riêng mình.
-Bằng cách implement giao diện `Collector<T, A, R>`, bạn sẽ tự tay ráp nối 4 cái bánh răng (Supplier, Accumulator, Combiner, Finisher).
-Kết thúc bài học, bạn sẽ rũ bỏ được chiếc áo "người dùng API" để thăng cấp lên hàng "kiến trúc sư lõi", hiểu tường tận cách Máy Ảo Java đập vỡ Stream ra thành nhiều luồng và ráp lại như thế nào trong Parallel Stream.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Giải Phẫu Interface `Collector<T, A, R>`
+Lớp `Collectors` cung cấp sẵn hàng chục bộ thu thập tiêu chuẩn, đủ dùng cho đa số tác vụ. Tuy nhiên, trong các bài toán đặc thù — chẳng hạn vừa muốn gom phần tử vào một cấu trúc dữ liệu bên thứ ba (như Guava `ImmutableList`), vừa muốn cấp phát dung lượng chính xác ngay từ đầu, hoặc tính đồng thời nhiều chỉ số thống kê trong một lần duyệt mà `teeing` chưa đáp ứng gọn — bạn cần tự triển khai giao diện **`java.util.stream.Collector<T, A, R>`**.
 
-Để chế tạo 1 Cỗ Máy Thu Thập, bạn cần định nghĩa 3 Kiểu Dữ Liệu:
-- **`T` (Type):** Kiểu dữ liệu của các phần tử trôi vào đường ống (Vd: `String`).
-- **`A` (Accumulator Type):** Chiếc túi Trung gian đựng dữ liệu tạm thời (Vd: `ArrayList` rỗng).
-- **`R` (Result Type):** Món hàng Đóng Gói cuối cùng giao cho khách (Thường thì A và R giống nhau).
+Kết thúc bài học này, bạn sẽ nắm vững kiến trúc 5 thành phần của `Collector`, cách tạo nhanh qua `Collector.of()`, cách JVM chia tách và hợp nhất trong `parallelStream()`, cũng như biết phân biệt rạch ròi khi nào nên viết **Custom `Collector`** (thao tác kết thúc) và khi nào nên viết **Custom `Gatherer`** (thao tác trung gian từ Java 24/25 LTS).
 
-Cỗ Máy của bạn bắt buộc phải có 5 cái bánh răng (5 Methods):
+---
 
-### 2.1. `supplier()` - Xưởng cấp Túi Rỗng
-- **Nhiệm vụ:** Tạo ra một Cấu Trúc Dữ Liệu TRỐNG để chứa đồ. Mỗi Thread khi chạy sẽ được phát 1 cái túi này.
-- **Ví dụ trả về:** `() -> new ArrayList<>()`.
+## 2. Giải phẫu Interface `Collector<T, A, R>`
 
-### 2.2. `accumulator()` - Cánh Tay Robot Nhồi Dữ Liệu
-- **Nhiệm vụ:** Bắt lấy phần tử T từ Stream, và NHÉT NÓ (Đột biến) vào trong cái Túi A.
-- **Ví dụ trả về:** `(list, item) -> list.add(item)`.
+Một `Collector<T, A, R>` được định nghĩa bởi 3 tham số kiểu:
+- **`T` (Input Element Type):** Kiểu phần tử đầu vào từ Stream (ví dụ: `String`).
+- **`A` (Accumulator Type):** Kiểu của bộ chứa trung gian dùng trong quá trình tích lũy (ví dụ: `ArrayList<String>` hoặc `StringBuilder`).
+- **`R` (Result Type):** Kiểu kết quả cuối cùng trả ra ngoài (có thể trùng hoặc khác với `A`, ví dụ `ImmutableList<String>` hoặc `String`).
 
-### 2.3. `combiner()` - Kẻ Hợp Thể (Chỉ dùng cho Đa Luồng)
-- **Nhiệm vụ:** Nếu bạn chạy `parallelStream()`, Java sẽ tách ra làm 4 Thread xử lý, tạo ra 4 cái Túi. Bạn phải dạy Java cách Gom 4 cái Túi đó LẠI THÀNH 1 TÚI TO NHẤT.
-- **Ví dụ trả về:** `(list1, list2) -> { list1.addAll(list2); return list1; }`.
+Để hoạt động, `Collector` gồm 5 phương thức:
 
-### 2.4. `finisher()` - Dây Chuyền Sơn Phủ Cuối Cùng
-- **Nhiệm vụ:** Nếu cái Túi trung gian A của bạn (Ví dụ StringBuffer) KHÁC VỚI kết quả khách muốn R (Ví dụ String), bạn phải đổi dạng nó ở bước cuối cùng này. Nếu A và R giống nhau, chỉ việc trả lại y nguyên (gọi là Identity).
-- **Ví dụ trả về:** `buffer -> buffer.toString()`.
+### 2.1. `supplier()` — Khởi tạo bộ chứa rỗng
+- **Nhiệm vụ:** Trả về `Supplier<A>` tạo ra một vùng đệm rỗng mới. Khi chạy song song, mỗi worker thread (hoặc phân vùng) sẽ nhận một instance riêng từ `supplier()`.
+- **Ví dụ:** `ArrayList::new`.
 
-### 2.5. `characteristics()` - Khai Báo Tính Năng (Tối ưu hóa JVM)
-- Báo cáo với Trình biên dịch xem Cỗ Máy của bạn có Đặc điểm gì để nó tối ưu:
-  - `CONCURRENT`: Bộ tích lũy (Accumulator) có hỗ trợ gọi cùng lúc từ nhiều luồng (Ví dụ `ConcurrentHashMap`).
-  - `UNORDERED`: Cỗ máy của tôi không quan tâm thứ tự phần tử trước sau.
-  - `IDENTITY_FINISH`: Túi A chính là Kết quả R. (Trình biên dịch sẽ bỏ qua bước gọi hàm `finisher()`).
+### 2.2. `accumulator()` — Tích lũy phần tử vào bộ chứa
+- **Nhiệm vụ:** Trả về `BiConsumer<A, T>` nhận bộ chứa `A` và một phần tử `T`, thực hiện thêm/cập nhật `T` vào `A`.
+- **Ví dụ:** `List::add`.
 
-## 3. Chế Tạo Cỗ Máy Thực Tế (Bằng Factory `Collector.of()`)
+### 2.3. `combiner()` — Hợp nhất hai bộ chứa (cho Parallel Stream)
+- **Nhiệm vụ:** Trả về `BinaryOperator<A>` gộp hai bộ chứa cục bộ `A` được sinh ra từ các luồng khác nhau thành một bộ chứa duy nhất.
+- **Ví dụ:** `(left, right) -> { left.addAll(right); return left; }`.
 
-Bạn KHÔNG CẦN phải tạo ra 1 Lớp (Class) mới implements `Collector`. Lớp API đã tặng cho bạn 1 hàm Factory `Collector.of()` tiện lợi để nhét Lambda vào.
+### 2.4. `finisher()` — Chuyển đổi bộ chứa trung gian thành kết quả cuối
+- **Nhiệm vụ:** Trả về `Function<A, R>` biến đổi kiểu `A` sang kiểu `R` cuối cùng (ví dụ: `StringBuilder::toString` hoặc `Collections::unmodifiableList`).
+- Nếu `A` và `R` giống hệt nhau, có thể gắn cờ `IDENTITY_FINISH` để JVM bỏ qua bước gọi `finisher()`.
 
-*Bài toán: Gom String vào một cái Mảng Bất Biến (Guava ImmutableList)*
+### 2.5. `characteristics()` — Khai báo đặc tính tối ưu cho JVM
+Trả về `Set<Characteristics>` gồm tối đa 3 cờ:
+- **`CONCURRENT`:** Cho biết hàm `accumulator` có thể được gọi đồng thời từ nhiều luồng trên **cùng một instance kết quả** `A` (chỉ an toàn nếu `A` là cấu trúc thread-safe như `ConcurrentHashMap`). Nếu gắn `CONCURRENT` mà không gắn `UNORDERED`, chỉ dùng đồng thời được khi nguồn dữ liệu vốn không có thứ tự.
+- **`UNORDERED`:** Kết quả thu thập không phụ thuộc vào thứ tự xuất hiện của phần tử trong Stream gốc.
+- **`IDENTITY_FINISH`:** Hàm `finisher` chính là phép đồng nhất (`Function.identity()`), giúp runtime ép kiểu trực tiếp từ `A` sang `R` mà không cần gọi hàm chuyển đổi.
+
+---
+
+## 3. Tạo Custom Collector nhanh với `Collector.of()`
+
+Bạn không cần phải tạo một lớp `implements Collector` đầy đủ nếu logic ngắn gọn; hãy dùng static factory `Collector.of()`:
 
 ```java
-Collector<String, List<String>, ImmutableList<String>> toImmutableList = Collector.of(
-    // 1. Supplier (Cấp túi rỗng)
+// Ví dụ: Gom phần tử thành List bất biến có dự trù capacity hoặc bọc unmodifiableList
+Collector<String, List<String>, List<String>> toCustomUnmodifiableList = Collector.of(
+    // 1. Supplier: cấp phát List trung gian
     ArrayList::new,
-    
-    // 2. Accumulator (Nhồi dữ liệu)
+
+    // 2. Accumulator: đưa phần tử vào List
     List::add,
-    
-    // 3. Combiner (Gộp 2 túi lúc đa luồng)
-    (left, right) -> { left.addAll(right); return left; },
-    
-    // 4. Finisher (Sơn vỏ: Chuyển ArrayList -> ImmutableList)
-    ImmutableList::copyOf,
-    
-    // 5. Characteristics (KHÔNG có IDENTITY_FINISH vì R khác A)
-    // Để trống
+
+    // 3. Combiner: gộp các List cục bộ khi chạy parallel
+    (left, right) -> {
+        left.addAll(right);
+        return left;
+    },
+
+    // 4. Finisher: đóng gói thành List không thể sửa đổi
+    Collections::unmodifiableList
+    // Không truyền Characteristics.IDENTITY_FINISH vì ta cần bước finisher() chạy ở cuối
 );
 
-// SỬ DỤNG
-ImmutableList<String> result = stream.collect(toImmutableList);
+List<String> result = List.of("Java", "Core", "Stream")
+    .stream()
+    .collect(toCustomUnmodifiableList);
 ```
 
-## 4. Execution Flow (Luồng Chạy Đa Luồng - Bí Ẩn Combiner)
+---
 
-Tại sao lại có hàm `combiner()`?
-Khi bạn chạy luồng Đơn (`stream()`), Hàm Combiner KHÔNG BAO GIỜ bị gọi. Túi Supplier chỉ được sinh ra đúng 1 lần và truyền tay từ đầu đến cuối cho Accumulator nhét đồ.
-Khi bạn chạy Đa luồng (`parallelStream()`), Dữ liệu (1000 phần tử) bị chẻ làm 4 mảng con.
-- 4 Thread được bật lên.
-- Gọi Supplier **4 LẦN** (Đẻ ra 4 cái Túi List độc lập).
-- 4 Accumulator cắm đầu nhồi đồ vào 4 cái túi riêng biệt (Tránh đụng độ Race Condition ngầm).
-- Khi 4 Thread làm xong, Máy ảo kích hoạt hàm **Combiner 3 LẦN** (Gộp 2 túi làm 1, rồi gộp tiếp làm 1) thành 1 CÁI TÚI DUY NHẤT.
+## 4. Custom `Collector` vs Custom `Gatherer` (Java 24 / Java 25 LTS — JEP 485)
 
-## 5. Time & Space Complexity (Tối Ưu Qua Custom Collector)
+Đây là phân định kiến trúc quan trọng trong Java hiện đại:
 
-Bằng cách viết Custom Collector, bạn có quyền kiểm soát 100% tài nguyên Hệ thống.
-- **Space Complexity:** Bạn có thể tự cấp phát `ArrayList(10000)` trong Supplier nếu biết trước kích cỡ dữ liệu, chống lại hiện tượng Mảng tự động nở (Re-allocate) tốn RAM của lệnh `Collectors.toList()` mặc định. Cực kỳ tối ưu cho bộ nhớ cực lớn!
-- **Time Complexity:** Bạn có thể tích hợp 3 tính toán (Vừa tìm Max, Vừa tính Tổng, Vừa phân nhóm) VÀO TRONG CÙNG 1 VÒNG ACCUMULATOR. Thời gian chạy giữ mức `O(N)` hoàn hảo thay vì phải duyệt stream nhiều lần.
+| Tiêu chí | Custom `Collector<T, A, R>` (Java 8+) | Custom `Gatherer<T, A, R>` (Java 24/25 LTS) |
+| :--- | :--- | :--- |
+| **Vị trí trong pipeline** | **Terminal operation** (`stream.collect(...)`) | **Intermediate operation** (`stream.gather(...)`) |
+| **Đầu ra** | Một kết quả cuối cùng duy nhất `R` (thu gọn toàn bộ stream) | Một `Stream<R>` mới (0, 1 hoặc nhiều phần tử theo thời gian thực) |
+| **Hỗ trợ ngắt mạch sớm** | Không trực tiếp (xử lý toàn bộ stream tới cuối) | Có (`Downstream.isRejecting()` hỗ trợ short-circuiting và infinite stream) |
+| **Khi nào dùng?** | Đóng gói thành `Map`/`List`/struct tổng kết cuối pipeline | Tạo thao tác biến đổi trung gian mới (batching, sliding window, deduplicate theo tiêu chí tùy chỉnh, giữ trạng thái trên dòng chảy) |
 
-## 6. Interview Questions
+---
 
-**1. [Kiến Trúc] Lớp `Collector` hoạt động dựa trên 3 Generic Types `<T, A, R>`. Hãy giải thích ý nghĩa của A và R, tại sao phải tách ra làm 2 cái riêng biệt?**
-- **Mục đích:** Sàng lọc kiến trúc lõi.
-- **Giải thích / Trả lời:** `A (Accumulator)` là kiểu dữ liệu vùng đệm, `R (Result)` là kiểu dữ liệu đầu ra cuối cùng. Bắt buộc phải tách ra vì nhiều trường hợp, cấu trúc xài ở hậu trường khác xa với kết quả khách muốn. Ví dụ khi bạn Nối Chuỗi (`joining`), A phải là `StringBuilder` (Vì nó Mutable, cộng chuỗi siêu nhanh, tốn O(N)), còn kết quả R khách hàng nhận được phải là `String` (Vì String là Immutable an toàn). Hàm Finisher sẽ đóng vai trò chuyển A -> R.
+## 5. Execution Flow (Luồng chạy tuần tự và song song)
 
-**2. [Mã Nguồn] Trong các cỗ máy (Collector) mặc định, `Collectors.toList()` có Đặc tính (Characteristics) là `IDENTITY_FINISH` không? Nghĩa là gì?**
-- **Mục đích:** Đánh giá hiểu biết sâu về Flag Tối ưu hóa.
-- **Giải thích / Trả lời:** CÓ. Nghĩa là cái vùng đệm trung gian (ArrayList) cũng chính là món đồ sẽ nhả ra cho Khách (List Interface). Bằng cách khai báo cờ `IDENTITY_FINISH`, Máy ảo Java sẽ tối ưu hóa tốc độ bằng cách Bỏ Qua (Skip) bước gọi hàm Finisher ở cuối. Nó cầm luôn cái Túi A đập vào mặt Khách.
+- **Trên `stream()` (Sequential):** `supplier()` được gọi đúng 1 lần; toàn bộ phần tử đi qua `accumulator()`; `combiner()` không bao giờ được gọi; cuối cùng gọi `finisher()` (nếu không có `IDENTITY_FINISH`).
+- **Trên `parallelStream()` (không có cờ `CONCURRENT`):** Dữ liệu được `Spliterator` chia thành nhiều phân vùng. Mỗi nhánh gọi `supplier()` tạo túi riêng và tích lũy bằng `accumulator()` (không cần lock). Khi các nhánh hoàn tất, `combiner()` được gọi nhiều lần theo cây nhị phân để hợp nhất thành một kết quả duy nhất trước khi qua `finisher()`.
 
-**3. [Đa Luồng] Tôi viết một Custom Collector. Tôi không hề viết hàm Combiner (hoặc để nó quăng lỗi Unsupported). Code của tôi chạy trơn tru. Nhưng đến 1 ngày code nổ tung đứt gãy. Tại sao?**
-- **Mục đích:** Nhấn mạnh nguy cơ của việc bỏ quên Combiner.
-- **Giải thích / Trả lời:** Chắc chắn đồng nghiệp của bạn vừa đổi từ `stream()` sang `parallelStream()`. Trên luồng đơn, hàm Combiner vĩnh viễn không bị gọi nên bạn chạy mượt mà. Đa luồng bật lên, hệ thống chia nhỏ mảng và cầu cứu Combiner để ráp tụi nó lại. Nếu bạn không implement nó đàng hoàng, Stream Đa Luồng của bạn sẽ sụp đổ hoàn toàn.
+---
 
-**4. [Hiệu Năng] Tôi xài Custom Collector và gắn cờ `CONCURRENT`. Thế là chỉ có 1 cái Túi (Supplier) được tạo ra chia sẻ chung cho mọi Thread. Có gì sai sót không?**
-- **Mục đích:** Thread-safety nâng cao.
-- **Giải thích / Trả lời:** Bạn sẽ GÂY RA RÒ RỈ DỮ LIỆU NGHIÊM TRỌNG nếu cái Túi (Supplier) của bạn chỉ là `ArrayList` bình thường. Cờ `CONCURRENT` yêu cầu JVM không tạo nhiều túi riêng, mà Đâm Đồng Thời nhiều Accumulator vào cùng 1 Túi. Để dùng được cờ này, Cấu trúc dữ liệu Túi bắt buộc phải là loại Thread-Safe (Ví dụ: `ConcurrentHashMap`). Nếu không, mất dữ liệu (Race Condition) là chuyện hiển nhiên.
+## 6. Time & Space Complexity
 
-## 7. Exercises
+- **Time Complexity:** `O(N)` nếu `accumulator()` và `combiner()` không làm các thao tác đắt đỏ như sao chép lại toàn bộ mảng lớn bên trong `combiner`. (Lưu ý: với cấu trúc mảng `ArrayList`, `left.addAll(right)` trong `combiner` chỉ sao chép phần tử ở cấp độ cây hợp nhất nên vẫn đạt hiệu năng rất tốt).
+- **Space Complexity:** Có thể tối ưu bằng cách dự trù sức chứa ban đầu trong `supplier()` (ví dụ `() -> new ArrayList<>(10_000)`) để giảm số lần cấp phát lại mảng khi biết trước quy mô dữ liệu.
 
-- **Basic 1:** Dùng `Collector.of()` chế tạo 1 Collector có chức năng y hệt hàm `joining()`. (Supplier: `StringBuilder::new`, Accumulator: `StringBuilder::append`, Finisher: `StringBuilder::toString`). Đừng quên `Combiner`.
-- **Implementation (Khó):** Đề bài: "Từ 1 Danh sách các Sinh viên, tôi muốn Gom nhóm chúng vào Set, ĐỒNG THỜI tôi muốn biết TỔNG SỐ HỌC PHÍ của tất cả chúng nó". Nếu dùng API có sẵn, bạn chỉ có thể trả ra cái Set, chả biết nhét Tổng học phí vào đâu. Hãy tự thiết kế 1 Class `ResultPack { Set<Student> set; long totalFee; }`. Sau đó viết Custom Collector để tại cái `Accumulator`, mỗi khi Add vào Set, tiện tay cộng dồn học phí luôn. Trả ra 1 đối tượng `ResultPack` duy nhất!
-- **Research:** Khám phá mã nguồn của Java JDK. Nhấn Ctrl+Click vào chữ `.toList()` trong hàm `Collectors.toList()`. Nhìn xem các kỹ sư của Java đã gọi 4 cái bánh răng Supplier, Accumulator... như thế nào để tạo ra nó.
+---
 
-## 8. References & Cross References
+## 7. Interview Questions
+
+**1. [Kiến trúc] Giải thích ý nghĩa 3 tham số generic `<T, A, R>` trong `Collector<T, A, R>`. Tại sao cần tách `A` (Accumulator) và `R` (Result)?**
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về thiết kế trừu tượng của Mutable Reduction.
+- **Giải thích / Trả lời:** `T` là kiểu phần tử đầu vào, `A` là kiểu bộ chứa trung gian khả biến (mutable buffer) dùng để tích lũy hiệu quả, còn `R` là kiểu kết quả cuối cùng trả cho người dùng. Phải tách `A` và `R` vì cấu trúc tối ưu để ghi dữ liệu thường khác với cấu trúc an toàn/bất biến cần trả ra — ví dụ `Collectors.joining()` dùng `A = StringBuilder` để append trong `O(N)` nhưng trả về `R = String` (immutable) thông qua hàm `finisher()`.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ rằng `A` và `R` bắt buộc phải cùng một kiểu dữ liệu.
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới việc JDK dùng kiểu `Collector.of` với wildcard nội bộ hoặc ẩn kiểu `A` thành `?` (`Collector<String, ?, String>`) trong chữ ký public API để giấu chi tiết cài đặt bộ đệm bên trong.
+
+**2. [Mã nguồn] Cờ `Characteristics.IDENTITY_FINISH` có tác dụng gì và nếu gắn nhầm khi `A != R` thì chuyện gì xảy ra?**
+- **Mục đích của câu hỏi:** Đánh giá kiến thức sâu về tối ưu hóa runtime và bẫy ép kiểu trong `Collector`.
+- **Giải thích / Trả lời:** `IDENTITY_FINISH` báo cho `Stream.collect()` biết rằng đối tượng `A` có thể ép kiểu trực tiếp thành `R` mà không cần gọi hàm `finisher()`. Khi đó `Stream` bỏ qua bước chuyển đổi cuối để tiết kiệm chi phí gọi hàm. Nếu gắn nhầm `IDENTITY_FINISH` trong khi `A` không phải subtype của `R` (ví dụ `A` là `ArrayList` còn `R` là `ImmutableList`), chương trình sẽ văng `ClassCastException` ngay tại runtime khi trả kết quả!
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `IDENTITY_FINISH` bắt buộc `A` phải là kiểu bất biến.
+- **Điểm cộng (Bonus / How to impress):** Liên hệ tới `Collectors.toList()`: `toList()` có cờ `IDENTITY_FINISH` (trả thẳng `ArrayList`), còn `Collectors.toUnmodifiableList()` **không** có cờ này vì `finisher` cần chuyển đổi `ArrayList` sang `List.of(list.toArray())`.
+
+**3. [Concurrency] Chuyện gì xảy ra nếu viết một Custom Collector nhưng bỏ trống `combiner` (ném `UnsupportedOperationException`)?**
+- **Mục đích của câu hỏi:** Kiểm tra khả năng lường trước rủi ro khi code chuyển từ tuần tự sang song song.
+- **Giải thích / Trả lời:** Trên `stream()` tuần tự, `combiner()` không được gọi nên code vẫn chạy bình thường và lỗi bị che giấu. Ngay khi người dùng hoặc code gọi hàm chuyển sang `parallelStream()`, `ForkJoinPool` sẽ gọi `combiner()` để hợp nhất kết quả từ các luồng worker và chương trình sẽ crash với `UnsupportedOperationException`.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `combiner()` luôn được gọi ngay cả trên stream đơn luồng, hoặc nghĩ rằng chỉ cần viết cho xong `stream()` tuần tự là đủ.
+- **Điểm cộng (Bonus / How to impress):** Giải thích trường hợp ngoại lệ duy nhất mà `combiner()` không được gọi ngay cả khi chạy song song: khi Collector khai báo cờ `Characteristics.CONCURRENT` (và nguồn dữ liệu `UNORDERED` hoặc collector cũng `UNORDERED`), tất cả worker cùng đẩy thẳng vào một accumulator thread-safe duy nhất.
+
+**4. [Concurrency] Khi gắn cờ `Characteristics.CONCURRENT`, tại sao dùng `ArrayList` làm `supplier()` lại gây hỏng dữ liệu?**
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức thread-safety trong thiết kế Collector.
+- **Giải thích / Trả lời:** Cờ `CONCURRENT` yêu cầu `Stream` chỉ gọi `supplier()` một lần và cho nhiều luồng gọi `accumulator()` đồng thời vào **cùng một đối tượng `A`**. `ArrayList` không thread-safe: khi nhiều luồng gọi `list.add()` cùng lúc sẽ dẫn tới mất phần tử, ghi đè chỉ mục `size++`, hoặc ném `ArrayIndexOutOfBoundsException`. Muốn dùng `CONCURRENT`, `A` bắt buộc phải thread-safe (như `ConcurrentHashMap` trong `Collectors.groupingByConcurrent`).
+- **Sai lầm hay gặp (Điểm trừ):** Gắn cờ `CONCURRENT` với suy nghĩ rằng "cờ này sẽ tự động bảo vệ thread-safety cho Collector của tôi".
+- **Điểm cộng (Bonus / How to impress):** Giải thích điều kiện đủ để `CONCURRENT` thực sự chạy đồng thời trên tập dữ liệu có thứ tự (như `List`): phải gắn kèm cả cờ `Characteristics.UNORDERED`, nếu không JDK vẫn xử lý tuần tự để giữ encounter order.
+
+**5. [Modern Java] Khi nào nên tự viết Custom `Collector` và khi nào nên dùng `Gatherer` (Java 24/25 LTS)?**
+- **Mục đích của câu hỏi:** Đánh giá năng lực chọn đúng điểm mở rộng trong Stream API hiện đại.
+- **Giải thích / Trả lời:** Chọn **Custom `Collector`** khi mục tiêu là bước **kết thúc** để thu gọn toàn bộ luồng dữ liệu thành một giá trị hoặc cấu trúc dữ liệu tổng kết cuối cùng (ví dụ custom `Map`, thư viện Guava/Vavr collection, hoặc đối tượng thống kê đa trường). Chọn **`Gatherer` (JEP 485)** khi muốn tạo một **thao tác trung gian** có thể tái sử dụng giữa đường ống, tiếp tục chain `.filter()`, `.map()`, `.limit()` phía sau, hoặc cần hỗ trợ short-circuiting trên stream vô hạn (như sliding window, deduplicate theo key).
+- **Sai lầm hay gặp (Điểm trừ):** Viết một Custom `Collector` trả về `List` rồi lại gọi `.stream()` lần nữa để nối chuỗi xử lý tiếp theo, phá vỡ tính lazy một lượt của pipeline.
+- **Điểm cộng (Bonus / How to impress):** Nêu ví dụ cụ thể: bài toán "distinct theo thuộc tính `User::email` nhưng giữ tính lazy để dùng chung với `.limit(5)` trên 1 triệu record" trước đây gần như không thể làm sạch bằng `Collector`, nhưng làm rất gọn bằng `Gatherer`.
+
+---
+
+## 8. Exercises
+
+- **Basic:** Dùng `Collector.of()` xây dựng một Collector mô phỏng `Collectors.joining(", ")` (dùng `StringJoiner` làm accumulator `A` với delimiter `", "` để xử lý chính xác ở cả chế độ song song!).
+- **Implementation:** Tạo lớp `Student(String name, long fee)` và `record TuitionSummary(Set<String> studentNames, long totalFee) {}`. Tự viết một `Collector<Student, ?, TuitionSummary>` để trong **một lần duyệt duy nhất** vừa thu thập tên vào `Set<String>` vừa cộng dồn tổng học phí `totalFee`, đảm bảo hoạt động chính xác trên cả `stream()` và `parallelStream()`.
+- **Research (JDK Source):** Xem mã nguồn cài đặt của `Collectors.toList()` và `Collectors.groupingByConcurrent()` trong OpenJDK để quan sát cách tác giả kết hợp `CollectorImpl` với các cờ `Characteristics`.
+
+---
+
+## 9. References & Cross References
+
 - **See Also:** [116-Collectors.md](116-Collectors.md), [119-Parallel-Streams.md](119-Parallel-Streams.md).
 - **Prerequisites:** [116-Collectors.md](116-Collectors.md).
-- **Official Documentation:** [Interface Collector (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/stream/Collector.html).
+- **Official Documentation:**
+  - [Interface Collector (Oracle JDK 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Collector.html)
+  - [JEP 485: Stream Gatherers](https://openjdk.org/jeps/485)

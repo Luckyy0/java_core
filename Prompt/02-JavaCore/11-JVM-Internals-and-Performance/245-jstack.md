@@ -123,5 +123,5 @@ Không cần phân tích mệt mỏi, `jstack` chỉ thẳng tên thủ phạm.
 ---
 
 ## 7. References & Cross References
-- **See Also**: [203-Deadlock.md](203-Deadlock.md), [165-Thread-Lifecycle.md](165-Thread-Lifecycle.md), [244-jcmd.md](244-jcmd.md)
+- **See Also**: [203-Deadlock.md](../10-Concurrency-Multithreading/203-Deadlock.md), [165-Thread-Lifecycle.md](../10-Concurrency-Multithreading/165-Thread-Lifecycle.md), [244-jcmd.md](244-jcmd.md)
 - **Tools**: `top -H -p`, `fastthread.io` (Web tool để analyze file jstack cực hay).

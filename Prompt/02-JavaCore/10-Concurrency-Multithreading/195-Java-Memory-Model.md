@@ -4,7 +4,7 @@ Prerequisites:
   - Hiểu biết về Kiến trúc Máy tính (CPU Cache L1/L2/L3)
 Estimated Reading Time: 35 min
 Estimated Practice Time: 0 min (Thuần lý thuyết lõi)
-Interview Frequency: Medium (Tuyệt kỹ phân loại Kỹ sư Senior và Kỹ sư thường)
+Interview Frequency: Medium (Kiến thức chuyên sâu phân loại Kỹ sư Senior)
 Production Importance: High (Quy tắc cơ bản giải thích nguyên nhân gây ra các lỗi Concurrency)
 Java Version:
   - JSR-133 (Java 5+)

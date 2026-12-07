@@ -143,4 +143,4 @@ if (lock1.tryLock(100, TimeUnit.MILLISECONDS)) {
 ## 8. References & Cross References
 - **See Also:** [179-Intrinsic-Locks.md](179-Intrinsic-Locks.md), [181-ReentrantLock.md](181-ReentrantLock.md).
 - **Prerequisites:** Thread Dump.
-- **Official Documentation:** [Troubleshooting Deadlocks (Oracle)](https://docs.oracle.com/javase/8/docs/technotes/guides/troubleshoot/tooldescr014.html).
+- **Official Documentation:** [Troubleshooting Deadlocks (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jstack.html).

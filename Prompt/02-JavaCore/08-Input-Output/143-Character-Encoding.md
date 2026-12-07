@@ -5,95 +5,142 @@ Prerequisites:
   - 127-Writer
 Estimated Reading Time: 35 min
 Estimated Practice Time: 15 min
-Interview Frequency: High (Cực kỳ hay hỏi về lỗi bể Font Tiếng Việt và Emojis)
-Production Importance: High (Nguyên nhân của 99% lỗi hiển thị Giao diện Người dùng)
+Interview Frequency: High (Trọng tâm Unicode vs UTF-8/UTF-16, char 16-bit, Surrogate Pairs và Compact Strings)
+Production Importance: High (Nguyên nhân hàng đầu của lỗi font tiếng Việt Mojibake và cắt sai Emoji)
 Java Version:
-  - Java 1.0 (Unicode Gốc 16-bit)
-  - Java 9 (Compact Strings)
+  - Java 1.0+ (Kiểu char 16-bit / UTF-16)
+  - Java 9+ (Compact Strings JEP 254)
+  - Java 18+ (UTF-8 làm Charset mặc định JEP 400)
 ```
 
-# 143 - Mã Hóa Ký Tự & Cú Lừa Lịch Sử Của Lớp String (Character Encoding) (Bản Bách Khoa Toàn Thư)
+# 143 - Mã hóa ký tự (`Character Encoding`), Unicode và `String` trong Java
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Bạn có biết tại sao một cái Icon Cười (Emoji `😀`) lại có thể làm sập (Crash) vô số Hệ thống phần mềm Cũ trên Thế giới không? Tại sao `String.length()` của 1 cái Emoji Cười lại trả về kết quả là `2` chứ không phải là `1`?
-Lịch sử Java mang trong mình một Nỗi Đau Hứa Hẹn sai lầm về kiểu `char`.
-Kết thúc bài học, bạn sẽ phân biệt rõ ràng giữa Bảng Mã Unicode và Cách Viết Mã (UTF-8, UTF-16). Bạn sẽ giải mã được tại sao Tiếng Việt hay bị bể Font thành Ký tự Hành Tinh (Mojibake), và hiểu thuật toán siêu nén RAM (Compact Strings) giải cứu thế giới của Java 9.
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. Lịch Sử Bảng Mã (Từ ASCII Tới Hỗn Mang Unicode)
+Tại sao biểu thức `"😀".length()` trong Java lại trả về **`2`** thay vì `1`? Tại sao cắt chuỗi tiếng Việt hoặc Emoji bằng `substring(0, 1)` đôi khi làm xuất hiện ký tự lỗi `` `?` ``? Và làm thế nào Java 9 giảm gần một nửa bộ nhớ Heap cho các chuỗi ASCII?
 
-Máy tính CHỈ HIỂU SỐ 0 và 1 (Mã Nhị phân - Byte). Nó Không biết chữ 'A' là cái gì!
-Con người lập ra **Bảng Chữ Cái (Bảng Mã)** để Gán mỗi Ký Tự Ứng Với 1 Con Số.
+Sau bài học này, bạn sẽ nắm vững:
+- Sự khác biệt cốt lõi giữa **Bảng mã trừu tượng (Unicode Code Point)** và **Định dạng mã hóa byte (Character Encoding: UTF-8, UTF-16, UTF-32)**.
+- Thiết kế lịch sử của kiểu `char` 16-bit trong Java và cơ chế **Surrogate Pairs** cho ký tự ngoài mặt phẳng cơ bản (như Emoji).
+- Cách đếm và cắt chuỗi an toàn theo Code Point thay vì `char`.
+- Kiến trúc **Compact Strings (JEP 254 — Java 9+)** thay `char[]` bằng `byte[]` kèm cờ `coder`.
 
-1. **ASCII:** Ra đời ở Mỹ. Bảng mã 7-bit (128 ký tự). Đủ chứa Chữ cái tiếng Anh A-Z, số 0-9 và vài Ký hiệu. (Chữ 'A' có mã số 65).
-2. **Kỷ nguyên Mù Loà:** Các nước khác (Nga, Tàu, Việt) tự chế Bảng mã Riêng (VD: ISO-8859-1, VNI, TCVN3). File gửi từ Việt Nam sang máy Mỹ đọc sẽ bị Bể Nát Bét do sai Hệ Ánh Xạ. Hiện tượng này gọi là Mojibake.
-3. **Chúa Tể Unicode:** Tổ chức Thế giới quyết định Gộp tất cả Chữ Cái trên Quả Đất (Và cả Emoji Hành Tinh) vào CHUNG 1 BẢNG MÃ DUY NHẤT có tên là Unicode. Mỗi chữ có 1 Tọa Độ (Code Point) ví dụ `U+0041` là chữ 'A', `U+1F600` là Emoji `😀`. Sức chứa lên tới Hơn 1 Triệu chữ cái.
+---
 
-## 3. Bản Án Thế Kỷ Của Java (Kiểu `char` 16-bit)
+## 2. Phân biệt Bảng mã (Character Set / Unicode) và Mã hóa (Encoding)
 
-Năm 1995, khi Java ra đời, Bảng mã Unicode lúc đó Mới Chỉ Có Hơn 65,000 Chữ Cái.
-Nhóm phát triển Java đã ra quyết định tự tin: *"Ok, Chúng ta sẽ cấp cho biến `char` kích thước 16-bit (2 Byte) Không Dấu. 16-bit chứa tối đa 65,535 ký tự, QUÁ ĐỦ ĐỂ CHỨA TOÀN BỘ CHỮ CÁI UNICODE RỒI!"*.
+Máy tính chỉ lưu trữ các dãy byte (`0` và `1`). Để biểu diễn văn bản, ta cần hai tầng quy ước tách biệt:
 
-**Và Thế Là Java Đã Sai Hoàn Toàn!**
-Vài năm sau, Unicode bùng nổ vượt con số 65,535 (Đạt Hơn 1 Triệu ký tự ở Hàng Mở Rộng, chứa Emoji, Tiếng Trung Quốc hiếm).
-Cái biến `char` 16-bit nhỏ bé của Java (Vốn dĩ được định hình là chứa Đủ Mọi Ký Tự Trên Đời) BỊ VỠ TRẬN! Nó không đủ sức nuốt trôi cái Emoji có mã Vượt Qua con số 65535!
+1. **Tầng gán mã số (Unicode Code Point):** Hiệp hội Unicode cấp cho mỗi ký tự trên thế giới một mã số định danh duy nhất (viết dạng `U+XXXX`), ví dụ:
+   - `'A'` -> `U+0041`
+   - `'V'`, `'ệ'` -> `'ệ'` là `U+1EC7`
+   - Emoji `'😀'` -> `U+1F600` (lớn hơn giới hạn $65\,535$ của 16-bit!).
+2. **Tầng mã hóa xuống dãy byte (Encoding — UTF-8, UTF-16, UTF-32):** Quy tắc chuyển đổi con số Code Point thành byte để lưu xuống đĩa hoặc truyền qua mạng:
+   - **UTF-8:** Mã hóa độ dài thay đổi (1–4 byte). Ký tự ASCII tốn đúng **1 byte** (tương thích ngược hoàn toàn với ASCII), ký tự tiếng Việt có dấu thường tốn 2–3 byte, Emoji tốn 4 byte. **Chuẩn bắt buộc của Web, JSON và REST API.**
+   - **UTF-16:** Dùng đơn vị 16-bit (2 byte). Các ký tự phổ thông nằm trong vùng BMP (`U+0000..U+FFFF`) tốn 2 byte; các ký tự mở rộng (`U+10000..U+10FFFF` như Emoji) cần 4 byte.
+   - **UTF-32:** Cố định 4 byte cho mọi ký tự — lãng phí bộ nhớ nên hiếm dùng cho lưu trữ/truyền tải.
 
-**Thuốc Giải Đau Đớn (Surrogate Pairs - Cặp Ghép):**
-Để chứa 1 Cái Cười `😀` (Mã số quá to), Java bắt buộc phải CHÉM CÁI EMOJI ĐÓ RA LÀM 2 MẢNH. Mỗi Mảnh nhét vừa vào 1 biến `char`. Kỹ thuật này gọi là Cặp Ghép (Surrogate Pair).
-👉 Đó là lý do Nếu Bạn gọi `"😀".length()`: Java sẽ báo Chuỗi Dài Bằng `2`! (Vì nó chứa 2 cục `char` lấp ghép lại). Cú lừa Vĩ Đại của Lớp String!
+**Hiện tượng lỗi font (Mojibake):** Xảy ra khi chuỗi byte được **mã hóa bằng một chuẩn** (ví dụ `UTF-8`), nhưng phía đọc lại **giải mã nhầm bằng chuẩn khác** (ví dụ `ISO-8859-1` hoặc `Windows-1252`), khiến hai hoặc ba byte tiếng Việt bị tách nhầm thành các ký tự Latin lạ.
 
-## 4. Cách Mã Hóa Thực Tế (Encoding UTF-8 vs UTF-16)
+---
 
-Dù Unicode cấp mã số cho mọi Chữ Cái. Nhưng lúc Lưu Ra Ổ Cứng hay Bơm Qua Mạng (Kéo Data Ghi File), ta phải dùng Cách Thức Đóng Gói Nhị Phân Nào?
+## 3. Thiết kế `char` 16-bit của Java và Surrogate Pairs
 
-1. **UTF-32:** Ngu ngốc nhất. Bất chấp Chữ Ngắn hay Emoji, Cứ Xả Đều Đặn Tròn 4 Byte ra Đĩa. Lưu file Tiếng Anh bị Phình Gấp 4 Lần dung lượng. KHÔNG AI DÙNG để Lưu Đĩa.
-2. **UTF-16:** Mã Hóa Mở Rộng Của Java (Trước Java 9). Nếu là Chữ Thường (Dưới 65535), nó Ghi 2 Byte. Nếu là Emoji, nó Xả 4 Byte (Surrogate Pair).
-3. **UTF-8 (Chúa Tể Web):** Vị Vua Của Sự Tiết Kiệm (Variable-Length).
-   - Chữ Tiếng Anh (ASCII): Ép nhỏ xả ĐÚNG 1 BYTE Cực Kỳ Tiết Kiệm (Tương Thích Ngược Mượt Mà Lịch Sử Chạy Đẹp Kèm Mỹ Cũ Bảng Ký).
-   - Chữ Tiếng Việt/Nga: Xả 2 Byte - 3 Byte.
-   - Emoji Khó: Nở Ra 4 Byte.
-👉 **Luật Thiết Kế Bất Di Bất Dịch:** TẤT CẢ FILE LƯU TRÊN TRÁI ĐẤT NÀY VÀ GỬI LÊN WEB ĐỀU BẮT BUỘC DÙNG `UTF-8`. KỂ CẢ BẠN ĐANG DÙNG JAVA, LÚC GHI FILE CŨNG PHẢI ĐỔI THÀNH `UTF-8`!
+Năm 1995, Unicode mới chỉ dùng dải 16-bit (tối đa $65\,536$ ký tự), nên Java thiết kế kiểu nguyên thủy `char` có kích thước **16-bit không dấu (`0..65535`)** và quy định `String.length()` trả về **số lượng `char` (UTF-16 code units)** chứ không phải số ký tự nhìn thấy trên màn hình.
 
-## 5. Dấu Mốc Lịch Sử Java 9 (Compact Strings)
+Khi Unicode mở rộng vượt mốc $65\,535$ lên hơn 1,1 triệu điểm mã:
+- Những ký tự ngoài mặt phẳng cơ bản (Supplementary Characters, như Emoji `'😀' U+1F600`) phải tách thành **hai `char` ghép đôi (Surrogate Pair: High Surrogate + Low Surrogate)**.
+- Hệ quả thực tế rất dễ gây bug:
 
-Trước Java 9, Class `String` Trong Ruột của Nó Luôn Chứa 1 Cột Mảng Ký Tự `char[]` (UTF-16).
-Nghĩa là Bạn Có Viết Cái Mảng Tiếng Anh Nhẹ Tênh `"Hello"`. Java Cũng Gồng Nó Lên Nhét Béo Xưng Bằng Chữ 16-bit (Mỗi Phép Chiếm 2 Bytes RAM), Bỏ Dư Đoạn Đầu Số 0 Khung Rỗng Ngu Ngốc -> Lãng Phí 50% Heap Memory Toàn Thế Giới!
+```java
+String smile = "😀";
+System.out.println(smile.length());                         // In ra: 2 (sai nếu nghĩ là 1 ký tự!)
+System.out.println(smile.codePointCount(0, smile.length())); // In ra: 1 (đúng số Unicode Code Point)
 
-**Java 9 Compact Strings Sinh Ra Cứu Rỗi:**
-Oracle Xóa Sổ `char[]` Bên Trong `String`. Thay Bằng `byte[]`!
-Kèm Thêm Một Cờ Đánh Dấu (Coder Flag):
-- Nếu Chuỗi Chứa Toàn Ký Tự Latin-1 (Tiếng Anh Mực Nhỏ Mốc ASCII): Cờ Báo Nhỏ `(Coder = 0)`. Mỗi Chữ Chỉ Nằm Vào Khít Đẹp Đúng Tròn `1 Byte` Cực Kì Mỏng Manh Tiết Kiệm Nửa Đảo Không Gian RAM Khổng Lồ.
-- Nếu Có Lọt Bất Kỳ Chữ Tiếng Việt Nào Có Dấu Chèn Bị Dính Lọt Vô: Lập Tức Bật Cờ Phồng (Coder = 1). Java Trở Lại Dùng Mạch Kép Ghép Lưỡng Byte (2 Byte - UTF16 Tương Tự) Để Trợ Chứa Chấp Data Lớn Phình Dấu Đẹp Chuẩn Chỉnh Hơn!
+// NGUY HIỂM: Cắt nhầm giữa một cặp Surrogate Pair tạo ra chuỗi lỗi!
+String broken = smile.substring(0, 1); // Chỉ lấy 1 nửa High Surrogate vô nghĩa
+```
 
-## 6. Time & Space Complexity
-- Cấp Bậc Giải Thuật Của UTF-8 Giải Nén (Decode) Vào UTF-16 (Cho String Java Mới Hiểu) Tốn Khá Bộn `O(N)` CPU Xử Lý Dò Đoạn Code Mạch Chống Lỗi Ký Tự Hỏng (Replacement Ký Cục Hình Hỏi Dấu Đen Đầu ``). Time Này Phải Trả Cho Thư Viện IO Khi Ghi Text Xuyên Giao Mạng Ngôn Ngữ Khác.
-- Mảng Bộ Nhớ JVM Của Bản Java 9 Compact Trở Lên Vắt Kiệt Tới Từng Khúc 50% RAM Máy Chủ Tầng Tiết Kiệm Dọn Rác Giảm Sức Ép Quá Giỏi Giúp Game Java Bớt Sưng Bộ Nhớ Áp Đảo Trông Rõ Giành Giựt Với Mảng Ký Trống Không Có Nghĩa Lịch Sử.
+**Cách duyệt và thao tác an toàn với mọi Unicode Code Point:**
 
-## 7. Interview Questions
+```java
+String text = "Xin chào 😀";
+// Duyệt từng codePoint (int 32-bit) thay vì charAt(i)
+text.codePoints().forEach(cp -> {
+    String ch = Character.toString(cp); // Java 11+: chuyển thẳng code point thành String
+    System.out.println(ch + " -> U+" + Integer.toHexString(cp).toUpperCase());
+});
+```
 
-**1. [Kiến Trúc] Lỗi Font Tiếng Việt Bể Chữ Hình Ô Vuông Dấu Chấm Hỏi Khó Chịu (Mojibake) Có Cơ Chế Hình Thành Từ Đâu? Cách Khắc Phục Sinh Tử Trong Dự Án Web Cũ Bằng Java Servlet Thế Nào?**
-- **Mục đích:** Khảo Lý Thuyết Tách Gói Mạch Ký Encoding/Decoding Không Đồng Bộ Xuyên Nền.
-- **Giải thích / Trả lời:** Nó Sinh Ra Do Hiện Tượng **Râu Ông Nọ Cắm Cằm Bà Kia** Giữa Chuỗi Mã Hóa.
-Phía Server Bạn Dùng Bảng Mã UTF-8 Để Nặn Ra File Trang Web Cực Rõ (Chữ Mẹ Ví Dụ Bị Ép Dạt Ra Mảng Mã Nhị Là Lốc Byte: `C3 81`). Bạn Truyền Tới Trình Duyệt Hoặc Trạm Ổ Cứng Thư Máy Lấy Cũ Lại (Trình Chặn Nghĩ Rằng Đây Là Bảng Mã ISO-8859-1 Của Máy Tính Bàn Tầng Mỹ). Trình Duyệt Bốc Rãnh Kép `C3` Trả Trúng Chữ Của Nó Ra 1 Hình Ô Vuông Rác, Chữ `81` Ra Hình Bể Rác Chấm Hỏi! 
-Khắc Phục: Lập Trình Viên Phải Liên Tục Định Rõ Chuẩn Giao Ước Bằng Kênh (Header Tức Header HTTP Kèm Explicit Mã): `response.setContentType("text/html; charset=UTF-8");`. Đừng Bao Giờ Viết Hàm Trống Không Mà Kèm Mong Máy Đứa Nào Cũng Chung Phông Mạch Giải Nén Dịch.
+---
 
-**2. [Mã Nguồn] Biến Biểu `char` Trong Ngôn Ngữ Bậc Lập Trình Tự Do Hướng C Có 1 Byte Mà Sang Mảnh Đất Java Sao Lại Nhảy Chỉnh Bự Tròn Mập Lên 2 Byte (16-bit)? Nó Gấp Đôi Lợi Thế Gì Xưa Cũ?**
-- **Mục đích:** Cạm Bẫy Sàng Tranh Luận Lịch Sử Công Nghệ C++ Vs Java.
-- **Giải thích / Trả lời:** Ngôn Ngữ Gốc Tông (C/C++) Đi Theo Chuẩn ASCII (Mỹ Thuần Chủng 7bit 8bit Nhẹ Chèn Vừa Khít 1 Byte Nâng Kép).
-Thời Năm Ngàn 1995 Java Nhắm Mũi Bành Trướng Cả Vũ Trụ Tích Hợp Cho Quốc Tế Đa Châu (Nhật, Tàu Rộng Tiếng), Nên Quyết Theo Chân Bảng Đóng Mạch Unicode Trưởng Ban Đầu Ra Đời Sớm (UCS-2 Bịch To Đều 16-bit) -> 1 Char Tròn 2 Bytes Đủ Rinh Chứa Chữ Á Đông Dùng Cho Dễ. Lỗi Tiếc Sai Do Bùng Nổ Chữ Unicode Lỗ Dội Ngược Nhưng Cái Thiết Kế Bẩm Sinh Gắn Liền Máu Thịt Trọng Tâm API String Chậm Gỡ Hoài Tới Tận Bản Bức Lọc Cặn 9 Mới Quét Được Nhựa Thừa Bãi ASCII Của Máy!
+## 4. Cột mốc Java 9: Compact Strings (JEP 254)
 
-**3. [Thực Chiến] Tôi Đếm Rõ Cái Hàm In Đảo Biến Đo `System.out.println("Gấu Vĩ Đại 🐻".length());` Hiện Ra Kết Quả Là 12 Ký Tự Mặc Dù Tui Đếm Cả Khoảng Trắng Là Có 11 Ký Tự! Trái Mạch Logic Lập Khối Gây Ra Vụ Giả Tạo Tràn Con Đếm Lệch Ở Đâu Vô Hình Này Ra Vậy?**
-- **Mục đích:** Sửa Code Cứng Sốc Tình Đời Với Character Kéo Dài.
-- **Giải thích / Trả lời:** Cái Lừa Tình Cổ Điển Nhất Lịch Sử 16-Bit Của JVM API Length Code Trượt! Cái Hình Emoji 🐻 Thuộc Tầng Mặt Vượt Trội Astral Plane Gắn Trên Két Khung Unicode (U+1F43B Dài Phình Kéo Bự Max Khung Số Lẻ Vượt 65535 Của Chuẩn Char). Máy Ảo Sẽ Chia Bẻ Mảnh Bức Cưa Thảm Con Gấu Rớt Vào Khớp Ghép 2 Lần Của Java Surrogate Lồng Chèn Băng Đôi Character Lên Lưng. Thế Nên Lỗi Đếm Hiện Ra Đứt Cụt Gấp Tăng Lên: `length() = Khúc Mảng Char`. Đừng Kêu Code Ngu! Dùng Cái Khác Bù Vào Đỉnh Cao Hơn Kế Toán Hủy Diệt Code Lọc Sai Số Dài Này Bằng Cửa Lệnh Tiên Phong: `str.codePointCount(0, str.length())` Đếm Ký Tự Theo Mắt Người Nhìn Không Thể Trượt Phát Nào Kể Cả Tảng Emoji.
+Trước Java 9, bên trong `java.lang.String` luôn lưu một mảng `private final char value[]`. Với chuỗi thuần tiếng Anh như `"configuration-key"`, mỗi ký tự ASCII chỉ dùng byte thấp và lãng phí hoàn toàn byte cao toàn số `0` — gây lãng phí ~50% bộ nhớ chuỗi trên JVM Heap.
 
-## 8. Exercises
+Từ **Java 9 (JEP 254 — Compact Strings)**, JDK thay đổi cấu trúc nội bộ của `String`:
 
-- **Mojibake Kẻ Lừa Đảo Ánh Nhìn Đẹp:**
-  1. Tạo Ra Text Dưới Ổ Đĩa Tên `Target.txt` Có Chứa Cụm `"Tiếng Việt Dấu Rất Hay"`. (Giữ Bảng Encode Save As Bằng UTF-8 Đang Dùng Mực In Lên Notepad).
-  2. Bật Chương Trình Java Tạo Đánh Dấu Lên `InputStreamReader` Bọc Gọi Tên Bảng Lệch Cổ Đại `StandardCharsets.ISO_8859_1`.
-  3. Kéo Nước In Từng Lát Dòng In Chữ System Lên Tivi Thấy Sự Điên Rồ Sụp Đổ Font Bằng Ma Trận Ngoại Nhân Trúng Máy Hành Tinh Kéo Tới Dây Nhợ Trượt Vỡ Đứt Sâu Tận Tủy Của Trái Nổi Giận Phá Đáy Rắc Rối Đời Thật Trọn Trình Sinh Ra Giữa Máy Khác Nhau Mép! 
-  4. Đổi Trả `StandardCharsets.UTF_8` Vào Cục Lệnh Nằm Của Nhịp Trên Và Hoàn Chỉnh Vị Kỷ Dịch Nhả Font Ngọt Trơn Đẹp Đẽ!
+```java
+// Lưu trữ nội bộ bên trong java.lang.String từ Java 9+ (khái niệm)
+private final byte[] value;
+private final byte coder; // LATIN1 (0) hoặc UTF16 (1)
+```
 
-## 9. References & Cross References
-- **See Also:** [126-Reader.md](126-Reader.md), [144-Charset.md](144-Charset.md).
-- **Prerequisites:** [124-InputStream.md](124-InputStream.md), Mở Hiểu Tầm Gấp Giới Thiết Kế Chữ API Xưa Của Lịch Đạo Core String Xa Xưa.
-- **Official Documentation:** [Character Encodings in Java (Oracle)](https://docs.oracle.com/javase/tutorial/i18n/text/index.html).
+- Nếu chuỗi chỉ chứa ký tự trong bảng **ISO-8859-1 / Latin-1 (`0x00..0xFF`)**: đặt `coder = LATIN1`, mỗi ký tự chỉ chiếm **1 byte** trong `byte[] value` — tiết kiệm ~50% RAM cho phần lớn key, URL, JSON field name, và log tiếng Anh.
+- Nếu chuỗi chứa bất kỳ ký tự nào vượt `0xFF` (như tiếng Việt có dấu `'ệ'`, chữ Nhật, Emoji): JVM tự động đặt `coder = UTF16` và lưu dạng **2 byte/code unit** cho chuỗi đó.
+- Thay đổi này hoàn toàn minh bạch với API công khai, giảm đáng kể áp lực Garbage Collector trong thực tế.
+
+---
+
+## 5. Câu hỏi phỏng vấn (Interview Questions)
+
+### Câu hỏi 1: Hiện tượng chữ tiếng Việt biến thành chuỗi ký tự lạ (Mojibake) hình thành như thế nào và làm sao ngăn chặn triệt để?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về vòng đời encode/decode giữa ứng dụng Java, HTTP, Database và hệ điều hành.
+- **Giải thích / Trả lời:** Mojibake xảy ra do **lệch bộ mã hóa giữa bên ghi và bên đọc** (encode bằng Charset A nhưng decode bằng Charset B). Ví dụ chuỗi `"Tiếng"` được chuyển thành byte bằng `UTF-8` (chữ `'ế'` thành 3 byte `E1 BA BF`), nhưng phía đọc (trình duyệt thiếu `charset=UTF-8`, hoặc `FileReader` trên JDK <= 17 chạy trên Windows dùng `Windows-1252`, hoặc kết nối JDBC thiếu UTF-8) lại giải mã từng byte đó theo bảng 1-byte `ISO-8859-1`/`Cp1252`, biến 1 ký tự Việt thành 3 ký tự lạ. Cách trị triệt để: thống nhất một chuẩn **`StandardCharsets.UTF_8`** xuyên suốt từ nguồn tệp/I/O, header HTTP `Content-Type: ...; charset=UTF-8`, cấu hình JDBC/DB (`utf8mb4`), và từ Java 18+ JDK cũng mặc định `UTF-8` (JEP 400).
+- **Sai lầm hay gặp (Điểm trừ):** Dùng mẹo vá tạm `new String(str.getBytes(ISO_8859_1), UTF_8)` một cách mù quáng (nếu dữ liệu gốc đã từng bị giải mã qua `REPLACE` thành ký tự `?` hoặc `\uFFFD` thì dữ liệu gốc đã mất vĩnh viễn không thể khôi phục!).
+- **Điểm cộng:** Giải thích rõ khi byte lỗi đã bị chuyển thành ký tự thay thế `'?'` (0x3F) hay `'\uFFFD'`, thông tin bit ban đầu đã bị phá hủy không thể đảo ngược.
+
+### Câu hỏi 2: Tại sao `"😀".length()` bằng `2` trong Java và cách cắt hoặc giới hạn độ dài chuỗi (như kiểm tra `maxLength = 10` ký tự cho bình luận) thế nào cho đúng?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức thực chiến về UTF-16 `char`, Surrogate Pairs và xử lý ký tự đa ngôn ngữ/Emoji.
+- **Giải thích / Trả lời:** Kiểu `char` và `String.length()` của Java đo theo đơn vị **UTF-16 code unit (16-bit)** chứ không phải ký tự Unicode (Code Point). Ký tự ngoài vùng BMP (`> U+FFFF`) như Emoji `😀` (`U+1F600`) được biểu diễn bằng một cặp Surrogate (2 `char`), nên `length()` trả về `2`. Nếu cắt bằng `str.substring(0, max)` tại ranh giới giữa High Surrogate và Low Surrogate sẽ tạo ra một ký tự hỏng không hợp lệ (invalid UTF-16) có thể làm lỗi parser XML/JSON hoặc database. Cách đúng để đếm là `str.codePointCount(0, str.length())`, và khi cắt phải dùng `str.offsetByCodePoints(0, maxCodePoints)`!
+- **Sai lầm hay gặp (Điểm trừ):** Chỉ nhớ dùng `codePointCount` để đếm, nhưng lúc cắt vẫn gọi `substring(0, max)` (vẫn có nguy cơ chém đôi Emoji!).
+- **Điểm cộng:** Biết giới thiệu thêm khái niệm **Grapheme Cluster** (ví dụ cờ quốc gia, Emoji gia đình ghép bởi ZWJ `\u200D`, hoặc chữ `'á'` viết dạng tổ hợp NFD gồm `'a'` + dấu sắc `'\u0301'` gồm 2 code point — Java 20+ hỗ trợ `BreakIterator.getCharacterInstance()` hoặc regex `\X` trong `Pattern` để đếm đúng "ký tự mắt người nhìn thấy"!).
+
+### Câu hỏi 3: Kiến trúc `Compact Strings` từ Java 9 thay đổi gì bên trong `java.lang.String` và liệu điều đó có làm `String` dùng UTF-8 bên trong không?
+- **Mục đích của câu hỏi:** Phá bỏ ngộ nhận phổ biến về Compact Strings (rất nhiều ứng viên nhầm Latin-1 với UTF-8!).
+- **Giải thích / Trả lời:** Từ Java 9 (JEP 254), `String` đổi mảng lưu trữ từ `char[]` sang `byte[]` kèm 1 byte cờ `coder`. Nếu toàn bộ ký tự nằm trong dải Latin-1 (`0..255`), `coder = LATIN1` (1 byte/ký tự); nếu có dù chỉ 1 ký tự `> 255` (ví dụ tiếng Việt hoặc Emoji), toàn bộ chuỗi dùng `coder = UTF16` (2 byte/code unit). Lưu ý: **Compact Strings dùng `LATIN1` và `UTF16`, KHÔNG phải UTF-8!** Lý do Java giữ `LATIN1`/`UTF16` cố định độ rộng code unit thay vì UTF-8 là để giữ thao tác `charAt(i)` đạt độ phức tạp **$O(1)$** (truy cập thẳng `value[i]` hoặc `2*i`), trong khi UTF-8 có độ dài thay đổi 1–4 byte không thể truy cập ngẫu nhiên theo chỉ số `charAt(i)` trong $O(1)$.
+- **Sai lầm hay gặp (Điểm trừ):** Khẳng định Java 9 chuyển nội bộ `String` sang lưu bằng UTF-8.
+- **Điểm cộng:** Giải thích chính xác lý do **duy trì `charAt(i)` $O(1)$** khiến JDK chọn cặp `LATIN1`/`UTF16` thay vì UTF-8!
+
+### Câu hỏi 4: Tại sao một cột `VARCHAR(10)` trong cơ sở dữ liệu đôi khi nhận được chuỗi Java có `str.length() == 8` nhưng lại báo lỗi vượt độ dài, hoặc lưu được `"😀"` nhưng mất dấu tiếng Việt tùy collation?
+- **Mục đích của câu hỏi:** Liên kết kiến thức Unicode/UTF-8 giữa tầng Java và tầng Database (`utf8` vs `utf8mb4` trong MySQL/MariaDB, byte vs char length).
+- **Giải thích / Trả lời:** Có hai nguyên nhân kinh điển: (1) Nếu cột DB định nghĩa theo **số byte** (ví dụ `VARCHAR2(10 BYTE)` trong Oracle) chứ không phải số ký tự, 8 chữ tiếng Việt UTF-8 có thể chiếm tới 16–24 byte và bị từ chối; (2) Trong MySQL cổ điển, charset tên là `utf8` (thực chất là `utf8mb3`) chỉ hỗ trợ tối đa 3 byte/ký tự (vùng BMP), nên mọi Emoji 4 byte (UTF-8) hoặc Surrogate Pair đều bị ném lỗi khi chèn — bắt buộc phải dùng **`utf8mb4`** mới hỗ trợ đầy đủ 4 byte Unicode.
+- **Sai lầm hay gặp (Điểm trừ):** Chỉ nghĩ đến độ dài `String.length()` trong Java mà không phân biệt `BYTE` vs `CHAR` hay `utf8` (3-byte) vs `utf8mb4` (4-byte).
+- **Điểm cộng:** Phân biệt chuẩn `utf8mb4` so với `utf8mb3` và biết chuẩn hóa chuỗi tiếng Việt tổ hợp vs dựng sẵn bằng `java.text.Normalizer` (`Form.NFC`) khi so sánh/tìm kiếm chuỗi.
+
+### Câu hỏi 5: Tại sao hai chuỗi `"á"` nhìn trên màn hình giống hệt nhau nhưng `"á".equals(...)` đôi khi trả về `false`? Cách xử lý là gì?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức thực tế về Unicode Normalization (NFC vs NFD — rất hay gặp với bộ gõ macOS / tên tệp tiếng Việt).
+- **Giải thích / Trả lời:** Trong Unicode, ký tự có dấu tiếng Việt như `'á'` có hai cách biểu diễn hợp lệ:
+  - **Dựng sẵn (NFC - Precomposed):** 1 code point duy nhất `U+00E1` (`length() == 1`).
+  - **Tổ hợp (NFD - Decomposed, macOS HFS+/APFS hay dùng cho tên tệp):** 2 code point liên tiếp gồm `'a'` (`U+0061`) + dấu sắc kết hợp (`U+0301`) (`length() == 2`).
+  Mắt người thấy giống nhau, nhưng mảng byte bên trong khác nhau hoàn toàn nên `equals()`, `HashMap` lookup, hoặc so sánh tên tệp thất bại. Giải pháp là chuẩn hóa đầu vào về một dạng thống nhất bằng `java.text.Normalizer.normalize(input, Normalizer.Form.NFC)` trước khi lưu hoặc so sánh.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng chỉ bị khoảng trắng ẩn ở hai đầu (`trim()`) hoặc khác bảng mã ASCII/UTF-8.
+- **Điểm cộng:** Nhớ đúng lớp `java.text.Normalizer` và trường hợp thực tế từ tên tệp upload trên macOS sang Linux/Windows.
+
+---
+
+## 6. Bài tập thực hành (Exercises)
+
+1. **Thí nghiệm Code Point và cắt chuỗi an toàn:** Với chuỗi `String s = "Java 😀 Core";`, in ra `s.length()`, `s.codePointCount(0, s.length())`, và thử dùng `s.offsetByCodePoints(0, 6)` để cắt an toàn đúng 6 ký tự Unicode mà không làm vỡ Emoji.
+2. **Thí nghiệm Unicode NFC vs NFD cho tiếng Việt:** So sánh `"á"` (`\u00E1`) với `"a\u0301"` bằng `.equals()`, kiểm tra `.length()`, rồi chuẩn hóa cả hai bằng `Normalizer.normalize(..., Normalizer.Form.NFC)` và so sánh lại.
+3. **Quan sát Compact Strings (tùy chọn với JOL / Memory):** Kiểm tra kích thước bộ nhớ ước tính hoặc số byte mã hóa khi dùng `getBytes(StandardCharsets.ISO_8859_1)` vs `getBytes(StandardCharsets.UTF_8)` cho chuỗi `"Hello"` và `"Xin chào"`.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Class String](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html)
+- [Oracle JDK 21 Documentation: Class Character](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Character.html)
+- [Oracle JDK 21 Documentation: Class Normalizer](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/Normalizer.html)
+- [JEP 254: Compact Strings](https://openjdk.org/jeps/254)
+- Xem thêm: [Reader](126-Reader.md), [Writer](127-Writer.md), [Charset](144-Charset.md)

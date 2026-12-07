@@ -116,5 +116,5 @@ Thay vào đó, phải dùng kỹ thuật **Padding bằng tay (Stride)**. Thay 
 ---
 
 ## 6. References & Cross References
-- **See Also**: [407-CPU-Cache.md](407-CPU-Cache.md), [118-ConcurrentHashMap.md](118-ConcurrentHashMap.md).
+- **See Also**: [407-CPU-Cache.md](407-CPU-Cache.md), [118-ConcurrentHashMap.md](../05-Collections-Framework/75-ConcurrentHashMap.md).
 - **Concept**: Cache Line, False Sharing, Cache Coherence (MESI protocol), @Contended, Padding.

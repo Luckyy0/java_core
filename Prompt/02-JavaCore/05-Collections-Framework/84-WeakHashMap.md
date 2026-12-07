@@ -179,4 +179,4 @@ Bạn mong đợi nó biến mất? KHI VÀ CHỈ KHI Biến `k` ở hàm Main c
 ## 11. References & Cross References
 - **See Also:** [71-HashMap.md](71-HashMap.md).
 - **Prerequisites:** [56-Collection.md](56-Collection.md).
-- **Official Documentation:** [WeakHashMap Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/WeakHashMap.html).
+- **Official Documentation:** [WeakHashMap Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/WeakHashMap.html).

@@ -4,103 +4,148 @@ Prerequisites:
   - 113-Stream-API
 Estimated Reading Time: 45 min
 Estimated Practice Time: 30 min
-Interview Frequency: High (Đặc biệt là câu hỏi phân biệt map và flatMap)
-Production Importance: Extreme (90% logic xử lý Data trong Java nằm ở đây)
+Interview Frequency: High (Trọng tâm phân biệt map, flatMap, mapMulti và stateful ops)
+Production Importance: Extreme (Xây dựng logic biến đổi và lọc dữ liệu cốt lõi)
 Java Version:
-  - Java 8
+  - Java 8 (map, flatMap, filter, distinct, sorted, peek)
   - Java 9 (takeWhile, dropWhile)
+  - Java 16 (mapMulti)
+  - Java 24 / Java 25 LTS (gather - Stream Gatherers)
 ```
 
-# 114 - Thao Tác Trung Gian (Intermediate Operations) (Bản Bách Khoa Toàn Thư)
+# 114 - Thao tác trung gian (Intermediate Operations) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu ví Stream API là một nhà máy xử lý nước, thì các Thao tác Trung gian (Intermediate Operations) chính là những cái màng lọc, vòi chiết, và máy hâm nóng được đặt liên tiếp nhau trên đường ống. 
-Đặc điểm chung lớn nhất của chúng là **Sự Lười Biếng (Lazy)** và luôn **Trả về một Stream Mới** để có thể kết nối liên hoàn (Chain).
-Tuy nhiên, không phải máy móc nào cũng giống nhau. Một số máy rất nhẹ nhàng (Stateless), một số máy lại ngốn RAM khủng khiếp (Stateful). 
-Kết thúc bài học này, bạn sẽ thuộc nằm lòng 5 nhóm thao tác trung gian cốt lõi, thấu hiểu bí kíp võ công "Làm phẳng" của `flatMap`, và biết cách tránh sập bộ nhớ (Out of Memory) khi dùng sai các thao tác lưu trạng thái.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Phân Loại Sống Còn: Stateless vs Stateful
+Trong kiến trúc pipeline của Stream API, **thao tác trung gian (intermediate operations)** là các trạm lọc, biến đổi, sắp xếp hoặc chia nhóm dữ liệu nằm giữa nguồn (source) và thao tác kết thúc (terminal operation).
 
-Các thao tác trung gian được chia làm 2 trường phái đối nghịch nhau về mặt Kiến trúc Máy ảo (JVM):
+Đặc điểm cốt lõi của chúng là **thực thi lười (lazy evaluation)** và **luôn trả về một `Stream` mới** để nối chuỗi liên hoàn. Tuy nhiên, về mặt hiệu năng và bộ nhớ, không phải mọi thao tác trung gian đều giống nhau: có thao tác chạy với bộ nhớ `O(1)` (stateless) và có thao tác phải gom toàn bộ dữ liệu vào bộ đệm `O(N)` (stateful). Kết thúc bài này, bạn sẽ nắm vững toàn bộ các nhóm thao tác trung gian từ Java 8 đến Java 24/25 LTS (`mapMulti`, `gather`).
 
-1. **Stateless (Không trạng thái):** Ví dụ `.filter()`, `.map()`.
-   - Hàm xử lý phần tử hiện tại mà KHÔNG CẦN QUAN TÂM phần tử đứng trước hoặc sau nó là gì.
-   - Nó hoạt động như một cái phễu, nước chảy qua tự nhiên, bộ nhớ tốn `O(1)`. Phù hợp tuyệt đối với Đa luồng (Parallel).
+---
 
-2. **Stateful (Có lưu trạng thái):** Ví dụ `.sorted()`, `.distinct()`.
-   - Để sắp xếp hoặc lọc trùng, Máy ảo BẮT BUỘC phải biết toàn bộ các phần tử khác. Nó hoạt động như một cái đập thủy điện: Chặn dòng nước lại, tích tụ đủ vào một hồ chứa (Buffer), xử lý xong mới xả ra.
-   - Hệ lụy: Tốn RAM `O(N)`, là Kẻ thù số 1 của Infinite Stream (Stream vô hạn), làm giảm hiệu năng Đa luồng.
+## 2. Phân loại quan trọng: Stateless vs Stateful
 
-## 3. Nhóm 1: Lọc và Băm Nhỏ (Filtering & Slicing)
+Các thao tác trung gian được chia làm 2 nhóm đối lập nhau về kiến trúc thực thi trong JVM:
 
-- **`filter(Predicate)` [Stateless]:** Kẻ gác cổng. Trả về `true` thì cho qua, `false` thì chặn lại.
-- **`distinct()` [Stateful]:** Kẻ diệt bản sao. Chỉ cho các phần tử độc nhất đi qua (Dựa trên hàm `equals` và `hashCode` của Object). Nó phải duy trì 1 tập hợp `HashSet` ngầm để nhớ những ai đã đi qua.
-- **`limit(n)` [Stateful - Short-circuiting]:** Máy chém. Chỉ cho đúng `n` phần tử đầu tiên đi qua. Xong là sập cửa đóng Stream (Cứu tinh của Infinite Stream).
-- **`skip(n)` [Stateful]:** Máy nhảy cóc. Vứt bỏ `n` phần tử đầu tiên.
-- **[Java 9] `takeWhile(Predicate)`:** Cửa tự sập. Cho đi qua CHỪNG NÀO ĐIỀU KIỆN CÒN ĐÚNG. Gặp thằng sai ĐẦU TIÊN là đóng luôn cửa (Nhanh hơn filter ở các mảng đã sort).
-- **[Java 9] `dropWhile(Predicate)`:** Chặn chừng nào điều kiện còn đúng. Gặp thằng sai ĐẦU TIÊN thì mở cửa thả tự do toàn bộ phần còn lại.
+1. **Stateless (Không lưu trạng thái):** Ví dụ `filter()`, `map()`, `flatMap()`, `mapMulti()`, `peek()`.
+   - Mỗi phần tử được xử lý độc lập mà không cần biết phần tử đứng trước hoặc đứng sau nó là gì.
+   - Chi phí bộ nhớ trung gian là `O(1)`, tương thích tự nhiên với xử lý song song (`parallelStream()`) và stream vô hạn.
 
-## 4. Nhóm 2: Biến Hình & Làm Phẳng (Mapping)
+2. **Stateful (Có lưu trạng thái):** Ví dụ `sorted()`, `distinct()`, `limit()`, `skip()`, `takeWhile()`, `dropWhile()`.
+   - Để sắp xếp (`sorted`) hoặc loại trùng (`distinct`), JVM buộc phải lưu giữ trạng thái các phần tử đã đi qua (ví dụ đưa vào buffer hoặc `HashSet` nội bộ) trước khi truyền tiếp sang bước sau.
+   - Chi phí bộ nhớ có thể lên tới `O(N)` (riêng `distinct`/`sorted`), có thể gây kẹt vô hạn với infinite stream và làm giảm tốc độ khi chạy song song do cần đồng bộ hóa.
 
-Đây là chức năng quan trọng nhất của Stream: Biến A thành B.
+---
 
-- **`map(Function)` [Stateless]:** Một-Đổi-Một. 
-  - *Ví dụ:* `users.stream().map(User::getName)` -> Đổi Stream User thành Stream String.
-  - *Biến thể:* `mapToInt`, `mapToDouble` để ép về Primitive Stream nhằm tối ưu bộ nhớ.
+## 3. Nhóm 1: Lọc và cắt dữ liệu (Filtering & Slicing)
 
-- **`flatMap(Function)` [Stateless]:** Một-Đổi-Nhiều (Làm phẳng ranh giới).
-  - *Bài toán:* Bạn có 1 List các Trường Học. Mỗi Trường Học có 1 List các Lớp. Mỗi Lớp có 1 List các Học Sinh. Làm sao lấy được toàn bộ Học sinh của tất cả các trường thành 1 List duy nhất?
-  - Nếu dùng `map(Trường -> Học Sinh)`, bạn sẽ nhận được `Stream<Stream<Student>>` (Rất rối rắm).
-  - Dùng `flatMap`: Nó tự động "Đập vỡ" các Stream con, lôi toàn bộ ruột bên trong gộp lại thành 1 con sông lớn duy nhất `Stream<Student>`.
+- **`filter(Predicate)` [Stateless]:** Giữ lại các phần tử làm predicate trả về `true`, loại bỏ phần tử trả về `false`.
+- **`distinct()` [Stateful]:** Loại bỏ các phần tử trùng lặp dựa trên `equals()` và `hashCode()`. Phía sau sử dụng `LinkedHashSet`/`HashSet` nội bộ để theo dõi các phần tử đã thấy.
+- **`limit(n)` [Stateful - Short-circuiting]:** Chỉ cho phép tối đa `n` phần tử đầu tiên đi qua rồi ngắt mạch (short-circuit) pipeline. Đây là công cụ bắt buộc khi muốn lấy mẫu từ infinite stream.
+- **`skip(n)` [Stateful]:** Bỏ qua `n` phần tử đầu tiên và chỉ đẩy phần còn lại đi tiếp.
+- **`[Java 9]` `takeWhile(Predicate)` [Stateful - Short-circuiting]:** Cho phần tử đi qua chừng nào điều kiện còn đúng; ngay khi gặp phần tử đầu tiên làm predicate trả về `false`, pipeline **ngắt mạch ngay lập tức** (rất tối ưu cho dữ liệu đã sắp xếp).
+- **`[Java 9]` `dropWhile(Predicate)` [Stateful]:** Bỏ qua các phần tử liên tiếp từ đầu miễn là điều kiện còn đúng; khi gặp phần tử đầu tiên trả về `false`, nó mở thông luồng và cho toàn bộ phần tử từ vị trí đó trở đi qua mà không kiểm tra lại.
 
-## 5. Nhóm 3: Sắp Xếp (Sorting)
+---
 
-- **`sorted()` [Stateful]:** Tự động chặn dòng nước, yêu cầu các Object BẮT BUỘC phải tự Implement interface `Comparable`. (Nếu không sẽ văng ClassCastException).
-- **`sorted(Comparator)` [Stateful]:** Chặn dòng nước, sắp xếp theo Bộ So Sánh do bạn cung cấp.
-*(Lưu ý: Không bao giờ gọi `.sorted()` trên Infinite Stream, máy sẽ treo vĩnh viễn vì nó chờ hoài không hết nước để sắp).*
+## 4. Nhóm 2: Biến đổi và làm phẳng (Mapping & Flattening)
 
-## 6. Nhóm 4: Rình Mò (Peeking)
+### 4.1. `map(Function)` [Stateless] — Ánh xạ 1-1
+Biến đổi từng phần tử kiểu `T` thành một phần tử kiểu `R`.
+- Ví dụ: `users.stream().map(User::getName)` chuyển `Stream<User>` thành `Stream<String>`.
+- Các biến thể nguyên thủy: `mapToInt`, `mapToLong`, `mapToDouble` giúp tránh autoboxing khi thao tác với số.
 
-- **`peek(Consumer)` [Stateless]:** Tên gián điệp. Nó lén lút copy phần tử ra cho bạn xem (để `System.out.println` debug, sửa thuộc tính), rồi tự động Vứt nguyên gốc trả lại đường ống cho chảy đi tiếp.
-*(Cảnh báo: Đừng dùng peek để thay đổi trạng thái gốc của Object, hãy tôn trọng nguyên tắc Non-Mutating của Lập trình Hàm).*
+### 4.2. `flatMap(Function)` [Stateless] — Ánh xạ 1-N (Làm phẳng)
+Dùng khi mỗi phần tử đầu vào ánh xạ ra 0, 1 hoặc nhiều phần tử đầu ra (trả về một `Stream<R>` con) và bạn muốn gộp tất cả thành một `Stream<R>` phẳng duy nhất.
+- Ví dụ: Có `List<Department>`, mỗi phòng ban chứa `List<Employee>`. Dùng `departments.stream().flatMap(d -> d.getEmployees().stream())` để thu được `Stream<Employee>` thay vì `Stream<List<Employee>>`.
 
-## 7. Execution Flow (Luật Gộp - Loop Fusion)
+### 4.3. `[Java 16]` `mapMulti(BiConsumer<T, Consumer<R>>)` [Stateless] — Thay thế nhẹ hơn cho `flatMap`
+Khi mỗi phần tử chỉ tạo ra **0 hoặc 1 phần tử** (hoặc rất ít phần tử), `flatMap` vẫn phải tạo một đối tượng `Stream` con cho mỗi phần tử gốc (tốn allocation nếu dữ liệu lớn). Java 16 bổ sung `mapMulti()` cho phép đẩy trực tiếp phần tử kết quả vào một `Consumer<R>` mà không cần cấp phát `Stream` trung gian:
 
-Đằng sau hậu trường, JVM làm một điều ma thuật: **Gộp Vòng Lặp**.
-Dù bạn viết `.filter().map().filter()`, máy ảo KHÔNG tạo ra 3 vòng lặp. Nó GỘP (Fuse) 3 lệnh đó lại thành 1 hàm khổng lồ, và chỉ tốn ĐÚNG 1 VÒNG LẶP (1 Pass) để đẩy từng cục dữ liệu qua cả 3 trạm.
-Nó gọi là **Xử lý theo Chiều Dọc (Vertical Execution)** chứ không phải chiều ngang (Horizontal). 
+```java
+// Dùng mapMulti để vừa lọc vừa ép kiểu an toàn (0 hoặc 1 phần tử) mà không tạo Stream con
+List<Integer> parsed = Stream.of("10", "abc", "25")
+    .<Integer>mapMulti((str, consumer) -> {
+        try {
+            consumer.accept(Integer.parseInt(str));
+        } catch (NumberFormatException ignored) {
+            // Không gọi consumer.accept -> phần tử bị loại bỏ
+        }
+    })
+    .toList();
+```
 
-*Lợi ích:* Một phần tử khi lọt qua `filter` sẽ lập tức nhảy sang `map` rồi văng ra Terminal. Nếu Terminal cần 1 kết quả đầu tiên (`findFirst()`), đường ống sập ngay lập tức, các phần tử còn lại không hề bị tốn CPU để xét duyệt. Cực kỳ tối ưu!
+---
+
+## 5. Nhóm 3: Sắp xếp (Sorting)
+
+- **`sorted()` [Stateful]:** Sắp xếp theo thứ tự tự nhiên (`Comparable`). Sẽ ném `ClassCastException` nếu phần tử không implement `Comparable`.
+- **`sorted(Comparator)` [Stateful]:** Sắp xếp theo bộ so sánh tùy chỉnh.
+- *(Cảnh báo: Không gọi `sorted()` trên infinite stream chưa cắt bằng `limit()`, vì pipeline phải thu gom toàn bộ dữ liệu trước khi sắp xếp nên sẽ kẹt vĩnh viễn hoặc gây `OutOfMemoryError`.)*
+
+---
+
+## 6. Nhóm 4: Quan sát luồng dữ liệu (Peeking) & Mở rộng trung gian (`gather`)
+
+- **`peek(Consumer)` [Stateless]:** Thực hiện một tác vụ phụ (thường dùng để log hoặc debug) trên từng phần tử khi đi qua pipeline rồi truyền tiếp phần tử đó sang bước kế tiếp. Không nên dùng `peek()` để thay đổi trạng thái (mutate) phần tử gốc; và lưu ý nếu không có thao tác kết thúc (hoặc phần tử bị ngắt mạch trước đó), `peek()` sẽ không bao giờ chạy.
+- **`[Java 24 / 25 LTS]` `gather(Gatherer)` (JEP 485):** Cho phép gắn bất kỳ phép biến đổi trung gian tùy chỉnh nào (như `Gatherers.windowFixed(n)`, `Gatherers.windowSliding(n)`, `Gatherers.scan(...)`, `Gatherers.mapConcurrent(...)`, hoặc tự định nghĩa `Gatherer`) ngay giữa pipeline, vừa hỗ trợ giữ trạng thái cục bộ vừa giữ nguyên tính lazy.
+
+---
+
+## 7. Execution Flow (Tối ưu hóa gộp vòng lặp - Loop Fusion)
+
+Trong các thao tác stateless nối tiếp nhau như `.filter().map().filter()`, JVM **không** tạo ra 3 vòng lặp chạy tuần tự qua toàn bộ mảng. Thay vào đó, dữ liệu được kéo theo **chiều dọc (vertical execution)** trong một lần duyệt (single pass / loop fusion):
+
+1. Phần tử số 1 đi qua `filter` thứ nhất. Nếu đạt, nó đi ngay sang `map` rồi sang `filter` thứ hai.
+2. Nếu bị loại ở `filter` đầu tiên, các bước `map` và `filter` phía sau không hề bị gọi cho phần tử đó.
+3. Nếu thao tác kết thúc là `findFirst()` và phần tử đầu tiên đã thỏa điều kiện, toàn bộ các phần tử còn lại trong nguồn sẽ không bị duyệt tới.
+
+---
 
 ## 8. Interview Questions
 
-**1. [Kiến Trúc] Sự khác biệt cốt lõi giữa `map()` và `flatMap()`?**
-- **Mục đích:** Sàng lọc Kiến trúc. (Câu hỏi kinh điển số 1 về Stream).
-- **Giải thích / Trả lời:** `map()` áp dụng ánh xạ 1-1. Nghĩa là biến 1 Object thành 1 Object. Nếu trả về cấu trúc mảng, nó sẽ sinh ra mảng lồng mảng (VD: `Stream<List<T>>`). `flatMap()` áp dụng ánh xạ 1-N. Nó yêu cầu Hàm (Function) đầu vào phải TRẢ VỀ MỘT STREAM MỚI. Sau đó, nó tự động "Đập vỡ" (Flatten) cái Stream mới đó, hút toàn bộ các phần tử bên trong đổ chung vào Stream lớn đang chạy. Kết quả là làm phẳng cấu trúc lồng nhau (Biến `Stream<List<T>>` thành `Stream<T>`).
+**1. [Kiến trúc] Sự khác biệt cốt lõi giữa `map()`, `flatMap()` và `mapMulti()` (Java 16) là gì?**
+- **Mục đích của câu hỏi:** Kiểm tra tư duy biến đổi luồng dữ liệu và tối ưu allocation ở Java hiện đại.
+- **Giải thích / Trả lời:** `map()` là ánh xạ 1-1 (`T -> R`). `flatMap()` là ánh xạ 1-N (`T -> Stream<R>`) rồi làm phẳng thành một `Stream<R>` duy nhất. `mapMulti()` (Java 16) cũng làm nhiệm vụ ánh xạ 1-N (`(T, Consumer<R>) -> void`), nhưng dùng kiểu đẩy (push) trực tiếp vào `Consumer` thay vì phải tạo một `Stream` mới cho mỗi phần tử đầu vào, giúp giảm áp lực bộ nhớ khi phần lớn phần tử sinh ra 0 hoặc rất ít phần tử con.
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `map()` khi hàm trả về `List`/`Stream`, dẫn đến kiểu dữ liệu lồng nhau `Stream<List<T>>` khó xử lý; hoặc không biết sự tồn tại của `mapMulti()`.
+- **Điểm cộng (Bonus / How to impress):** Lưu ý thêm rằng `flatMap()` hiện đại (từ Java 10+) cũng đã hỗ trợ hủy sớm khi dùng với short-circuiting trên stream con, còn `mapMulti()` đặc biệt sạch khi kết hợp Pattern Matching hoặc xử lý `Optional`/try-catch mà không tốn cấp phát `Stream.empty()` / `Stream.of()`.
 
-**2. [Mã Nguồn] Tại sao gọi hàm `.distinct()` lại được coi là nguy hiểm khi xử lý Stream vô hạn (Infinite Stream)?**
-- **Mục đích:** Đánh giá hiểu biết Stateful Operation.
-- **Giải thích / Trả lời:** Hàm `.distinct()` là một Stateful Operation (Lưu trạng thái). Để biết phần tử hiện tại có trùng với phần tử cũ không, đằng sau hậu trường, nó duy trì một cái `HashSet`. Đối với Stream vô hạn, số lượng phần tử lọt qua cổng cứ tăng mãi tăng mãi, cái HashSet cũng phình to ra vô hạn, cuối cùng hệ thống nổ tung vì cạn kiệt RAM (OutOfMemoryError). 
+**2. [Deep] Tại sao gọi `.distinct()` hoặc `.sorted()` có thể gây lỗi hoặc treo trên Stream vô hạn?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về sự khác biệt giữa Stateless và Stateful intermediate operations.
+- **Giải thích / Trả lời:** `distinct()` là thao tác stateful phải lưu các phần tử duy nhất đã gặp vào một `Set` nội bộ; với stream vô hạn sinh ra các giá trị mới liên tục, `Set` này tăng kích thước không giới hạn dẫn tới `OutOfMemoryError`. Tương tự, `sorted()` là một hàng rào đồng bộ (barrier) phải đọc hết toàn bộ phần tử trước khi có thể sắp xếp và đẩy phần tử nhỏ nhất ra bước sau, nên sẽ chạy vô tận hoặc cạn RAM trên infinite stream.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ rằng mọi thao tác trung gian đều chạy `O(1)` RAM nhờ lazy evaluation.
+- **Điểm cộng (Bonus / How to impress):** Giải thích cách đặt `.limit(n)` **trước** `.sorted()` hoặc `.distinct()` khi muốn giới hạn dữ liệu nguồn, và phân tích tác động của cờ `Spliterator.DISTINCT` / `Spliterator.SORTED` (nếu nguồn gốc đã là `TreeSet` có thứ tự, `sorted()` có thể bỏ qua bước sắp xếp thừa).
 
-**3. [Thực Chiến] Bạn có một File danh bạ chứa hàng triệu SĐT. Bạn cần in ra Log 10 số điện thoại đầu tiên thỏa mãn điều kiện bắt đầu bằng "090". Bạn nên viết `stream.limit(10).filter(s -> s.startsWith("090"))` hay ngược lại `stream.filter(...).limit(10)`?**
-- **Mục đích:** Hiểu thứ tự Pipeline tác động đến Short-circuiting.
-- **Giải thích / Trả lời:** PHẢI viết ngược lại: `filter().limit(10)`. Nếu bạn gọi `limit(10)` trước, Stream sẽ lấy mù quáng 10 dòng đầu tiên của File, và lỡ 10 dòng đó toàn số "098", thì qua filter bạn trắng tay. Bằng cách gọi `filter` trước, rồi chặn `limit(10)` sau, Stream sẽ lọc cho đến khi gom ĐỦ 10 số, lập tức nó Gửi Tín Hiệu Ngắt Mạch (Short-circuit). Quá trình đọc File dừng ngay lập tức. Dù file có tỷ dòng, ta cũng chỉ tốn 1 mili-giây. Sức mạnh của Pipeline!
+**3. [Thực chiến] Khi đọc file lớn và cần lấy 10 dòng đầu tiên bắt đầu bằng `"ERROR"`, thứ tự `limit(10).filter(...)` và `filter(...).limit(10)` khác nhau như thế nào?**
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về thứ tự đường ống và hiệu quả short-circuiting.
+- **Giải thích / Trả lời:** Phải đặt `filter(...).limit(10)`. Nếu viết `limit(10).filter(...)`, Stream chỉ đọc đúng 10 dòng đầu tiên của file rồi mới kiểm tra điều kiện `"ERROR"` — nếu cả 10 dòng đầu không có lỗi thì kết quả trả về rỗng. Ngược lại, `filter(...).limit(10)` sẽ kiểm tra từng dòng một và ngay khi thu đủ 10 dòng thỏa điều kiện, `limit(10)` kích hoạt short-circuit để dừng đọc file ngay lập tức, dù file có hàng triệu dòng.
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm lẫn rằng Stream tự động sắp xếp lại thứ tự `filter` và `limit` để tối ưu.
+- **Điểm cộng (Bonus / How to impress):** Liên hệ tới phương thức `Files.lines(Path)` (lazy `Stream<String>`) và lưu ý luôn bọc trong `try-with-resources` để đóng file handle sau khi pipeline short-circuit.
 
-**4. [Gotcha] Trong Java 9, tại sao lại phải đẻ thêm `takeWhile` khi đã có `filter`?**
-- **Mục đích:** Hiểu tiến trình phát triển Java.
-- **Giải thích / Trả lời:** `filter` RẤT NGU ngốc với các Danh sách đã được sắp xếp (Sorted). Ví dụ List chứa số [1, 2, 3, 4, 100]. Lọc bé hơn 5. `filter` lấy 1, 2, 3, 4. Khi gặp số 100, nó từ chối, nhưng nó VẪN QUÉT TIẾP hàng ngàn số đằng sau xem lỡ có ai nhỏ hơn 5 không (Tốn CPU). `takeWhile` sinh ra cho mảng đã sort. Gặp số 100 sai điều kiện? NÓ NGẮT MẠCH ĐƯỜNG ỐNG VÀ DỪNG LUÔN, không quét những đứa đằng sau nữa. Tốc độ tăng gấp ngàn lần.
+**4. [Gotcha] `takeWhile(Predicate)` (Java 9) khác gì so với `filter(Predicate)`?**
+- **Mục đích của câu hỏi:** Hiểu hành vi dừng sớm trên tập dữ liệu có thứ tự.
+- **Giải thích / Trả lời:** `filter()` luôn kiểm tra toàn bộ mọi phần tử trong Stream, kể cả khi các phần tử đứng sau không thể thỏa mãn nữa (ví dụ mảng số tăng dần `[1, 2, 3, 100, 200]` với điều kiện `< 10`). `takeWhile()` chỉ nhận phần tử liên tiếp từ đầu khi điều kiện đúng và **ngắt mạch dừng hoàn toàn** ngay khi gặp phần tử đầu tiên làm điều kiện sai (`100`).
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `takeWhile()` trên một tập dữ liệu chưa sắp xếp (như `HashSet` hoặc danh sách ngẫu nhiên) và kỳ vọng nó hoạt động như `filter()`, dẫn đến mất dữ liệu phía sau phần tử sai đầu tiên.
+- **Điểm cộng (Bonus / How to impress):** Phân tích hành vi trên Stream không có thứ tự (unordered stream) hoặc `parallelStream()`: kết quả `takeWhile` có thể cắt ở bất kỳ điểm nào thỏa mãn tính không xác định nếu tập nguồn không có encounter order.
 
-**5. [Khái Niệm] Hàm `.peek()` nên được dùng để làm gì? Có nên dùng nó để sửa thuộc tính Object (ví dụ: `user.setName()`) không?**
-- **Mục đích:** Tôn trọng triết lý Lập trình Hàm.
-- **Giải thích / Trả lời:** `peek()` được tạo ra với mục đích duy nhất là DEBUG (Dòng lệnh in log Console để xem trước/sau khi Map thì Object ra hình gì). KHÔNG NÊN dùng nó để biến đổi State (sửa thuộc tính object). Nếu muốn sửa, hãy dùng `.map()` để tạo ra một Bản Sao (Clone) Object mới với thuộc tính mới, nhằm giữ nguyên tính Bất biến (Immutability) và Không gây Tác dụng phụ (Side Effect) của Stream.
+**5. [Best Practice] Tại sao không nên dùng `peek()` cho logic nghiệp vụ chính trong production?**
+- **Mục đích của câu hỏi:** Kiểm tra kỷ luật lập trình hàm (functional purity) và bẫy lazy optimization của JDK.
+- **Giải thích / Trả lời:** `peek()` được thiết kế phục vụ debug/quan sát pipeline. Thứ nhất, việc thay đổi (mutate) dữ liệu bên trong `peek()` tạo ra side-effect, dễ gây race condition nếu ai đó chuyển sang `parallelStream()`. Thứ hai, theo Javadoc, từ Java 9+, JVM có quyền **bỏ qua không gọi `peek()`** nếu thao tác kết thúc không cần xét nội dung phần tử (ví dụ `list.stream().peek(log).count()` khi kích thước nguồn đã được biết trước là `SIZED`!).
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `peek()` để set field hoặc ghi nhận side-effect rồi ngạc nhiên khi kết hợp với `.count()` lại không thấy `peek()` được thực thi trên JDK 9+.
+- **Điểm cộng (Bonus / How to impress):** Trích dẫn trực tiếp tối ưu hóa `count()` trên `SIZED` stream trong JDK 9+ (tính độ dài `O(1)` mà không duyệt pipeline nên `peek()` bị bỏ qua hoàn toàn).
+
+---
 
 ## 9. Exercises
 
-- **Basic 1:** Cho `List<String> names = Arrays.asList("a", "b", "c", "d", "e");`. Dùng Stream để vứt đi 1 phần tử đầu, lấy 2 phần tử tiếp theo, in hoa chúng lên, rồi gọi `forEach` in ra. 
-- **Implementation (Thử thách FlatMap):** Tạo 1 lớp `Department` chứa `List<Employee>`. Tạo 3 phòng ban và đưa vào 1 danh sách. Viết 1 dòng Stream API dùng `flatMap` hút hết tất cả Employee của 3 phòng ban, sau đó dùng `map` để lôi ra Lương (Salary), và in các mức lương đó ra.
-- **Tối ưu hóa:** Bạn có 1 triệu chuỗi String. Viết Pipeline lôi ra **độ dài (length)** của các chuỗi. Dùng `map(String::length)` rồi so sánh với `mapToInt(String::length)`. Bằng kiến thức về Unboxing/Boxing, hãy giải thích tại sao cách số 2 lại được ưu tiên.
+- **Basic:** Cho `List<String> names = Arrays.asList("a", "b", "c", "d", "e");`. Dùng Stream bỏ qua phần tử đầu tiên (`skip`), lấy 2 phần tử tiếp theo (`limit`), chuyển sang chữ in hoa (`map`) và in ra màn hình.
+- **Implementation (`flatMap` & `mapMulti`):** Tạo lớp `Department` chứa `List<Employee>`. Với danh sách 3 phòng ban, hãy viết hai pipeline trích xuất toàn bộ `Employee` có mức lương > 1000: cách 1 dùng `flatMap`, cách 2 dùng `mapMulti` (Java 16+). So sánh độ gọn và số lượng đối tượng `Stream` trung gian được tạo ra.
+- **Performance (Primitive Mapping):** Với danh sách 1 triệu chuỗi, hãy viết pipeline tính tổng độ dài tất cả chuỗi bằng `mapToInt(String::length).sum()` thay vì `map(String::length).reduce(0, Integer::sum)` và phân tích lợi ích loại bỏ autoboxing.
+
+---
 
 ## 10. References & Cross References
+
 - **See Also:** [113-Stream-API.md](113-Stream-API.md), [115-Terminal-Operations.md](115-Terminal-Operations.md).
 - **Prerequisites:** [107-Lambda-Expressions.md](107-Lambda-Expressions.md), [111-Built-in-Functional-Interfaces.md](111-Built-in-Functional-Interfaces.md).
-- **Official Documentation:** [Stream API - Intermediate Operations (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/stream/Stream.html).
+- **Official Documentation:** [Stream Interface (Oracle JDK 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Stream.html)

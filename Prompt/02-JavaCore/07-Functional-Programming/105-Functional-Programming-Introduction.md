@@ -113,5 +113,5 @@ Lập trình Hàm trong Java được chia thành 4 khái niệm nền tảng (S
 
 ## 9. References & Cross References
 - **See Also:** [106-Functional-Interfaces.md](106-Functional-Interfaces.md), [113-Stream-API.md](113-Stream-API.md).
-- **Prerequisites:** [34-OOP-Concepts.md](../03-OOP/34-OOP-Concepts.md).
+- **Prerequisites:** [34-OOP-Concepts.md](../03-OOP/31-OOP-Concepts.md).
 - **Official Documentation:** Java 8 in Action (Book by Raoul-Gabriel Urma).

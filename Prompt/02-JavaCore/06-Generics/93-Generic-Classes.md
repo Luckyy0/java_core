@@ -2,200 +2,193 @@
 Difficulty: Basic
 Prerequisites:
   - 92-Generics
-  - 35-Classes
+  - 32-Classes
 Estimated Reading Time: 30 min
 Estimated Practice Time: 30 min
 Interview Frequency: Medium
 Production Importance: High
 Java Version:
-  - Java 5
+  - Java 5 (Generic Classes)
+  - Java 9 (Diamond trên Anonymous Classes)
+  - Java 16+ (Generic Records)
 ```
 
-# 93 - Lớp Tổng Quát (Generic Classes) (Bản Bách Khoa Toàn Thư)
+# 93 - Lớp tổng quát (Generic Classes) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu bài trước bạn đã biết cách "sử dụng" một Class có sẵn Generics (như `ArrayList<String>`), thì bài này sẽ dạy bạn cách **"Tự chế tạo"** ra những Class mang sức mạnh đó.
-**Lớp Tổng Quát (Generic Classes)** là những lớp có chứa một hoặc nhiều *Tham số Kiểu (Type Parameters)*. Thay vì viết cứng (hardcode) kiểu dữ liệu cho các thuộc tính, ta để ngỏ chúng dưới dạng các chữ cái ma thuật `<T>`, `<K>`, `<V>`.
-Kết thúc bài này, bạn sẽ làm chủ cách thiết kế một Lớp tái sử dụng được cho vạn vật, hiểu được lý do tại sao biến `static` lại là kẻ thù không đội trời chung của Generics, và cách khởi tạo nhiều tham số.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of a Generic Class (Giải Phẫu Lớp)
+Sau khi làm quen với cách dùng các lớp Generic có sẵn như `ArrayList<String>`, bước tiếp theo là tự thiết kế các **Lớp tổng quát (Generic Classes)** cho mã nguồn của chính bạn. Thay vì viết cứng kiểu dữ liệu cho thuộc tính và phương thức, bạn khai báo một hoặc nhiều **Tham số kiểu (Type Parameters)** như `<T>`, `<K, V>` để lớp có thể tái sử dụng an toàn cho nhiều loại dữ liệu khác nhau.
 
-**Cú pháp khai báo:**
+Kết thúc bài học này, bạn sẽ nắm vững cách thiết kế Generic Class (và **Generic Record** từ Java 16+), các ràng buộc quan trọng của trình biên dịch (cấm `static T`, `new T()`, `new T[]`), chi phí bytecode (không bị Code Bloat như C++), và cách lồng ghép các kiểu Generic (composition).
+
+---
+
+## 2. Cú pháp & Thiết kế Generic Class và Generic Record
+
+### 2.1. Generic Class một tham số kiểu
 ```java
-// Tham số kiểu <T> được đặt ngay sau tên Class
+// Tham số kiểu <T> đặt ngay sau tên Class
 public class Box<T> {
-    private T item; // Thuộc tính sử dụng kiểu T
+    private T item;
 
     public void set(T item) { this.item = item; }
     public T get() { return this.item; }
 }
 ```
+Thay vì phải viết trùng lặp `StringBox`, `IntegerBox`, `UserBox`, bạn chỉ cần duy nhất một lớp `Box<T>` nhưng vẫn giữ nguyên kiểm tra kiểu tĩnh lúc biên dịch.
 
-**Mục Đích (Purpose):**
-Triệt tiêu sự trùng lặp mã (Code Duplication). Thay vì phải cắn răng viết 3 class khác nhau là `StringBox`, `IntegerBox`, `UserBox` (chỉ khác nhau mỗi kiểu dữ liệu của biến `item`), ta chỉ cần viết duy nhất MỘT class `Box<T>`.
-
-## 3. Core Concept (Nhiều Tham Số Kiểu - Multiple Type Parameters)
-
-Một Lớp không bị giới hạn số lượng tham số kiểu. Bạn có thể truyền bao nhiêu tùy thích, ngăn cách bằng dấu phẩy.
-Ứng dụng nổi tiếng nhất của việc này là các lớp Bản Đồ (Map), yêu cầu 2 thành phần Khóa (Key) và Giá trị (Value).
-
+### 2.2. Nhiều tham số kiểu (Multiple Type Parameters)
+Một lớp có thể nhận nhiều tham số kiểu phân cách bởi dấu phẩy (điển hình là cặp khóa–giá trị `K, V`):
 ```java
 public class KeyValuePair<K, V> {
-    private K key;
-    private V value;
+    private final K key;
+    private final V value;
 
     public KeyValuePair(K key, V value) {
         this.key = key;
         this.value = value;
     }
 
-    // Các hàm Getters
     public K getKey() { return key; }
     public V getValue() { return value; }
 }
-```
 
-**Cách khởi tạo:**
-```java
-// K trở thành String, V trở thành Integer
 KeyValuePair<String, Integer> score = new KeyValuePair<>("Alice", 95);
 ```
 
-## 4. Key Rules & Restrictions (Quy Tắc Tối Quan Trọng)
+### 2.3. `[Java 16+]` Generic Records & Anonymous Diamond (Java 9+)
+Từ Java 16, **`record`** cũng hỗ trợ đầy đủ Generics để tạo các DTO / Value Object / Wrapper bất biến cực kỳ ngắn gọn:
+```java
+public record ApiResponse<T>(boolean success, T payload, String errorCode) {}
+```
+*(Và từ **Java 9**, khi khởi tạo anonymous inner class kế thừa một generic class/interface, bạn có thể viết gọn `Box<String> special = new Box<>() { ... };` mà không cần lặp lại `<String>`.)*
 
-Khi thiết kế một Generic Class, bạn bị trói buộc bởi những giới hạn nghiệt ngã của Compiler:
+---
 
-### Quy tắc 1: Biến tĩnh (Static Fields) KHÔNG được phép dùng `<T>`
+## 3. Các giới hạn bắt buộc khi thiết kế Generic Class
+
+Do Type Erasure xóa tham số kiểu thành `Object` (hoặc chặn trên), Java áp đặt một số quy tắc chặt chẽ:
+
+### Quy tắc 1: Thành viên `static` không được tham chiếu tới `<T>` của Class
 ```java
 public class Box<T> {
-    // ❌ LỖI COMPILE! Không thể dùng T cho biến static
-    private static T globalItem; 
+    // Lỗi Compile: non-static type variable T cannot be referenced from a static context
+    // private static T globalItem;
 }
 ```
-*Tại sao?* Vì biến `static` thuộc về BẢN THÂN CÁI CLASS ĐÓ, và nó được chia sẻ chung cho mọi Object. Nếu bạn tạo `new Box<String>()` và `new Box<Integer>()`, cả 2 đều dùng chung biến tĩnh `globalItem`. Vậy `globalItem` sẽ mang kiểu `String` hay `Integer`? Java bó tay, nên cấm luôn.
+*Lý do:* Biến `static` thuộc về bản thân lớp và dùng chung cho mọi instance (`Box<String>`, `Box<Integer>`), nên không thể mang một kiểu `T` riêng biệt theo từng instance. *(Lưu ý: một phương thức `static` có thể tự khai báo tham số kiểu riêng như `public static <E> Box<E> of(E val)`.)*
 
-### Quy tắc 2: Không thể dùng `new T()`
+### Quy tắc 2: Không thể khởi tạo trực tiếp `new T()`
 ```java
 public class Factory<T> {
-    public void create() {
-        // ❌ LỖI COMPILE! Type parameter 'T' cannot be instantiated directly
-        T obj = new T(); 
+    public T create() {
+        // return new T(); // Lỗi Compile: không biết class cụ thể để gọi constructor
+        return null;
     }
 }
 ```
-*Tại sao?* Vì tại thời điểm Runtime, `<T>` bị xóa sổ biến thành `Object` (Type Erasure). JVM không biết `T` thực sự là class nào để cấp phát vùng nhớ hay gọi đúng Constructor.
+*Giải pháp:* Truyền vào một `Supplier<T>` (từ Java 8, ví dụ `Factory<>(User::new)`) hoặc `Class<T>` (`clazz.getDeclaredConstructor().newInstance()`).
 
-### Quy tắc 3: Không thể tạo mảng của T (`new T[]`)
+### Quy tắc 3: Không thể tạo mảng `new T[]` trực tiếp
 ```java
 public class MyArray<T> {
-    // ❌ LỖI COMPILE! Generic array creation
-    private T[] array = new T[10]; 
+    // private T[] array = new T[10]; // Lỗi Compile: generic array creation
+    @SuppressWarnings("unchecked")
+    private final T[] array = (T[]) new Object[10]; // Workaround nội bộ (đảm bảo mảng không lọt ra ngoài)
 }
 ```
-*Cách lách luật (Workaround):* Ép kiểu từ mảng Object.
-```java
-// ✅ Bị warning, nhưng Compile thành công
-private T[] array = (T[]) new Object[10]; 
-```
+*(Nếu cần an toàn hơn và linh hoạt kích thước, hãy dùng `List<T>` thay cho `T[]`, hoặc `Array.newInstance(Class<T>, int)` khi buộc phải trả về mảng kiểu `T[]` ra bên ngoài).*
 
-## 5. Time & Space Complexity (Độ Phức Tạp)
-Thiết kế Generic Class không thay đổi Big-O của các thuật toán bên trong Class đó.
-Chi phí bộ nhớ (Memory) vẫn tuân thủ Type Erasure: Toàn bộ Lớp `Box<T>` sau khi biên dịch chỉ chiếm dung lượng tương đương với `Box` chứa biến kiểu `Object`.
+---
 
-## 6. Memory Impact (Hiện Tượng Tăng Sinh Mã - Code Bloat)
-Trong C++ (với C++ Templates), khi bạn tạo `Box<int>` và `Box<string>`, trình biên dịch sẽ sinh ra 2 file nhị phân hoàn toàn khác nhau. Điều này làm phình to kích thước file (Code Bloat).
-Trong Java, nhờ Type Erasure, dù bạn tạo 100 loại Box khác nhau, JVM **CHỈ TẢI LÊN RAM DUY NHẤT 1 CLASS `Box.class`**. Giúp tiết kiệm RAM vô cùng hiệu quả ở tầng Metaspace/PermGen.
+## 4. Time, Space & Memory Impact (Tránh Code Bloat)
 
-## 7. Thread Safety (Cảnh Báo Đa Luồng)
-Sự tồn tại của `<T>` không hề làm Lớp của bạn Thread-safe.
-Nếu 2 Thread cùng truy cập vào 1 đối tượng `Box<String>` và cùng gọi `set("A")` và `set("B")`, dữ liệu vẫn sẽ bị nghiền nát (Race Condition). Bạn phải tự bổ sung từ khóa `synchronized` hoặc các loại khóa `Lock` nếu cần.
+- Trong **C++ Templates**, mỗi lần dùng `Box<int>` và `Box<std::string>`, trình biên dịch sinh ra hai bản mã máy tách biệt, có thể gây phình dung lượng file nhị phân (Code Bloat).
+- Trong **Java**, nhờ Type Erasure, dù bạn khởi tạo `Box<String>`, `Box<Integer>`, `Box<Order>`, JVM chỉ nạp **duy nhất 1 class `Box.class`** vào bộ nhớ Metaspace. Mọi `T` không ràng buộc đều được biên dịch thành `Object` ở tầng bytecode, giúp kích thước ứng dụng nhỏ gọn và thời gian nạp lớp nhanh.
 
-## 8. Source Code Analysis (Nhìn Thấu Bytecode)
+---
 
-Hãy xem đoạn code sau bị biến đổi thế nào sau khi Compile:
+## 5. Thread Safety
 
-**Code Gốc của Bạn (Source):**
-```java
-public class Box<T> {
-    private T item;
-    public T getItem() { return item; }
-}
-```
+Việc khai báo `<T>` hoàn toàn không làm lớp trở nên thread-safe. Nếu hai luồng cùng gọi `box.set(...)` trên một instance `Box<String>`, ứng dụng vẫn gặp race condition nếu thiếu đồng bộ hóa (hoặc nếu không thiết kế bất biến như `record` với dữ liệu immutable).
 
-**Bytecode sau khi Dịch (Decompiled):**
-```java
-public class Box {
-    // Chữ T bị lột trần, biến thành lớp Tổ tiên (Object)
-    private Object item; 
-    public Object getItem() { return item; }
-}
-```
-Bất kỳ Class Generic nào khi được sinh ra, các tham số kiểu (Unbounded) đều bị thay thế bằng `Object`. 
+---
 
-## 9. Code Example (Thực Hành Composition)
-
-Generics cực kỳ mạnh mẽ khi bạn lồng ghép các lớp Generic vào nhau (Composition).
+## 6. Code Example: Lồng ghép Generic Class (Composition)
 
 ```java
-// Lớp Đại lý Vận chuyển chứa 1 danh sách các Hộp
+import java.util.ArrayList;
+import java.util.List;
+
 public class ShippingContainer<T> {
-    // Thuộc tính là một Generic Interface (List) chứa kiểu T
-    private List<Box<T>> boxes = new ArrayList<>();
+    private final List<Box<T>> boxes = new ArrayList<>();
 
     public void addBox(Box<T> box) {
         boxes.add(box);
     }
 
-    public void printManifest() {
-        System.out.println("Container has " + boxes.size() + " boxes.");
+    public int count() {
+        return boxes.size();
     }
-}
 
-// Ứng dụng thực tế
-public class Main {
     public static void main(String[] args) {
-        // Container chỉ chở Chuỗi
         ShippingContainer<String> textContainer = new ShippingContainer<>();
-        
-        Box<String> b1 = new Box<>(); b1.set("Book");
-        Box<String> b2 = new Box<>(); b2.set("Laptop"); // Mặc dù là String nhưng dữ liệu là text "Laptop"
-        
+        Box<String> b1 = new Box<>();
+        b1.set("Book");
         textContainer.addBox(b1);
-        textContainer.addBox(b2);
-        // textContainer.addBox(new Box<Integer>()); // ❌ Compile Error! Bảo vệ an toàn tuyệt đối.
+
+        // textContainer.addBox(new Box<Integer>()); // Lỗi Compile: khác tham số kiểu
+        System.out.println("Số hộp trong container: " + textContainer.count());
     }
 }
 ```
 
-## 10. Interview Questions
+---
 
-**1. [Kiến Trúc] Sự khác biệt giữa `class Box<T>` và việc dùng thẳng `class Box { private Object item; }` là gì, trong khi cả hai đều bị dịch thành `Object` ở Bytecode?**
-- **Mục đích:** Hiểu sâu về lợi ích của Generics tại thời điểm Compile.
-- **Giải thích / Trả lời:** Mặc dù Bytecode sinh ra y hệt nhau, nhưng việc dùng `Box<T>` giao cho Trình Biên Dịch (Compiler) nhiệm vụ Gác Cửa. Nó sẽ tự động kiểm tra xem dữ liệu bạn nhét vào có đúng kiểu `T` không, và TỰ ĐỘNG chèn lệnh Ép Kiểu (Casting) vào mã máy khi bạn gọi hàm `get()`. Nếu dùng `Object`, bạn phải tự kiểm tra và tự ép kiểu bằng tay, rất dễ dính `ClassCastException`.
+## 7. Interview Questions
 
-**2. [Gotcha] Khai báo `private static T globalItem;` trong Generic Class bị cấm. Tại sao?**
-- **Mục đích:** Bẫy kinh điển.
-- **Giải thích / Trả lời:** Biến `static` thuộc về Lớp, không thuộc về Đối Tượng (Instance). Trong khi đó, tham số kiểu `<T>` chỉ được định hình khi ta KHIỂN TẠO đối tượng (ví dụ: `new Box<String>()`). Nếu biến là static, mọi object `<String>`, `<Integer>` đều phải chia sẻ chung nó, gây mâu thuẫn kiểu dữ liệu vô phương cứu chữa.
+**1. [Architecture] Nếu ở bytecode mọi `<T>` đều biến thành `Object`, tại sao không viết thẳng `class Box { private Object item; }` mà phải dùng `class Box<T>`?**
+- **Mục đích của câu hỏi:** Phân biệt giá trị của kiểm tra kiểu tĩnh so với biểu diễn runtime.
+- **Giải thích / Trả lời:** Dù cấu trúc field sau Type Erasure giống nhau, `Box<T>` cho phép trình biên dịch kiểm soát chặt chẽ đầu vào theo từng instance (`Box<String>` chỉ nhận `String`), đồng thời tự động chèn lệnh ép kiểu an toàn ở nơi đọc `get()`. Với `Object`, mọi kiểu đều bị trộn lẫn và lập trình viên phải tự ép kiểu thủ công, dễ dẫn tới `ClassCastException` lúc chạy.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `Box<String>` ở Java thực sự sinh ra một class mới trong JVM có trường `private String item`.
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới việc file `.class` của `Box<T>` vẫn lưu thuộc tính `Signature` (`<T:Ljava/lang/Object;>`) để các công cụ/compiler và Reflection (`TypeVariable`) nhận biết class này là generic khi biên dịch module khác hoặc phân tích metadata.
 
-**3. [Mã Nguồn] Có thể dùng `instanceof` với tham số kiểu Generic không? VD: `if (obj instanceof T)`**
-- **Mục đích:** Hiểu về giới hạn Runtime của Type Erasure.
-- **Giải thích / Trả lời:** KHÔNG THỂ! Sẽ văng lỗi Compile. Vì tại Runtime, `T` không hề tồn tại (Nó đã bị Type Erasure xóa sạch). Toán tử `instanceof` chạy lúc Runtime nên nó không biết `T` là cái gì để so sánh. Bạn cũng không thể viết `if (obj instanceof List<String>)`, mà chỉ có thể viết `if (obj instanceof List<?>)`.
+**2. [Gotcha] Tại sao không được khai báo biến `private static T instance;` bên trong `class Singleton<T>`?**
+- **Mục đích của câu hỏi:** Kiểm tra sự phân biệt vòng đời class-level (`static`) và instance-level (`<T>`).
+- **Giải thích / Trả lời:** Biến `static` tồn tại ở cấp độ lớp và được chia sẻ chung giữa tất cả các thể hiện của lớp đó trong cùng một ClassLoader. Trong khi đó, tham số kiểu `<T>` chỉ mang ý nghĩa cụ thể cho từng biến hoặc instance (`Box<String>` vs `Box<Integer>`). Nếu cho phép `static T`, hai biến khác kiểu sẽ dùng chung một trường tĩnh mâu thuẫn kiểu dữ liệu với nhau.
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm lẫn rằng `static method` cũng không được dùng Generics (thực tế static method hoàn toàn dùng được nếu khai báo `<E>` riêng cho chính method đó).
+- **Điểm cộng (Bonus / How to impress):** Giải thích cách lách khi cần một hằng số dùng chung rỗng an toàn kiểu (như `Collections.emptyList()`): khai báo `private static final Box<?> EMPTY = new Box<>();` và cung cấp static generic factory `@SuppressWarnings("unchecked") public static <T> Box<T> empty() { return (Box<T>) EMPTY; }` khi instance hoàn toàn bất biến/rỗng.
 
-**4. [Hiệu Năng] C++ Templates tạo ra nhiều file nhị phân cho các kiểu khác nhau, Java Generics thì dùng Type Erasure. Cách nào tốt hơn?**
-- **Mục đích:** Đánh giá hiểu biết thiết kế ngôn ngữ (Language Design Trade-offs).
-- **Giải thích / Trả lời:** C++ Templates mang lại hiệu năng cao nhất (Không cần ép kiểu ngầm, giữ được Primitive Type) nhưng trả giá bằng "Code Bloat" (phình to dung lượng chương trình) và tốn thời gian biên dịch cực lâu. Java Type Erasure giữ cho dung lượng file `.class` nhỏ gọn, tiết kiệm bộ nhớ MetaSpace, nhưng đánh đổi bằng việc không hỗ trợ Primitive Types và mất thông tin phản chiếu (Reflection) lúc Runtime. Không có cái nào tốt tuyệt đối, chỉ là sự đánh đổi.
+**3. [Runtime] Có thể viết `if (obj instanceof T)` hoặc `new T()` trong một Generic Class không?**
+- **Mục đích của câu hỏi:** Nắm rõ giới hạn runtime do Type Erasure.
+- **Giải thích / Trả lời:** Cả hai đều bị cấm ở mức compile error. Tại thời điểm chạy, thông tin kiểu thực tế ứng với `T` không tồn tại trên instance nên JVM không biết cần kiểm tra `instanceof` với class nào, cũng như không biết kích thước vùng nhớ hay constructor nào để gọi `new T()`. Thay vào đó, hãy truyền `Supplier<T>` để tạo đối tượng hoặc `Class<T>` để gọi `clazz.isInstance(obj)`.
+- **Sai lầm hay gặp (Điểm trừ):** Đề xuất dùng `Class.newInstance()` đã deprecated từ Java 9 thay vì `clazz.getDeclaredConstructor().newInstance()` hoặc `Supplier<T>`.
+- **Điểm cộng (Bonus / How to impress):** Lưu ý rằng `Supplier<T>` (`User::new`) an toàn hơn Reflection vì được kiểm tra sự tồn tại của constructor không tham số ngay tại compile-time!
 
-**5. [Design] Tham số kiểu `<T>` trong định nghĩa Class có thể có giới hạn không? (Ví dụ tôi chỉ muốn T là số)**
-- **Mục đích:** Mở đường cho bài học Bounded Type Parameters.
-- **Giải thích / Trả lời:** Có thể. Bạn không nhất thiết để `T` tự do. Bạn có thể ràng buộc nó bằng cú pháp `class Box<T extends Number>`. Khi đó, chỉ những class con của `Number` (như Integer, Double) mới được phép truyền vào. Nó giúp bạn gọi được các hàm của `Number` trên biến `item`.
+**4. [Language Design] So sánh ưu/nhược điểm giữa cách làm của Java (Type Erasure) và C++ Templates / C# Reified Generics?**
+- **Mục đích của câu hỏi:** Đánh giá tư duy trade-off ở cấp độ thiết kế ngôn ngữ.
+- **Giải thích / Trả lời:** C++ Templates sinh mã riêng cho từng kiểu cụ thể (tốc độ cao, hỗ trợ primitive, không boxing) nhưng gây Code Bloat và tăng thời gian biên dịch. C# lưu thông tin kiểu vào CLR metadata và JIT tạo mã chuyên biệt (hỗ trợ cả value type lẫn `typeof(T)` runtime). Java chọn Type Erasure chủ yếu để bảo đảm **tương thích nhị phân ngược (binary backward compatibility)** với hàng triệu dòng code pre-Java 5 và giữ kích thước `.class` tối thiểu trong Metaspace, đánh đổi bằng việc không hỗ trợ primitive trực tiếp trong `<T>` và mất kiểu tại runtime trên instance.
+- **Sai lầm hay gặp (Điểm trừ):** Kết luận đơn giản rằng Type Erasure là "thiết kế lỗi thời" mà không giải thích bối cảnh di chuyển cả hệ sinh thái Java 1.4 lên Java 5 không cần recompile thư viện cũ.
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới giải pháp lâu dài của hệ sinh thái JVM: **Project Valhalla** nhằm bổ sung Value Classes & Generic Specialization mà vẫn bảo toàn tương thích ngược.
 
-## 11. Exercises
+**5. [Modern Java] Lợi thế khi dùng `record Result<T>(...)` (Java 16+) so với viết `class Result<T>` truyền thống là gì?**
+- **Mục đích của câu hỏi:** Kết hợp Generics với các tính năng Java 16–21+ hiện đại.
+- **Giải thích / Trả lời:** `Generic Record` loại bỏ toàn bộ boilerplate (`private final` fields, constructor, getters, `equals`, `hashCode`, `toString`), đảm bảo tính **bất biến nông (shallow immutability)** mặc định (rất an toàn khi truyền qua đa luồng), và tích hợp trực tiếp với **Record Patterns** (Java 21) trong `if` / `switch` để giải cấu trúc giá trị `T` ra dùng gọn gàng.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `record` không thể có tham số kiểu `<T>` hoặc không thể implements `Generic Interface`.
+- **Điểm cộng (Bonus / How to impress):** Đưa ra ví dụ `public sealed interface Result<T> permits Success<T>, Failure<T>` kết hợp `record Success<T>(T value) implements Result<T> {}` để mô hình hóa Algebraic Data Types thay thế exception cho luồng nghiệp vụ.
 
-- **Basic:** Tạo một lớp `Triple<T, U, V>` chứa 3 giá trị (Left, Middle, Right). Viết các hàm getter, setter. Trong hàm `main`, khởi tạo nó với 3 kiểu khác biệt: `<String, Integer, Boolean>`.
-- **Implementation:** Viết một lớp `GenericStack<E>` mô phỏng Ngăn xếp bằng cách nội hàm một `ArrayList<E>`. Viết hàm `push(E e)`, `E pop()`, `E peek()`, và `boolean isEmpty()`.
-- **Debug:** Cố gắng khởi tạo một mảng Generic bằng tay: `E[] arr = new E[10];` bên trong class. Nhìn thấy lỗi đỏ của IDE, sau đó khắc phục bằng cách khai báo mảng `Object[] arr = new Object[10];` và ép kiểu. 
+---
 
-## 12. References & Cross References
-- **See Also:** [94-Generic-Methods.md](94-Generic-Methods.md).
-- **Prerequisites:** [92-Generics.md](92-Generics.md).
-- **Official Documentation:** [Generic Types (Oracle)](https://docs.oracle.com/javase/tutorial/java/generics/types.html).
+## 8. Exercises
+
+- **Basic:** Tạo một `record Triple<A, B, C>(A first, B second, C third) {}` và khởi tạo một instance `<String, Integer, Boolean>` trong `main`.
+- **Implementation:** Viết lớp `GenericStack<E>` tự quản lý một `ArrayList<E>` nội bộ với các phương thức `push(E)`, `E pop()`, `E peek()`, `boolean isEmpty()`, và `int size()`. Xử lý ngoại lệ `EmptyStackException` hoặc `NoSuchElementException` khi stack rỗng.
+- **Refactoring:** Viết lại lớp `Factory<T>` sao cho không dùng `new T()` mà nhận một `Supplier<T>` trong constructor (ví dụ `new Factory<>(ArrayList::new)`).
+
+---
+
+## 9. References & Cross References
+
+- **See Also:** [94-Generic-Methods.md](94-Generic-Methods.md), [95-Generic-Interfaces.md](95-Generic-Interfaces.md), [25-Records.md](../02-Java-Language/25-Records.md).
+- **Prerequisites:** [92-Generics.md](92-Generics.md), [32-Classes.md](../03-OOP/32-Classes.md).
+- **Official Documentation:** [Generic Types (Oracle Java Tutorials)](https://docs.oracle.com/javase/tutorial/java/generics/types.html)

@@ -103,4 +103,4 @@ String result = (String) mh.invokeExact(obj, 100);
 ## 9. References & Cross References
 - **See Also:** [161-Modules-and-Reflection.md](161-Modules-and-Reflection.md).
 - **Prerequisites:** [151-Annotation.md](151-Annotation.md), [148-Field-API.md](148-Field-API.md).
-- **Official Documentation:** [MethodHandles (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/invoke/MethodHandles.html).
+- **Official Documentation:** [MethodHandles (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/MethodHandles.html).

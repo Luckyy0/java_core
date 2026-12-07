@@ -108,5 +108,5 @@ Ngược lại, nếu bạn compile bằng JDK 11 (Có INDY), bạn vĩnh viễn
 ---
 
 ## 6. References & Cross References
-- **See Also**: [138-StringBuilder-Buffer.md](138-StringBuilder-Buffer.md), [425-invokedynamic.md](425-invokedynamic.md).
+- **See Also**: [138-StringBuilder-Buffer.md](../02-Java-Language/18-Strings.md), [425-invokedynamic.md](425-invokedynamic.md).
 - **Concept**: StringConcatFactory, JEP 280, Syntactic Sugar transition to invokedynamic.

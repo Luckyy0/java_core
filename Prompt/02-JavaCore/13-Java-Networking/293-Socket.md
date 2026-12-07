@@ -119,5 +119,5 @@ Nếu bạn chỉ ghi một câu `"Hello"` (5 Bytes) vào luồng, dữ liệu n
 ---
 
 ## 6. References & Cross References
-- **See Also**: [294-ServerSocket.md](294-ServerSocket.md), [122-IO-Overview.md](122-IO-Overview.md)
+- **See Also**: [294-ServerSocket.md](294-ServerSocket.md), [122-IO-Overview.md](../08-Input-Output/122-IO-Overview.md)
 - **Concept**: Socket Buffering, TCP Handshake Timeout.

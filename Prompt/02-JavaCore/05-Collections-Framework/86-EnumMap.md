@@ -1,169 +1,141 @@
-```yaml
-Difficulty: Basic
-Prerequisites:
-  - Enum Data Type
-  - Map Interface
-  - Array Indexing
-Estimated Reading Time: 30 min
-Estimated Practice Time: 20 min
-Interview Frequency: Low
-Production Importance: High (Bắt buộc phải dùng thay HashMap nếu Key là Enum)
-Java Version:
-  - 1.5
+# EnumMap (`java.util.EnumMap<K extends Enum<K>, V>`)
+
+> **Mức độ:** Cơ bản đến Trung cấp | **Phiên bản Java:** Java 5+ (tối ưu qua Java 8–21)
+
+---
+
+## 1. Tổng quan và bài toán cốt lõi
+
+Trong ứng dụng thực tế, ta rất hay cần ánh xạ một tập hằng số `enum` cố định sang giá trị tương ứng (ví dụ: trạng thái đơn hàng sang mô tả, ngày trong tuần sang lịch làm việc, loại sự kiện sang bộ xử lý Strategy). Rất nhiều lập trình viên theo thói quen viết `new HashMap<OrderStatus, Handler>()` cho bài toán này.
+
+Dù hoạt động đúng, `HashMap` cho key kiểu `enum` là một sự lãng phí đáng kể:
+- Phải gọi `hashCode()`, tính toán chỉ mục bucket, tạo đối tượng `HashMap.Node<K, V>`, cấp phát mảng dư thừa theo load factor `0.75`, và xử lý nguy cơ đụng độ bucket.
+- Trong khi đó, một `enum` tại thời điểm biên dịch/tải lớp đã có tập hằng số cố định và mỗi hằng số mang sẵn một chỉ số nguyên duy nhất tuần tự từ `0` đến `n - 1` qua `enumConst.ordinal()`.
+
+`EnumMap` tận dụng triệt để đặc tính này để thay thế bảng băm bằng một **mảng phẳng đơn giản đánh chỉ mục trực tiếp theo `ordinal()`**, đạt hiệu năng truy xuất tiệm cận mảng thuần túy và cực kỳ tiết kiệm RAM.
+
+---
+
+## 2. Kiến trúc nội tại: Đánh chỉ mục trực tiếp theo `ordinal()`
+
+Bên trong `EnumMap<K extends Enum<K>, V>`, dữ liệu được lưu trữ bằng ba trường cốt lõi gọn nhẹ:
+
+```text
+Enum Day { MON(0), TUE(1), WED(2), THU(3), FRI(4), SAT(5), SUN(6) }
+
+keyType     = Day.class
+keyUniverse = [MON, TUE, WED, THU, FRI, SAT, SUN]
+vals[]      = [ "Đi làm", NULL_SENTINEL, null, "Họp", ... ]   (chiều dài cố định = 7)
+index       =  0          1              2     3   ...
 ```
 
-# 86 - Bảng Băm Kiểu Liệt Kê (EnumMap) (Bản Bách Khoa Toàn Thư)
+1. **`Class<K> keyType`:** Dùng kiểm tra kiểu lúc thực thi (`typeCheck`) để bảo đảm an toàn kiểu ngay cả khi truyền raw type.
+2. **`K[] keyUniverse`:** Mảng tất cả các hằng số của `enum` (lấy qua `SharedSecrets` / `getEnumConstants()`).
+3. **`Object[] vals`:** Mảng lưu giá trị có chiều dài **đúng bằng số lượng hằng số của enum**. Không có hàm băm, không có va chạm bucket, không có resize, không có wrapper `Node<K, V>`.
+4. **Mặt nạ giá trị `null` (`NULL` sentinel):** Vì `EnumMap` **cho phép value là `null`** nhưng cũng phải phân biệt "chưa gán key vào map" (`vals[i] == null`) với "key đã gán và giá trị thực tế là `null`" (`vals[i] == NULL_OBJECT`), JDK dùng một đối tượng canh gác tĩnh `private static final Object NULL = new Object()` cùng cặp hàm `maskNull(value)` và `unmaskNull(val)`.
 
-## 1. Purpose & Design Motivation
-Kiểu Enum (Kiểu liệt kê) được ra mắt hoành tráng ở Java 1.5. Nó là một danh sách đóng băng các hằng số tĩnh (VD: Ngày trong tuần: MONDAY, TUESDAY...).
-**Động lực thiết kế:** Nếu bạn muốn lấy Thứ 2, Thứ 3 làm Chìa Khóa (Key). Lập trình viên theo thói quen tồi tệ sẽ khởi tạo `new HashMap<Day, String>()`. 
-Điều này là 1 Tội Ác! `HashMap` phải hì hục chạy thuật toán Băm HashCode, hì hục giải quyết đụng độ mảng, đẻ ra hàng đống Cục Node Rác để làm gì? Trong khi Bộ Enum đã có sẵn Số Thứ Tự (Ordinal) tuyệt đẹp đếm từ 0 (MONDAY=0, TUESDAY=1...).
-Tác giả JDK lập tức chế tạo `java.util.EnumMap`. Class này vứt bỏ hoàn toàn Băm Hash. Tuyên bố **dùng thẳng Số Thứ Tự Ordinal làm Tọa độ Mảng Phẳng**.
+---
 
-## 2. Inheritance Hierarchy & Interfaces
+## 3. Khởi tạo và thao tác API
+
+### 3.1. Khởi tạo (Bắt buộc cung cấp Class Token hoặc `EnumMap`/`Map` nguồn)
 
 ```java
-public class EnumMap<K extends Enum<K>, V> extends AbstractMap<K, V>
-    implements java.io.Serializable, Cloneable
+import java.util.EnumMap;
+import java.util.Map;
+
+enum Day { MON, TUE, WED, THU, FRI, SAT, SUN }
+
+// 1. Truyền Class<?> token tường minh (phổ biến nhất)
+EnumMap<Day, String> schedule = new EnumMap<>(Day.class);
+
+// 2. Tạo bản sao từ một EnumMap khác (kế thừa sẵn keyType và toàn bộ mảng vals)
+EnumMap<Day, String> copySchedule = new EnumMap<>(schedule);
+
+// 3. Tạo từ Map thường có ít nhất 1 phần tử (tự suy diễn keyType từ phần tử đầu tiên)
+Map<Day, String> rawMap = Map.of(Day.MON, "Planning", Day.FRI, "Retro");
+EnumMap<Day, String> fromMap = new EnumMap<>(rawMap);
 ```
-Ràng buộc khắt khe nhất: Thằng Key KHÔNG THỂ LÀ STRING. Nó bắt buộc phải trói cứng `extends Enum<K>`.
 
-## 3. Internal Data Structure & Memory Analysis
-
-Kiến trúc siêu việt nhất về tốc độ trong toàn bộ vũ trụ Map Java. Chấp cả Mẹ Con nhà HashMap.
+### 3.2. Các thao tác CRUD và thứ tự duyệt
 
 ```java
-// Ép cung Lớp Enum
-private final Class<K> keyType;
+schedule.put(Day.FRI, "Tổng kết tuần");
+schedule.put(Day.MON, "Khởi động");
+schedule.put(Day.WED, null); // Hợp lệ: được mask thành NULL sentinel nội bộ
 
-// Mảng Key tĩnh (Lấy từ Enum.values())
-private transient K[] keyUniverse;
+String wedPlan = schedule.get(Day.WED);        // Trả về null
+boolean hasWed = schedule.containsKey(Day.WED); // Trả về true (vì vals[2] != null)
+boolean hasTue = schedule.containsKey(Day.TUE); // Trả về false (vì vals[1] == null)
 
-// Mảng Value phẳng. Tuyệt đối không sinh Node, Cây hay Xích.
-private transient Object[] vals;
+// Thứ tự duyệt luôn theo thứ tự khai báo trong enum (MON -> WED -> FRI),
+// hoàn toàn không phụ thuộc thứ tự gọi put()!
+for (Map.Entry<Day, String> entry : schedule.entrySet()) {
+    System.out.println(entry.getKey() + ": " + entry.getValue());
+}
 ```
 
-**Memory Layout:**
-Giả sử Enum có 7 ngày. Map tự động móc nối tạo mảng `vals = new Object[7]`.
-Tuyệt Tác Không Rác (Zero Allocation): Khi `put(MONDAY, "Đi Học")`. Nó lấy `MONDAY.ordinal()` = 0. Nó nhét mẹ chữ "Đi Học" vào ô `vals[0]`. Xong! Chớp mắt! Không đẻ ra một hạt cát rác nào trên Heap.
+---
+
+## 4. So sánh `EnumMap` vs `HashMap<Enum, V>` vs `TreeMap<Enum, V>`
+
+| Tiêu chí | `EnumMap` | `HashMap<MyEnum, V>` | `TreeMap<MyEnum, V>` |
+| :--- | :--- | :--- | :--- |
+| **Cấu trúc nội bộ** | Mảng phẳng `Object[universe.length]` | Mảng bucket + `Node<K, V>` | Cây đỏ-đen `Entry<K, V>` |
+| **Độ phức tạp `get`/`put`** | $O(1)$ thực sự (truy cập mảng trực tiếp) | $O(1)$ trung bình (tính hash + đối chiếu bucket) | $O(\log N)$ |
+| **Đụng độ băm (Collision)** | Không bao giờ xảy ra | Có thể xảy ra | Không dùng băm |
+| **Bộ nhớ tiêu thụ** | Rất nhỏ (1 mảng `Object[]` kích thước cố định) | Lớn hơn (load factor 0.75 + object `Node` cho mỗi entry) | Lớn (mỗi entry một node cây) |
+| **Thứ tự duyệt** | Thứ tự khai báo hằng số `enum` (`ordinal`) | Không đảm bảo thứ tự | Thứ tự khai báo `enum` (theo `Enum.compareTo`) |
+| **Cho phép `null`** | Cấm Key `null`, cho phép Value `null` | Cho phép cả Key và Value `null` | Cấm Key `null`, cho phép Value `null` |
+| **An toàn đa luồng** | Không (bọc ngoài nếu cần đồng bộ, hoặc copy immutable) | Không | Không |
 
 ---
 
-## 4. Comprehensive Initialization Rules (Các cách khởi tạo)
+## 5. Câu hỏi phỏng vấn (Interview Questions)
 
-### 4.1. Khởi tạo Yêu Cầu Ép Kiểu Class Bắt Buộc
-- **`new EnumMap<>(Class<K> keyType)`**
-  - *Java Code Example:* `Map<Day, String> plan = new EnumMap<>(Day.class);`
-  - Bạn không thể tạo rỗng. Bắt buộc truyền cái Lớp Enum (Class Reflection) vào bụng nó. Để Constructor của Map thò tay móc lấy mảng Danh Sách Trọn Bộ Enum chôn trước vào RAM.
+### Câu hỏi 1: Vì sao `EnumMap` có hiệu năng vượt trội và không bao giờ gặp xung đột băm so với `HashMap`?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về cấu trúc nội bộ gắn liền với tính chất đặc thù của kiểu dữ liệu `enum`.
+- **Giải thích / Trả lời:** Mọi hằng số `enum` đều được gán sẵn chỉ số `ordinal()` duy nhất liên tiếp từ `0` đến `N - 1`. `EnumMap` dùng trực tiếp `key.ordinal()` làm chỉ mục truy cập mảng `vals[ordinal]`. Nhờ ánh xạ 1–1 hoàn hảo này (perfect hash), không cần tính toán `hashCode()`, không có bước thăm dò hay duyệt danh sách/cây trong bucket, cũng không cần tạo thêm wrapper `Node<K, V>`.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng `EnumMap` cũng dùng bảng băm nhưng hàm băm viết khéo hơn nên ít đụng độ.
+- **Điểm cộng:** Nhấn mạnh luôn tính định kích thước sẵn (`vals.length == keyUniverse.length`), hoàn toàn loại bỏ thao tác `resize()` / `rehash()` tốn kém trong suốt vòng đời map.
 
----
+### Câu hỏi 2: Khi nào nên dùng `EnumMap` và khi nào có thể cân nhắc giải pháp khác nếu cần an toàn đa luồng?
+- **Mục đích của câu hỏi:** Kiểm tra tư duy lựa chọn cấu trúc dữ liệu theo ngữ cảnh đồng thời và tính bất biến.
+- **Giải thích / Trả lời:** Với bài toán ánh xạ cấu hình hoặc Strategy Map cho `enum`:
+  - Nếu bản đồ được khởi tạo một lần lúc startup và chỉ đọc (read-only), dùng `new EnumMap<>(MyEnum.class)` nạp dữ liệu xong rồi bọc bằng `Collections.unmodifiableMap(...)` (lưu ý `EnumMap` cũng không tạo overhead lớn) hoặc giữ mảng bất biến. Việc đọc đồng thời trên `EnumMap` không bao giờ thay đổi sau khi xuất bản an toàn (safe publication) là hoàn toàn ổn định và nhanh hơn `ConcurrentHashMap`.
+  - Nếu cần cập nhật liên tục từ nhiều luồng sau khi khởi tạo, `EnumMap` không an toàn đa luồng (thậm chí không hỗ trợ atomic `computeIfAbsent` đồng thời), lúc đó cần dùng `ConcurrentHashMap` hoặc bọc đồng bộ hóa phù hợp.
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `ConcurrentHashMap` cho mọi bảng tra cứu `enum` tĩnh chỉ đọc dù không có thao tác ghi sau startup, hoặc ngược lại chia sẻ `EnumMap` đang bị chỉnh sửa qua lại giữa nhiều luồng.
+- **Điểm cộng:** Hiểu rằng không nên lấy một công thức tĩnh áp đặt mà cần đánh giá tỉ lệ đọc/ghi và tính cố định của bộ khóa.
 
-## 5. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
+### Câu hỏi 3: Tại sao `EnumMap` cấm Key `null` nhưng lại cho phép Value `null`, và cơ chế phân biệt giữa "key không có" với "value là `null`" hoạt động thế nào?
+- **Mục đích của câu hỏi:** Kiểm tra sự nắm rõ cơ chế Sentinel Object bên trong JDK.
+- **Giải thích / Trả lời:** Key `null` không có `ordinal()` để đánh chỉ mục vào mảng `vals`, nên các thao tác với key `null` trong `put`/`remove` ném `NullPointerException` (trong khi `get(null)` hoặc `containsKey(null)` trả về `null`/`false` theo quy ước đọc an toàn của `EnumMap`). Với Value, mảng `vals` mặc định toàn `null` biểu thị các key chưa có trong map; nếu lưu trực tiếp `null` vào `vals[i]`, ta sẽ không phân biệt được `containsKey(k)` là `true` hay `false`. Vì vậy `EnumMap` dùng hằng số `NULL = new Object()` làm sentinel: khi `put(k, null)` nó lưu `vals[k.ordinal()] = NULL`, tăng `size`; khi `get(k)` hoặc `containsKey(k)` nó giải mã `NULL` trả về `null` cho người gọi nhưng vẫn biết key tồn tại.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `EnumMap` cấm cả Value `null` giống như `ConcurrentHashMap`.
+- **Điểm cộng:** Nhận xét thêm chi tiết tinh tế: `containsKey(null)` trả về `false` chứ không ném NPE, khác với `put(null, v)` ném NPE.
 
-Tuyệt đối tuân thủ Deep Dive. Bí quyết nằm ở Ordinal Cứng.
+### Câu hỏi 4: Thứ tự các phần tử khi duyệt `keySet()` hoặc `entrySet()` của `EnumMap` tuân theo quy tắc nào?
+- **Mục đích của câu hỏi:** Kiểm tra sự nắm vững hợp đồng lặp của `EnumMap`.
+- **Giải thích / Trả lời:** Các phần tử luôn được duyệt theo **thứ tự tự nhiên của enum** — chính là thứ tự các hằng số được khai báo trong định nghĩa `enum` (tương ứng `ordinal` từ `0` đến `N - 1`), hoàn toàn độc lập với thứ tự ta gọi `put()`. Điều này có được tự nhiên vì `EnumMapIterator` đơn giản quét chỉ mục `index` tăng dần từ `0` đến `vals.length - 1` và bỏ qua các slot có `vals[index] == null`.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ nó giữ thứ tự chèn như `LinkedHashMap` hoặc ngẫu nhiên như `HashMap`.
+- **Điểm cộng:** Chỉ ra chi phí duyệt qua toàn bộ `EnumMap` tỉ lệ với số lượng hằng số của `enum` (`vals.length`) chứ không chỉ số phần tử đang hiện diện (`size`), rất nhỏ với enum thực tế nhưng cần biết về mặt nguyên lý.
 
-### 5.1. Nhóm Hàm Cơ Bản (Siêu Cấp Tốc Độ)
-
-#### 🔥 Deep Dive: `V put(K key, V value)`
-- **Signature:** `public V put(K key, V value)`
-- **Purpose:** Chèn dữ liệu theo tọa độ Thứ tự Enum.
-- **Parameters:** `key` (CẤM null).
-- **Return Value:** Value Cũ nếu đè, `null` nếu mới.
-- **Exceptions:** `NullPointerException` nếu truyền Key null (Văng ngay từ vòng gửi xe).
-- **Time Complexity:** **O(1) THUẦN TÚY NHẤT VŨ TRỤ**. Nhanh Hơn HashMap vài chục lần.
-- **Space Complexity:** O(1).
-- **Memory Impact:** ZERO. Không đẻ bất cứ Object Node nào.
-- **Thread Safety:** KHÔNG. (Tương tự HashMap).
-- **Execution Flow:** 
-  1. Ép kiểm tra Key có đúng chung Mẹ Sinh Ra không (`typeCheck`). 
-  2. Rút Số Thứ Tự: `int index = key.ordinal();`.
-  3. Lấy Value Cũ ở mảng: `Object oldValue = vals[index];`.
-  4. Đè Lên Ô Đó: `vals[index] = maskNull(value);`. (Mẹo che giấu Value null thành Cục Dummy Object `NULL` để phân biệt với Ô Trống Chưa Khai Phá).
-- **Source Code Analysis:** Chả có hàm băm (Hash) nào được gọi. Chả có vòng lặp Node nào cả. Lệnh thao tác trực tiếp mảng gốc 100% Assembly-like. Rất tàn bạo.
-- **Java Code Example:**
-  ```java
-  map.put(Day.MONDAY, "Code Java");
-  ```
-
-#### 🔥 Deep Dive: `V get(Object key)`
-- **Signature:** `public V get(Object key)`
-- **Purpose:** Trích xuất siêu tốc.
-- **Time Complexity:** **O(1) Thuần túy**.
-- **Execution Flow:** 
-  Check null. Rút Ordinal. Đọc `vals[ordinal]`. Khử mặt nạ Null (unmaskNull). Trả về. 1 Nano Giây.
-
-#### 🔥 Deep Dive: `boolean containsKey(Object key)`
-- **Signature:** `public boolean containsKey(Object key)`
-- **Purpose:** Dò tìm siêu việt.
-- **Time Complexity:** **O(1)**.
-- **Execution Flow:** `return vals[key.ordinal()] != null;`. Nhanh gọn súc tích.
+### Câu hỏi 5: Tại sao khi khởi tạo `new EnumMap<>(Day.class)` ta bắt buộc phải truyền `Day.class` dù đã khai báo generic `<Day, String>`?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về **Type Erasure** (xóa kiểu Generic) trong Java và cách vượt qua bằng Class Token.
+- **Giải thích / Trả lời:** Do cơ chế Type Erasure, thông tin kiểu `<Day, String>` bị trình biên dịch xóa tại runtime; hàm tạo `EnumMap` chỉ thấy kiểu thô `EnumMap()`. Tuy nhiên, để cấp phát sẵn mảng `vals = new Object[keyUniverse.length]` và gán `keyUniverse = getKeyUniverse(keyType)` ngay khi khởi tạo (ngay cả lúc map còn rỗng chưa có phần tử nào), `EnumMap` bắt buộc phải biết lớp `enum` cụ thể qua đối tượng `Class<K>` truyền vào (gọi là Type Token pattern).
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời chung chung "do cú pháp Java bắt buộc vậy" mà không nhắc tới Type Erasure và nhu cầu biết chiều dài `keyUniverse` ngay lúc khởi tạo.
+- **Điểm cộng:** Liên hệ tới trường hợp đặc biệt `new EnumMap<>(Map<K, ? extends V> m)`: nếu truyền vào một `Map` thường (không phải `EnumMap`) và map đó đang rỗng, constructor sẽ ném `IllegalArgumentException` vì không còn khóa nào để suy diễn ra `Class<K>` tại runtime!
 
 ---
 
-### 5.2. Nhóm Hàm Biến Hình Lặp Iterator
+## 6. Bài tập thực hành (Exercises)
 
-#### 🔥 Deep Dive: `Set<K> keySet()`
-- **Signature:** `public Set<K> keySet()`
-- **Purpose:** Trả về danh sách lặp Iterator.
-- **Execution Flow:** 
-  Lặp Iterator của `EnumMap` CỰC KỲ KHỦNG KHIẾP. Dù bạn có Cắm `MONDAY` trước, cắm `SUNDAY` sau, hay cắm lộn xộn. Vòng lặp Iterator luông luông nhả ra theo ĐÚNG THỨ TỰ TỪ TRÊN XUỐNG DƯỚI CỦA CLASS ENUM GỐC. (Mặc định nó là Iterator Đã Được Sắp Xếp Sẵn). Nhờ nó chạy thẳng For từ 0 đến N trên Array Mẹ.
+1. **Strategy Pattern kết hợp `EnumMap`:** Xây dựng `enum PaymentMethod { CARD, MOMO, BANK_TRANSFER }` và một `EnumMap<PaymentMethod, PaymentProcessor>` để ánh xạ từng phương thức thanh toán tới bộ xử lý riêng, bọc qua `Collections.unmodifiableMap` khi khởi tạo xong.
+2. **Đếm số lượng theo trạng thái (State Aggregation):** Cho danh sách 100.000 đơn hàng thuộc 5 `OrderStatus`. Sử dụng `EnumMap<OrderStatus, Long>` kết hợp `merge()` để thống kê tổng số đơn theo từng trạng thái, sau đó in kết quả và xác nhận thứ tự in khớp chính xác với thứ tự khai báo trong `enum`.
+3. **Thí nghiệm `EnumMap(Map)` với Map rỗng:** Viết thử `new EnumMap<>(new HashMap<Day, String>())` và quan sát ngoại lệ runtime phát sinh, từ đó giải thích nguyên nhân gắn với Type Erasure.
 
 ---
 
-## 6. Internal Mechanism Rules (Tuyệt Đỉnh Tối Ưu Size Ảo)
+## Tài liệu tham khảo
 
-Mảng Mẹ `keyUniverse` lưu Toàn bộ Vạn Vật của Class Enum. (Vd 7 ngày). 
-Mảng Con `vals` khai báo sẵn độ dài bằng 7 luôn. Ban đầu nhét toàn `null`.
-Khi bạn gọi `map.size()`. Nó có trả về 7 không? KHÔNG. Thằng này có 1 Biến Đếm `size`. Cứ gọi `put` vào vị trí Rỗng, nó ++. Gọi `remove`, nó --.
-Do đó, dù mảng vật lý đã cấp phát to bằng Trái Đất (1000 Hằng Số Enum). Nhưng nếu bạn cắm 2 Data vào, size() vẫn chỉ nhả ra 2. 
-
----
-
-## 7. Performance Analysis Rules
-
-| Tiêu chí | EnumMap | HashMap | TreeMap |
-|----------|---------|---------|---------|
-| Truy Xuất (put/get) | **O(1) Thần Thánh (Không Băm)** | O(1) Chậm hơn (Băm tính tốn CPU) | O(log N) Chậm |
-| Cấu trúc Mảng | **Phẳng Lỳ Kín Đáy (Flat)**| Dây xích Node Rác lơ lửng | Cây Node Rác Khổng Lồ |
-| RAM Tiêu Thụ | **Tuyệt Đỉnh Ít Nhất Hệ Mặt Trời**| Nặng Hơn | Ngốn Nhất |
-| Thứ tự Lặp | **Sắp Xếp Cứng Trật Tự Ordinal** | Hỗn Loạn | Sắp xếp Động Bằng Cây |
-
----
-
-## 8. Version Evolution Rules
-- **JDK 1.5:** Đồng Hành cùng sự xuất hiện của Type `enum`. Oracle ra thông báo Yêu cầu Xóa bỏ lập tức toàn bộ HashMap dùng Enum làm Key chuyển sang Map này.
-
----
-
-## 9. Interview Questions
-
-**1. [Deep] Tại sao `EnumMap` không bao giờ gặp tình trạng Đụng Độ Băm (Hash Collision) như `HashMap`?**
-- **Mục đích của câu hỏi:** Hiểu thuật toán Ordinal Map.
-- **Giải thích / Trả lời:** Vì EnumMap KHÔNG CÓ HASH CODE. HashMap dựa trên mã số ngẫu nhiên nên sẽ có lúc 2 Chữ Cái băm ra cùng 1 Số ➔ Va chạm Đụng độ sinh ra Chaining (Dây xích đè lên nhau). EnumMap thì Không băm. Nó truy tìm Tọa Độ Dựa Trên SỐ THỨ TỰ CỦA ENUM (Ordinal). `MONDAY` luôn luôn mang số 0. `TUESDAY` luôn luôn mang số 1. Hai thằng MONDAY không thể song tồn để tự đụng độ nhau, và MONDAY không bao giờ trùng số với TUESDAY. Suy ra Cấu Trúc Bất Khả Đụng Độ.
-
-**2. [System Design] Review code đồng nghiệp, thấy dòng chữ: `Map<Role, List<User>> roleMap = new HashMap<>()`. (Biết Role là Enum). Bạn phản ứng như thế nào?**
-- **Mục đích của câu hỏi:** Optimization Best Practice.
-- **Giải thích / Trả lời:** Chửi. HashMap đẻ ra Map Node Rác (Map.Entry) mỗi khi Put. Cắn RAM. Lập tức Yêu cầu đập bỏ chuyển thành `new EnumMap<>(Role.class)`. Mảng EnumMap phẳng, KHÔNG SINH OBJECT MỚI ở RAM khi put, Tốc độ tra cứu nhanh hơn 50-70% nhờ Cache L1 CPU, Giúp GC thảnh thơi nhàn nhã. 
-
-**3. [Troubleshooting] Có ném giá trị `null` vào trong EnumMap làm Key được không?**
-- **Mục đích của câu hỏi:** Constraint Key Null.
-- **Giải thích / Trả lời:** KHÔNG. CẤM TIỆT (Văng NPE). Lý do siêu đơn giản: Nó dùng mã lệnh `key.ordinal()` để lấy số Tọa Độ Array. Gọi Hàm Lên 1 Thằng Bị Null ➔ Ăn Trọn NullPointerException từ máy ảo ngay bước đầu. 
-
-**4. [Troubleshooting] Value của EnumMap có được nhét Null không? Mảng phẳng vals[] giải quyết cục null đó thế nào để không lầm với Ô Trống Khai Sơ?**
-- **Mục đích của câu hỏi:** Masking Technique.
-- **Giải thích / Trả lời:** Value thì lại được cho phép nhét `null`. Nhưng đây là 1 bài toán Đỉnh Cao. Khi bạn nhét Value Null vào ô TUESDAY (Ô số 1). Máy tính không thể gán `vals[1] = null`. Bởi vì nếu gán null, thì Hàm Tra Cứu sẽ hiểu lầm là Ô Này CHƯA TỪNG CÓ DATA, dẫn đến Sai Kích Thước. EnumMap dùng Kỹ Thuật Đắp Mặt Nạ Null (Masking). Nó tạo 1 Cục Object Rác `NULL = new Object()`. Nếu bạn nhét Value Null, nó nhét Cục Rác Mặt Nạ này vào thay thế. Khi Lấy Lên (`get`), Nó soi thấy cục Rác này thì Lập Tức Biến Hóa Lại Thành Null Trả Về Khách Hàng. Trí tuệ tuyệt đỉnh.
-
-**5. [Basic] Vòng lặp `keySet()` của EnumMap in ra Thứ tự MONDAY, TUESDAY. Dù bạn có Cố tình Put Thằng TUESDAY vào đầu tiên. Lý do?**
-- **Mục đích của câu hỏi:** Iterator Ordering.
-- **Giải thích / Trả lời:** Iterator của Mảng Phẳng này lướt `for` (i = 0 đến length). Do MONDAY nắm giữ tọa độ 0, nên nó HỨNG CHỊU lệnh in đầu tiên. Vòng lặp vĩnh viễn bám theo Trật Tự Ordinal của Tập Lệnh Enum Khai Báo Ban Đầu (Natural Order). 
-
-## 10. Exercises
-
-- **Basic:** Code khai báo Enum `Season (XUÂN, HẠ, THU, ĐÔNG)`. Tạo `EnumMap`. Nhét ĐÔNG vào trước, nhét XUÂN vào sau. Dùng Iterator vòng lặp Foreach In ra màn hình. Khẳng Định nó In Ra "XUÂN" rồi mới In Ra "ĐÔNG". 
-- **Implementation:** Viết một Hệ Thống Phân Quyền (`Role: ADMIN, USER, GUEST`). Dùng EnumMap Map Cứng các Danh Sách API được phép của mỗi Role. Khi Request bắn tới, tra cứu siêu tốc phân luồng Cổng (Gateway).
-- **Refactoring:** Chuyển đổi mọi Config Settings dùng Enum làm Key sang EnumMap. Đo đạt Throughput Jmeter tăng thêm 3-5% tổng đài.
-
-## 11. References & Cross References
-- **See Also:** [71-HashMap.md](71-HashMap.md), [87-Collections-Utility.md](87-Collections-Utility.md).
-- **Prerequisites:** [56-Collection.md](56-Collection.md).
-- **Official Documentation:** [EnumMap Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/EnumMap.html).
+- [Oracle JDK 21 Documentation: Class EnumMap<K,V>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/EnumMap.html)
+- Xem thêm: [Collection Interface](56-Collection.md), [HashMap](71-HashMap.md), [Collections Utility](87-Collections-Utility.md)

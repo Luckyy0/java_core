@@ -31,7 +31,7 @@ Từ Java 5, Trình biên dịch (Compiler) tự động làm việc này cho b�
 Cũng giống như String Pool sinh ra để tái sử dụng chữ, JVM sinh ra **Integer Cache** để tái sử dụng các con số nhỏ. 
 Theo Đặc tả Ngôn ngữ Java (JLS), JVM bắt buộc phải tạo sẵn một mảng cache chứa các đối tượng `Integer` có giá trị từ **-128 đến 127**. 
 - Khi bạn gọi `Integer a = 10`, số 10 nằm trong khoảng Cache. JVM sẽ KHÔNG TẠO Object mới, mà lấy luôn Object số 10 có sẵn trong Cache trả về.
-- Khi bạn gọi `Integer b = 200`, số 200 nằm NGOÀI khoảng Cache. JVM sẽ gọi `new Integer(200)` để tạo một Object MỚI TINH trên vùng nhớ Heap.
+- Khi bạn gọi `Integer b = 200` (tức `Integer.valueOf(200)`), số 200 nằm NGOÀI khoảng Cache. Phương thức `Integer.valueOf(200)` sẽ nội bộ cấp phát một đối tượng `Integer` mới trên vùng nhớ Heap *(lưu ý: từ Java 9, constructor công khai `new Integer(int)` đã bị đánh dấu `@Deprecated(forRemoval = true)`, lập trình viên chỉ nên dùng `Integer.valueOf()` hoặc autoboxing).*
 
 ## 5. Internal Mechanism
 

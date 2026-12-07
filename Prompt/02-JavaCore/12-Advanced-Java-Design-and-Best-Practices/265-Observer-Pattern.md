@@ -171,5 +171,5 @@ Cộng đồng Java chuyển sang sử dụng `PropertyChangeListener`, các th�
 ---
 
 ## 7. References & Cross References
-- **See Also**: [264-Strategy-Pattern.md](264-Strategy-Pattern.md), [169-Executor-Framework.md](169-Executor-Framework.md) (Dùng cho Async Observer)
+- **See Also**: [264-Strategy-Pattern.md](264-Strategy-Pattern.md), [169-Executor-Framework.md](../10-Concurrency-Multithreading/173-ExecutorService.md) (Dùng cho Async Observer)
 - **Frameworks**: Spring ApplicationEventPublisher, Kafka (Cho mô hình Pub/Sub lớn).

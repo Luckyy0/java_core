@@ -5,123 +5,168 @@ Prerequisites:
   - 139-Selector
 Estimated Reading Time: 35 min
 Estimated Practice Time: 25 min
-Interview Frequency: Medium (Hay hỏi sự khác biệt giữa Non-blocking và Asynchronous)
-Production Importance: High (Nền tảng của Reactive Programming và WebFlux)
+Interview Frequency: Medium đến High (So sánh Reactor NIO vs Proactor AIO vs Virtual Threads JDK 21+)
+Production Importance: Medium (Quan trọng để hiểu ranh giới Linux epoll vs Windows IOCP và lý do Virtual Threads thắng thế)
 Java Version:
-  - Java 7 (NIO.2)
+  - Java 7+ (NIO.2 Asynchronous*Channel)
+  - Java 21 LTS+ (So sánh với Virtual Threads)
 ```
 
-# 140 - Đầu Vào Đầu Ra Bất Đồng Bộ (Asynchronous I/O - AIO) (Bản Bách Khoa Toàn Thư)
+# 140 - Đầu vào đầu ra bất đồng bộ (`Asynchronous I/O` - NIO.2)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Bài trước, chúng ta đã tung hô Kiến trúc **Selector (Non-blocking NIO)**. Nhưng thực tế, nó vẫn bắt Ông Lão (Thread) phải "Đi Tuần Tra" (Polling) liên tục để hỏi xem có Ống Nước nào rung chuông không. Đã thế, khi Ống nước rung, Ông Lão phải Xách Xô chạy lại tự tay Hút Từng Xô Nước vã cả mồ hôi.
-NIO.2 (Java 7) mang đến một Phép Thuật Cảnh Giới Cao Nhất: **Asynchronous I/O (AIO)**.
-Bạn đập tờ giấy có ghi Số Điện Thoại cho Đĩa Cứng (Hoặc Card Mạng): *"Mày cứ làm việc đi, chừng nào Đọc Xong hết 100MB phim, Nhấc Máy Lên Gọi Tao! Chứ tao Không Đứng Canh Mày Làm Đâu!"*.
-Kết thúc bài học, bạn sẽ phân biệt rạch ròi sự khác nhau giữa Đa Hợp (Multiplexing) và Bất Đồng Bộ (Asynchronous), nắm vững cơ chế Callback (Hoàn tất Gọi lại), và tiếp xúc với Nền tảng cốt lõi của Lập trình Phản Ứng (Reactive Spring WebFlux).
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. AIO Khác Biệt NIO Chỗ Nào? (Tâm Lý Chiến)
+Trong mô hình `Selector` (mẫu thiết kế **Reactor**), luồng Event Loop vẫn phải tự gọi `select()` để hỏi kernel xem kênh nào sẵn sàng rồi tự thực hiện lệnh `read()`/`write()`. NIO.2 (Java 7) giới thiệu mô hình **Asynchronous I/O — AIO** (mẫu thiết kế **Proactor**): bạn gửi yêu cầu đọc/ghi cùng bộ đệm cho hệ điều hành, rồi tiếp tục việc khác; khi I/O hoàn tất thực sự, hệ điều hành hoặc nhóm luồng nền sẽ thông báo lại qua `Future` hoặc `CompletionHandler` (callback).
 
-- **Đồng Bộ Cổ Đại (Blocking IO):** Bạn đứng xếp hàng mua Trà Sữa. Tới lượt, Bấm Đt đợi 10 Phút đứng Cứng ngắc ngay quầy chờ nó làm Xong Đưa Ly Trà Sữa mới Được Về. (Lãng phí thời gian).
-- **Không Chặn NIO (Non-Blocking - Selector):** Đặt Món Xong ra ghế ngồi. Cứ 1 Phút chạy Lên Quầy HỎI MỘT LẦN: "Trà sữa của Tui xong chưa?". Nhân viên Báo Xong, Bạn TỰ TAY Lấy Ống Hút cắm vào Uống. (Vẫn mệt vì Phải Hỏi).
-- **Bất Đồng Bộ AIO (Asynchronous):** Đặt Món Xong. Đưa Cục Rung cho Tui Rồi Chạy Về Nhà Ngủ Luôn. Khi Nào Trà Sữa Xong, Quán **SHIP TẬN NHÀ**, Bấm Chuông Cửa Nhét Thẳng Ly Trà Sữa Vào Miệng. (Tuyệt Đối Rảnh Tay).
+Sau bài học này, bạn sẽ nắm vững:
+- Sự khác biệt giữa Blocking I/O, Non-Blocking Multiplexing (`Selector`), và Asynchronous I/O (`AIO`).
+- Hai phong cách lập trình của AIO: `Future<V>` và `CompletionHandler<V, A>`.
+- Thực tế triển khai ở tầng OS (**Windows IOCP** vs **Linux epoll thread-pool**) và lý do **Java 21+ Virtual Threads** trở thành lựa chọn ưu tiên hơn AIO cho đa số ứng dụng hiện đại.
 
-## 3. Ba Lớp Vũ Khí Mới (Asynchronous Channels)
+---
 
-Java 7 bổ sung Bộ Tiền Tố `Asynchronous` vào các Channel:
-- `AsynchronousFileChannel` (Phép màu: Đĩa cứng giờ đây cũng Bất đồng bộ, Hủy diệt định lý "Đĩa Cứng luôn Blocking" ở Bài 139).
-- `AsynchronousSocketChannel` (Client Mạng).
-- `AsynchronousServerSocketChannel` (Máy Chủ).
+## 2. Phân biệt 3 mô hình I/O
 
-## 4. Giao Diện Tương Lai (The Future API)
+1. **Blocking I/O (`java.io`):** Luồng gọi bị chặn cho tới khi dữ liệu từ đĩa/mạng đã đọc xong hoàn toàn vào mảng RAM.
+2. **Non-Blocking Multiplexing (NIO `Selector` — Reactor):** Luồng chờ nhiều kênh tại `select()`, khi OS báo kênh sẵn sàng đọc/ghi thì luồng tự gọi `read()`/`write()` để chép dữ liệu.
+3. **Asynchronous I/O (NIO.2 AIO — Proactor):** Chương trình giao `ByteBuffer` và yêu cầu I/O xuống tầng thực thi; lệnh gọi trả về ngay tức thì. Toàn bộ việc sao chép vào `ByteBuffer` diễn ra bất đồng bộ, sau đó `CompletionHandler.completed(...)` (hoặc `Future`) được kích hoạt khi dữ liệu đã nằm sẵn trong `ByteBuffer`.
 
-Phương pháp này Vẫn Là Bất Đồng Bộ, nhưng chưa Tới Nơi Tới Chốn. Giống việc bạn Về Nhà Ngủ, Xong Giật mình dậy tự Chạy Ra Quán Xem Tình Hình.
+### Ba lớp kênh bất đồng bộ chính của NIO.2
+
+- **`AsynchronousFileChannel`:** Đọc/ghi tệp bất đồng bộ (giải quyết hạn chế của `FileChannel` không gắn được vào `Selector`).
+- **`AsynchronousSocketChannel`:** Kết nối TCP client bất đồng bộ.
+- **`AsynchronousServerSocketChannel`:** Máy chủ TCP bất đồng bộ.
+
+---
+
+## 3. Hai cách dùng Asynchronous I/O (`Future` và `CompletionHandler`)
+
+### 3.1. Phong cách `Future<Integer>`
 
 ```java
-AsynchronousFileChannel fileChannel = AsynchronousFileChannel.open(Path.of("phim.mp4"), StandardOpenOption.READ);
-ByteBuffer buffer = ByteBuffer.allocate(1024);
+import java.nio.ByteBuffer;
+import java.nio.channels.AsynchronousFileChannel;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.concurrent.Future;
 
-// Ra Lệnh Đọc, NHƯNG LỆNH CHẠY XUYÊN QUA NGAY LẬP TỨC!
-// Nó quăng lại 1 tờ Biên Lai (Future) đại diện cho Công việc Dưới Hậu Đài.
-Future<Integer> operation = fileChannel.read(buffer, 0);
+try (AsynchronousFileChannel channel =
+         AsynchronousFileChannel.open(Path.of("data.bin"), StandardOpenOption.READ)) {
 
-// Bạn Rảnh Tay ĐI LÀM VIỆC KHÁC trong lúc OS đang lén đọc File
-System.out.println("Tui đi làm việc khác đây...");
+    ByteBuffer buffer = ByteBuffer.allocate(4096);
+    Future<Integer> future = channel.read(buffer, 0);
 
-// Lúc Nào Xong Chuyện Ngoài, Quay Lại Xét Biên Lai
-// NẾU CHƯA XONG THÌ LỆNH NÀY SẼ CHẶN (BLOCK) ĐỢI CHO KHI NÀO XONG THÌ THÔI
-int bytesRead = operation.get(); 
+    // Thực hiện công việc tính toán khác trong khi I/O đang chạy...
+    while (!future.isDone()) {
+        // Hoặc làm việc độc lập khác
+    }
+
+    int bytesRead = future.get(); // Sẽ block nếu I/O vẫn chưa xong tại thời điểm gọi get()
+    buffer.flip();
+}
 ```
 
-## 5. Quyền Năng Callback (CompletionHandler)
-
-Đây mới là Đẳng Cấp Thật Sự Của AIO. 
-Bạn Nhét 1 Cái Trạm Trực Tổng Đài (Callback) Vào Trong Lệnh Ra Đọc. Hệ Điều Hành Làm Việc Trong Bóng Tối Dưới Đáy Mạch. Khi Hoàn Tất 100%, Nó Dội Cú Điện Thoại (Thực thi Mã Callback) Kêu Đánh Thức 1 Lực Lượng Hỗ Trợ Dậy Xử Lý Kết Quả.
+### 3.2. Phong cách Callback (`CompletionHandler<V, A>`)
 
 ```java
-AsynchronousFileChannel fileChannel = AsynchronousFileChannel.open(Path.of("phim.mp4"), StandardOpenOption.READ);
-ByteBuffer buffer = ByteBuffer.allocate(1024);
+import java.nio.ByteBuffer;
+import java.nio.channels.AsynchronousFileChannel;
+import java.nio.channels.CompletionHandler;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.concurrent.CountDownLatch;
 
-// Tham số 1: Thùng Chứa
-// Tham số 2: Tọa Độ Đọc
-// Tham số 3: Vật Đính Kèm (Attachment - Ném Bất Cứ Đồ Chơi Gì Vào Đáy, Lúc Gọi Điện Tới Sẽ Nhận Lại Được Nó)
-// Tham số 4: BỘ XỬ LÝ HOÀN TẤT (Callback)
-fileChannel.read(buffer, 0, "Phiếu Nhận Đồ Khách VIP", new CompletionHandler<Integer, String>() {
+CountDownLatch done = new CountDownLatch(1);
 
-    @Override
-    // Nếu Việc Đọc Hoàn Tất Thành Công Mỹ Mãn Bằng 1 Phép Lạ Từ Phần Cứng
-    public void completed(Integer result, String attachment) {
-        System.out.println("Hệ Điều Hành Gọi Báo: Xong Rồi Sếp Ơi!");
-        System.out.println("Rót Được: " + result + " Bytes.");
-        System.out.println("Khách: " + attachment); // Trả lại đồ đính kèm
-        // Nhớ Flip Buffer Nếu Muốn Hút Dữ Liệu
-    }
+try (AsynchronousFileChannel channel =
+         AsynchronousFileChannel.open(Path.of("data.bin"), StandardOpenOption.READ)) {
 
-    @Override
-    // Nếu Cháy Nổ Ổ Đĩa Hoặc Gián Đoạn Kênh Đứt Cáp
-    public void failed(Throwable exc, String attachment) {
-        System.err.println("Thảm Họa Đã Xảy Ra: " + exc.getMessage());
-    }
-});
+    ByteBuffer buffer = ByteBuffer.allocate(4096);
 
-// THREAD GỐC (Đại Ca) Chạy Chạm Tới Đáy Rút Đi Thẳng. Không Bao Giờ Phải Cúi Chờ!
-Thread.sleep(5000); // Ngủ để Chờ Phản Hồi Màn Hình Kẻo App Tắt Mất
+    // Attachment ("REQ-01") giúp truyền ngữ cảnh nghiệp vụ sang luồng callback
+    channel.read(buffer, 0, "REQ-01", new CompletionHandler<Integer, String>() {
+        @Override
+        public void completed(Integer bytesRead, String attachment) {
+            System.out.printf("[%s] Đã đọc %d bytes trên luồng %s%n",
+                attachment, bytesRead, Thread.currentThread().getName());
+            buffer.flip();
+            done.countDown();
+        }
+
+        @Override
+        public void failed(Throwable exc, String attachment) {
+            System.err.printf("[%s] Lỗi đọc I/O: %s%n", attachment, exc.getMessage());
+            done.countDown();
+        }
+    });
+
+    // Luồng main phải đợi thao tác nền hoàn tất trước khi thoát khối try-with-resources!
+    done.await();
+}
 ```
 
-## 6. Sức Mạnh Ma Sói Nằm Ở Tầng Hệ Điều Hành
+**Lưu ý tài nguyên:** Với mạng, ta có thể truyền một `AsynchronousChannelGroup` tự quản lý `ExecutorService` thay vì dùng group mặc định toàn cục của JVM, giúp kiểm soát số lượng thread xử lý callback tốt hơn.
 
-Tại Sao Cùng Là Java Mà AIO Này Giỏi Vậy?
-- Bộ AIO Trực Tiếp Liên Kết Vào Hệ Thống Trí Tuệ Sâu Của Nhân Kernel: Kỹ Thuật (Phần Cứng Interrupts) Có Tên LÀ **`IOCP (I/O Completion Ports)`** Trứ Danh Trên Máy Chủ Windows.
-- Hoặc Kiến Trúc Tiết Kiệm Tương Đương Ở Bên Dòng Dõi Linux (`epoll` Trực Chờ Báo Động Ngầm).
-Với Phương Pháp Này (Đặc Biệt Tren Windows), Lượng Bộ Nhớ Tốn Kém Của Ứng Dụng Chạm Đáy Gần Như Cứng Rỗng `0 MB` Đứt Gánh Vì Mọi Gánh Nặng Xô Xách Data Đều Nằm Ở Vùng Máy Hệ Điều Hành Quản Lý Đất Hộ!
+---
 
-## 7. Time & Space Complexity
-- Cấp Trình Hậu Bối (Backstage) Giải Cứu `O(N)` Tuyến Tính Xử Lý Mất Dấu Máy Ảo Mạch Chạy Nền Bằng Sợi Luồng Nhân Thread Pool Ẩn. Time Blocked Tuyệt Đối = `0`. Time Lấy Kết Quả Nhấn Hàm get() Trực Tiếp Ở Phía Ngọn Chờ Khác Biệt Nằm Khớp Nối Nơi Đợi Tới Đích Tức Là Hoàn Tất Chặn Trả (Wait Delay `O(WaitTime)`). Cấu Kiến Trúc Callback Giảm CPU Cọ Xát Xuống Còn Đúng Con Số Xung Mạch Thực Lên CPU Xử Data Mạng. Cực Nhanh, Phóng Scale Đến 500.000 Luồng Thư Rác Khách Ổn Đỉnh!
+## 4. Thực tế hệ điều hành và lý do ít dùng AIO trong Java hiện đại
 
-## 8. Interview Questions
+Mặc dù nghe lý thuyết rất hấp dẫn, AIO (`java.nio.channels.Asynchronous*`) lại **ít được sử dụng trong production** hơn hẳn NIO `Selector` (Netty) và **Java 21+ Virtual Threads**:
 
-**1. [Kiến Trúc] Trong Đồ Thị Tuyến Tính Sức Sống Hệ Thống. Người Ta Sẽ Ưu Tiên Lựa Chọn NIO(Selector/Reactor Pattern) Hay Ưu Tiên AIO(Proactor Pattern)? Cặp Cặp Bài Trùng Khó Chọn.**
-- **Mục đích:** Sàng lọc Bảng Thiết Kế Cấu Trúc Trưởng Dự Án (Architect).
-- **Giải thích / Trả lời:** Mặc Dù Nghe Tên AIO Thấy "Thảnh Thơi, Đỡ Mệt Mỏi Cực Cùng" Nhưng Sự Áp Đảo Lại Thuộc Về Phe Non-blocking NIO (Selector).
-Lý Do Máu Lửa Nhất Nằm Ở Phía Hệ Trục Linux Đang Cầm Quyền Bảng Xếp Hạng Server: Máy Nhân Kernel Lõi Của Linux (Epoll) Không Có Hỗ Trợ Phần Cứng IOCP Chuyển Phái Giao Thông Gọn Gàng Của Bên Microsoft. Bộ AIO Ở Trên Linux Vẫn Phải Dùng Trò Chạy Máy Bơm Ngầm Giả Vờ (Giả Lập Bất Đồng Bộ Qua Mảng Pool Thread Mức Chìm) Nên Tốc Độ Và Khả Năng Scale Của AIO Linux Chẳng Vượt Lên Hơn Bao Nhiêu Cả So Với NIO Phơi Bày Gọi Rõ Epoll. 
-Nhưng Các Framework Đồ Sộ Khổng Lồ Khát Sữa (VD Reactive Spring, C#, NodeJs) Sẽ Xây Giao Diện Thấy Nhìn Ghi Là API Callback Chạy AIO Lót Cho Kỹ Sư Cảm Nhận Phê Bất Đồng Bộ Mức Nền Tảng (Phía Rễ Sâu Dưới Gốc Chỗ Rừng Thì Tự Chúng Nó Cài Bộ Selector Quét Lọc 100%).
+1. **Khác biệt giữa Windows và Linux:**
+   - **Windows** có hỗ trợ native **IOCP (I/O Completion Ports)** nên AIO ánh xạ rất sát kiến trúc Proactor của phần cứng.
+   - **Linux** (nơi chạy đại đa số server Java) truyền thống không có API kernel AIO đồng nhất cho cả socket lẫn buffered file (trước thời `io_uring`), nên JDK trên Linux thực chất triển khai `AsynchronousSocketChannel` bằng `epoll` + thread pool nội bộ và triển khai `AsynchronousFileChannel` bằng các worker thread chặn trên pool nền. Hệ quả là trên Linux, AIO không nhanh hơn NIO `Selector` mà lại khó kiểm soát batching/backpressure hơn.
+2. **Sự phức tạp của "Callback Hell":** Việc xâu chuỗi nhiều bước đọc/parse/gọi DB qua `CompletionHandler` làm stack trace bị đứt gãy, khó đọc, khó try-catch và dễ lỗi đóng channel sớm trước khi callback chạy xong.
+3. **Hiện tại (Java 21–25 LTS):** **Virtual Threads (JEP 444)** kết hợp `StructuredTaskScope` (hoặc `CompletableFuture`) cho phép viết mã đọc tuần tự tự nhiên mà vẫn mở rộng hàng trăm nghìn kết nối dựa trên poller non-blocking tích hợp sẵn trong JVM.
 
-**2. [Mã Nguồn] Mối Nối Gửi Kèm Vật Thể (Attachment Object) Trong Hàm Callback Có Giá Trị Cấp Vốn Trí Tuệ Gì Tránh Chết Mạch? Nếu Không Truyền Thì Có Chuyện Gì Gãy Không?**
-- **Mục đích:** Khảo Sát Tính Rẽ Nhánh Ký Ức (Context Passing) Mất Dấu Vết.
-- **Giải thích / Trả lời:** Lệnh Ở Chỗ Main Chạy 3 Dòng Ném Gửi Yêu Cầu Ra Cửa, Xong Đại Ca Main Sẽ Đi Chơi Nơi Xa. Lúc Cú Điện Thoại Gọi Về Ở Thân Hàm `completed()`, Con Thread Quản Gia Nhận Lệnh Đó CHẢ BIẾT CUỐC GỌI NÀY LÀ CỦA THẰNG KHÁCH MẠNG NÀO CẢ (Bị Đứt Mất Ký Ức Gốc Sinh Cảnh Lệnh). Biến "Attachment" Đóng Lỗ Hổng Này: Đại Ca Ném Cục Đất Ký Ức, Lúc Gọi Lệnh Gọi Trả Nguyên Mối Lại Cho Quản Gia Nhận Biết Data Thằng Nào Với Thằng Nào Giữa Hàng Triệu Cuốc Điện Thoại Đồng Lọt Hồi Âm. Không Ném Attachment, Bạn Trực Tiếp Mò Mẫm Xử Dữ Liệu Trong Bóng Tối Hoang Mang Sai Hướng Đập Dữ Liệu Khách Kia Trả Kênh Nhầm!
+---
 
-**3. [Thực Chiến] Tôi Viết Lệnh Hút Bất Đồng Bộ `AioChannel.read(buffer, new CBack())`. Kế Đó Cuối Cái Dòng, Tôi Thấy Màn Hình Báo Ứng Dụng Finish Đóng Tắt Cửa Ngay Chưa Tới 1 Giây! File Chưa Thấy Chữ Nào Hiện Lên Mà Mọi Quá Trình Đã Im Ru Tắt Hết Kênh? Vì Sao Sự Tàn Bạo Sụp Đổ Kia Diễn Ra?**
-- **Mục đích:** Lỗi Hụt Mạch Vòng Đời Bất Đồng Bộ (Async App Lifespan Cắt Đuôi Cụt Não).
-- **Giải thích / Trả lời:** Trái Mạch Sự Dịch Chuyển Ánh Sáng! Dòng Gọi Ghi/Đọc Khởi Chạy Nền Nhanh Cú Chớp Và Mạch Luồng Gốc Trả Về Khỏi Khối. Khi Toàn Bộ Sợi Main (Gốc Cha) Đi Tới Đích Ngoặc Khép Kín `}` Và Vắng Bóng Mọi Tầng Nhiệm Vụ Liên Quan Nổi, Sức Hút Máy Chủ Trọng Lực JVM Giáng Cờ Đánh Bại Tuyên Bố Lão Bàn Đã Hết Bài - Ứng Dụng Xin Kết Thúc Rút Điện Nguồn. Kéo Theo Mạng Rừng Cấp Phát Dưới Sợi Bất Đồng Bộ (Sợi Daemod Thread Ẩn Của AIO) Bị Cắt Cổ Không Thương Tiếc Trục Xuất Bay Màu Giữa Chừng! Lời Giải Quyết Sửa: Lắp 1 Chiếc Khóa Giam Đại Ca Gốc Cho Chờ Mốc Chẳng Hạn `Thread.sleep()` Hoặc Dùng Một Khóa Đếm Chờ `CountDownLatch.await()` Ép Thượng Tầng Neo Dây Lại Cho Khúc Báo Cáo Xong Nhiệm Vụ 100% Cắt Dây Rút Lệnh Rút Gốc Bến Đỗ Xóa Máy Hoàn Chỉnh Mượt Mà.
+## 5. Câu hỏi phỏng vấn (Interview Questions)
 
-## 9. Exercises
+### Câu hỏi 1: So sánh mô hình Reactor (`Selector`) và Proactor (`Asynchronous*Channel`) trong Java NIO / NIO.2?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết kiến trúc tầng I/O ở mức kỹ sư thiết kế hệ thống.
+- **Giải thích / Trả lời:**
+  - **Reactor (`Selector`):** Kernel thông báo "kênh đã **sẵn sàng** cho đọc/ghi"; luồng ứng dụng sau đó tự gọi `read()`/`write()` để chép dữ liệu giữa kernel buffer và user `ByteBuffer`.
+  - **Proactor (`Asynchronous*Channel`):** Ứng dụng gửi trước `ByteBuffer` và lệnh I/O; tầng dưới tự thực hiện toàn bộ việc đọc/ghi vào `ByteBuffer`, rồi mới báo cho ứng dụng qua `CompletionHandler` rằng "I/O đã **hoàn tất**".
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm cả `Selector` và AIO đều là một thứ, hoặc nghĩ dùng AIO nghĩa là bỏ qua hoàn toàn `ByteBuffer`.
+- **Điểm cộng:** Nêu được thực tế triển khai trên Linux của OpenJDK khiến AIO dùng worker pool mô phỏng phía dưới thay vì kernel true-async toàn phần như IOCP của Windows.
 
-- **Đồng Hồ Đọc Sách Bất Chấp Không Gian Mạch Đứt Kếp Nhau Cặp Dây Giao Kết (Nổi Sóng Cặp Async):**
-  1. Hãy Ra Lệnh Bơm Hàng Cho Bộ Đọc Bất Đồng Bộ `channel.read(bf, 0, null, CallBackXong);`.
-  2. Bố Trí Mạch Của Lệnh Main Gốc Gắn Cho Cậu 1 Khối Vòng Lặp Xoáy In Chữ `"Tui Đang Xem Tivi..."` Trải Dài Bằng Một Khoảng Ngủ Dưỡng `sleep(50)` 10 Lần Báo!
-  3. Cài Vào Thân CallBack Một Phép Ép Cảm Nhận Đồ Đổ Bộ `System.out.println("SÁCH CỦA BOSS GIAO XONG KỊP BƯỚC!!");` 
-  4. Chạy File Tận Cùng Và Sốc Màn Hình Hiện Tự Dịch Đè Vào Đốt Chữ Đang Chạy Mượt Rất Đã Tivi Bị Nhồi Cái Chữ Sách Xong Chèn Vô Mép Mạch Luồn Đánh Dấu Một Chiến Thắng Tuyệt Đối Khó Nhằn Hợp Lý. Lập Trình Xuyên Sợi Siêu Ổn Đỉnh!
+### Câu hỏi 2: Tại sao trên Linux, phần lớn server hiệu năng cao (như Netty, Kafka, Tomcat) vẫn chọn `Selector` (`epoll`) hoặc `kqueue` thay vì `AsynchronousSocketChannel`?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức thực tế về nền tảng triển khai Linux server và khả năng đánh giá công nghệ.
+- **Giải thích / Trả lời:** Trước hết, Windows hỗ trợ IOCP tự nhiên cho Proactor, còn trên Linux (nhân chủ đạo cho server Java), OpenJDK cài đặt `AsynchronousSocketChannel` bằng lớp bao bọc trên `epoll` kèm hàng đợi callback, cộng thêm chi phí chuyển đổi luồng và cấp phát `Future`/completion context cho mỗi I/O nhỏ. Thứ hai, `Selector` (hoặc native `epoll`/`io_uring` transport của Netty) cho phép tối ưu sâu: gộp đọc/ghi (write batching), kiểm soát áp lực ngược (backpressure) và tái sử dụng buffer pool trực tiếp trên luồng Event Loop mà không nhảy thread thừa thãi.
+- **Sai lầm hay gặp (Điểm trừ):** Khẳng định Netty xây dựng bên trên `AsynchronousServerSocketChannel` của Java 7 (sai — Netty dùng `Selector` NIO hoặc JNI `epoll`/`kqueue`/`io_uring` trực tiếp!).
+- **Điểm cộng:** Biết giải thích thêm góc nhìn **Java 21+ Virtual Threads** giúp lập trình viên ứng dụng không phải tự đụng cả `Selector` lẫn `CompletionHandler` phức tạp trong đa số dịch vụ nghiệp vụ.
 
-## 10. References & Cross References
-- **See Also:** [139-Selector.md](139-Selector.md), [212-Thread-Pools.md](../10-Concurrency/212-Thread-Pools.md), [218-CompletableFuture.md](../10-Concurrency/218-CompletableFuture.md).
-- **Prerequisites:** [134-NIO-Overview.md](134-NIO-Overview.md).
-- **Official Documentation:** [Asynchronous I/O (Oracle)](https://docs.oracle.com/javase/8/docs/technotes/guides/io/enhancements.html#nio2).
+### Câu hỏi 3: Tham số `attachment` trong `channel.read(buffer, position, attachment, handler)` dùng để làm gì?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về truyền ngữ cảnh (context passing) trong lập trình hướng callback bất đồng bộ.
+- **Giải thích / Trả lời:** Vì `channel.read(...)` trả về ngay lập tức và hàm `completed(...)` sẽ được thực thi sau đó trên một luồng khác thuộc `AsynchronousChannelGroup`, các biến cục bộ ở phương thức gọi ban đầu có thể không còn nằm trên call stack của callback nữa. `attachment` là đối tượng ngữ cảnh (ví dụ `Session`, `RequestId`, hay chính `ByteBuffer` / trạng thái tích lũy) được gắn theo yêu cầu đó để hàm `completed(result, attachment)` và `failed(exc, attachment)` nhận lại chính xác ngữ cảnh của đúng yêu cầu tương ứng giữa hàng nghìn thao tác đồng thời.
+- **Sai lầm hay gặp (Điểm trừ):** Dùng một biến dùng chung cấp lớp (instance field) thay cho `attachment`, dẫn tới race condition ghi đè dữ liệu giữa nhiều thao tác async song song.
+- **Điểm cộng:** Nhấn mạnh vấn đề liên quan với `try-with-resources`: không được để luồng gọi thoát khỏi khối `try (channel)` làm đóng `channel` trước khi `CompletionHandler` chạy xong!
+
+### Câu hỏi 4: Tại sao đoạn code `AsynchronousFileChannel` dùng `CompletionHandler` nhưng không có `CountDownLatch` hay chờ đợi lại thường kết thúc chương trình ngay trước khi callback kịp in ra kết quả?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về **daemon thread** và vòng đời đóng tài nguyên bất đồng bộ.
+- **Giải thích / Trả lời:** Lời gọi bất đồng bộ trả quyền điều khiển về luồng `main` ngay tức thì. Có hai lý do khiến callback không kịp chạy hoặc lỗi: (1) Nếu dùng `try-with-resources`, luồng `main` chạy hết khối `try` ngay lập tức và gọi `channel.close()`, làm thao tác nền bị hủy với **`AsynchronousCloseException`**; (2) Thread pool mặc định của AIO sử dụng các **daemon thread**, nên nếu luồng `main` thoát luôn và không còn non-daemon thread nào khác, JVM sẽ tắt ngay lập tức trước khi I/O hoàn thành. Vì vậy phải đồng bộ hoàn thành (như `CountDownLatch`, `CompletableFuture`) trước khi đóng channel và kết thúc `main`.
+- **Sai lầm hay gặp (Điểm trừ):** Chỉ nói "do thread main chạy nhanh hơn I/O" mà quên tác động kép của `try-with-resources` tự động gọi `close()` gây `AsynchronousCloseException` và trạng thái **daemon** của nhóm thread nền mặc định.
+- **Điểm cộng:** Nhớ chính xác tên ngoại lệ `AsynchronousCloseException`.
+
+### Câu hỏi 5: Giữa `AsynchronousFileChannel` với `CompletionHandler` và **Virtual Threads + `FileChannel` / `StructuredTaskScope`** trên Java 21–25 LTS, mô hình nào dễ bảo trì hơn?
+- **Mục đích của câu hỏi:** Cập nhật tư duy kiến trúc hiện đại (Project Loom vs Callback AIO).
+- **Giải thích / Trả lời:** Với tác vụ bất đồng bộ trong ứng dụng Java 21+, **Virtual Threads** kết hợp `StructuredTaskScope` (JEP 453/505) hoặc `CompletableFuture` dễ đọc, dễ bảo trì hơn hẳn: code viết tuần tự từng dòng, giữ nguyên `try-with-resources` hợp lệ trong suốt thời gian chờ, stack trace rõ ràng khi debug, và dễ hủy/timeout theo phạm vi cấu trúc. Lưu ý thêm một chi tiết kỹ thuật quan trọng: trên Linux/macOS hiện tại, việc đọc/ghi file trên `FileChannel` không hỗ trợ non-blocking poller cấp socket nên OS thread vẫn bị block lúc chạm đĩa (JDK tự dùng cơ chế bù worker pool khi cần cho một số trường hợp), trong khi I/O mạng trên Virtual Threads thực sự unmount qua NIO poller. Dù vậy, về mô hình lập trình ứng dụng, `CompletionHandler` kiểu NIO.2 hiếm khi được lựa chọn mới ngày nay.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng mọi thao tác đĩa trên Virtual Threads đều non-blocking cấp OS giống socket mạng mà không phân biệt giới hạn của POSIX file I/O.
+- **Điểm cộng:** Nắm vững cả tính năng `StructuredTaskScope` lẫn sự khác nhau giữa unmount I/O mạng vs file I/O ở tầng kernel.
+
+---
+
+## 6. Bài tập thực hành (Exercises)
+
+1. **Đọc tệp với `CompletionHandler` và `CountDownLatch`:** Viết chương trình đọc một tệp văn bản qua `AsynchronousFileChannel`, truyền một `record ReadContext(String taskId, ByteBuffer buffer)` làm `attachment`, đợi bằng `CountDownLatch` trước khi thoát khối `try-with-resources` để tránh `AsynchronousCloseException`.
+2. **Thử nghiệm lỗi đóng kênh sớm:** Bỏ `done.await()` khỏi khối `try (AsynchronousFileChannel ch = ...)` (nhưng giữ `Thread.sleep(1000)` ở bên ngoài khối `try`) để quan sát chính xác `AsynchronousCloseException` gửi vào hàm `failed(...)`.
+3. **So sánh độ sạch của mã:** Viết cùng bài toán "đọc đồng thời 3 tệp cấu hình và ghép kết quả" bằng (a) `AsynchronousFileChannel` + `Future.get()`, và (b) `Executors.newVirtualThreadPerTaskExecutor()` + `Files.readString()`, rồi đánh giá khả năng đọc hiểu và xử lý lỗi giữa hai cách.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Class AsynchronousFileChannel](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/AsynchronousFileChannel.html)
+- [Oracle JDK 21 Documentation: Interface CompletionHandler<V,A>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/CompletionHandler.html)
+- Xem thêm: [NIO Overview](134-NIO-Overview.md), [Selector](139-Selector.md), [ThreadPoolExecutor](../10-Concurrency-Multithreading/175-ThreadPoolExecutor.md), [CompletableFuture](../10-Concurrency-Multithreading/171-CompletableFuture.md), [Virtual Threads](../19-Virtual-Threads-Project-Loom/400-Virtual-Threads.md)

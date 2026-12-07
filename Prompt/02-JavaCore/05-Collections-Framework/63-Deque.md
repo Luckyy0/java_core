@@ -269,4 +269,4 @@ Deque bản chất là Interface, hiệu năng phụ thuộc Implementation.
 ## 10. References & Cross References
 - **See Also:** [62-Queue.md](62-Queue.md), [61-Stack.md](61-Stack.md).
 - **Prerequisites:** [64-ArrayDeque.md](64-ArrayDeque.md).
-- **Official Documentation:** [Deque Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/Deque.html).
+- **Official Documentation:** [Deque Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Deque.html).

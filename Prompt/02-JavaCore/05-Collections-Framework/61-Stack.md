@@ -25,7 +25,7 @@ Java Version:
 ```java
 public class Stack<E> extends Vector<E>
 ```
-Lưu ý: Không implement interface đặc biệt nào về Stack, nó chỉ kế thừa thẳng `Vector` và hưởngái `List<E>`, `Collection<E>`.
+Lưu ý: Không implement interface đặc biệt nào về Stack, nó chỉ kế thừa thẳng `Vector` và thừa hưởng lại `List<E>`, `Collection<E>`.
 
 ## 3. Internal Data Structure & Memory Analysis
 
@@ -98,9 +98,8 @@ Stack chỉ tự định nghĩa thêm đúng 5 hàm. Toàn bộ các hàm này g
 - **Memory Impact:** Không.
 - **Thread Safety:** CÓ. Bị khóa Global.
 - **Execution Flow:** Lấy độ dài ➔ Lấy `elementAt(len - 1)` ➔ Nhả kết quả.
-- **Source Code Analysis:** 
+- **Source Code Analysis:** Phương thức `peek()` được đánh dấu `synchronized`, kiểm tra `int len = size(); if (len == 0) throw new EmptyStackException();` rồi gọi `return elementAt(len - 1);` (tức lấy phần tử cuối của mảng `elementData[]` trong `Vector` mà không làm thay đổi `elementCount` hay `modCount`). Do `peek()` không thay đổi độ dài mảng nên chỉ tốn một lần chiếm monitor lock và truy cập chỉ số `O(1)`.
 - **Java Code Example:**
-  ```java
   Integer top = stack.peek(); // Lấy 100, nhưng 100 vẫn nằm trong mảng
   ```
 
@@ -205,4 +204,4 @@ Sự vi phạm trắng trợn tính Đóng Gói (Encapsulation) và LIFO Constra
 ## 11. References & Cross References
 - **See Also:** [64-ArrayDeque.md](64-ArrayDeque.md), [60-Vector.md](60-Vector.md).
 - **Prerequisites:** [57-List.md](57-List.md).
-- **Official Documentation:** [Stack Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/Stack.html).
+- **Official Documentation:** [Stack Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Stack.html).

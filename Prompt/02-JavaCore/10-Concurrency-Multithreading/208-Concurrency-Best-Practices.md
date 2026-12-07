@@ -1,88 +1,146 @@
 ```yaml
 Difficulty: Medium
 Prerequisites:
-  - Hiểu biết toàn bộ các kiến thức Concurrency từ Bài 163 đến 207
-Estimated Reading Time: 30 min
-Estimated Practice Time: 15 min
-Interview Frequency: Very High (Câu hỏi tổng kết kinh nghiệm thực tiễn)
-Production Importance: Extreme (Bộ tiêu chuẩn vàng để review mã nguồn đa luồng)
+  - Toàn bộ kiến thức Concurrency từ Bài 163 đến 207
+Estimated Reading Time: 35 min
+Estimated Practice Time: 20 min
+Interview Frequency: Very High (Câu hỏi tổng kết thực tiễn & Review mã nguồn đa luồng)
+Production Importance: Extreme (Chuẩn mực phòng tránh Deadlock, OOM và nghẽn CPU trong Production)
 Java Version:
-  - N/A
+  - 8 - 21 LTS - 25 LTS
 ```
 
 # 208 - Các thực hành tốt nhất về Concurrency (Concurrency Best Practices)
 
 ## 1. Learning Objective (Mục tiêu học tập)
 
-Đây là bài học cuối cùng của chuyên đề Concurrency trong Java. Từ các khái niệm Thread, Lock, JMM cho đến CAS, tất cả đều đòi hỏi sự am hiểu sâu sắc. Lập trình đa luồng rất phức tạp, nếu không xử lý cẩn thận, hệ thống có thể gặp các lỗi nghiêm trọng như deadlock, race condition hoặc livelock.
-Bài học này cung cấp **5 nguyên tắc cốt lõi (The 5 Golden Rules)** trong lập trình đa luồng. Những nguyên tắc này sẽ giúp bạn thiết kế và đánh giá mã nguồn đa luồng một cách an toàn và tối ưu, đồng thời hỗ trợ tốt cho việc phỏng vấn thiết kế hệ thống.
-
-## 2. Rule #1: Avoid Shared State (Hạn chế chia sẻ trạng thái)
-
-**"Trạng thái chia sẻ là nguyên nhân chính gây ra các vấn đề đồng bộ!"**
-Nếu các luồng không chia sẻ dữ liệu, hệ thống sẽ hoàn toàn tránh được các lỗi như deadlock, race condition hay visibility.
-
-**Các chiến lược thực thi:**
-1. **Stateless (Phi trạng thái)**: Không nên lưu trữ dữ liệu vào biến cấp lớp (`class field`). Hãy truyền dữ liệu qua tham số của phương thức. Các biến cục bộ (local variables) sẽ được lưu trữ trên thread stack riêng biệt của từng luồng, đảm bảo an toàn tuyệt đối.
-2. **Immutable Objects (Đối tượng bất biến)**: Nếu bắt buộc phải dùng chung dữ liệu, hãy sử dụng đối tượng không thể thay đổi giá trị (như `String`, `Integer`). Với dữ liệu bất biến, nhiều luồng có thể đọc cùng một lúc mà không sinh ra lỗi đồng bộ (Xem lại bài 152).
-3. **ThreadLocal (Trạng thái riêng của luồng)**: Nếu dữ liệu bắt buộc phải thay đổi, hãy sử dụng `ThreadLocal` (Xem bài 199) để cấp cho mỗi luồng một bản sao dữ liệu riêng biệt.
+Lập trình đồng thời rất dễ phát sinh các lỗi khó tái hiện như race condition, deadlock, livelock, rò rỉ bộ nhớ hoặc suy giảm thông lượng nghiêm trọng dưới tải cao. Bài học tổng kết này cung cấp **6 nguyên tắc cốt lõi** giúp bạn thiết kế, đánh giá và bảo trì hệ thống đa luồng Java an toàn, từ mô hình truyền thống (`ThreadPool`, `J.U.C`, `Lock`, `Atomics`) đến kỷ nguyên hiện đại **Java 21–25 LTS (Virtual Threads, Structured Concurrency, ScopedValue, JEP 491)**.
 
 ---
 
-## 3. Rule #2: Do Not Reinvent the Wheel (Sử dụng các thư viện sẵn có)
+## 2. Rule #1: Hạn chế tối đa trạng thái chia sẻ có thể thay đổi (Minimize Shared Mutable State)
 
-**"Càng ít tự viết mã đồng bộ hóa (synchronization), mã nguồn càng ít lỗi."**
-Tránh tự triển khai các cấu trúc dữ liệu an toàn luồng (thread-safe) bằng cách thêm từ khóa `synchronized` ở mọi nơi.
+> **"Trạng thái dùng chung có thể thay đổi là nguồn gốc chính của mọi lỗi đồng bộ hóa."**
 
-**Hãy tận dụng các lớp được cung cấp sẵn trong gói `java.util.concurrent` (J.U.C):**
-- Khi cần sử dụng cấu trúc Map: Dùng `ConcurrentHashMap` thay vì `Hashtable` hoặc `Collections.synchronizedMap` (Bài 201).
-- Khi cần một danh sách (List) có tỷ lệ đọc cao và ghi thấp: Dùng `CopyOnWriteArrayList`.
-- Khi cần giao tiếp hoặc truyền dữ liệu giữa các luồng: Dùng `BlockingQueue` với mẫu thiết kế Producer-Consumer (Bài 202).
-- Khi cần đếm hoặc thực hiện các phép tính số học cơ bản: Dùng `AtomicInteger` hoặc `LongAdder` (Bài 190, 191) thay cho kiểu `int` kèm theo khối `synchronized`.
+Nếu các luồng không cùng thay đổi một vùng dữ liệu chung, bạn loại bỏ tận gốc race condition, memory visibility issues và nhu cầu khóa phức tạp:
 
----
-
-## 4. Rule #3: Minimize Lock Scope (Thu hẹp phạm vi khóa)
-
-**"Phạm vi khóa càng rộng, hiệu năng của hệ thống càng giảm."**
-Nếu buộc phải sử dụng khóa (`synchronized` hoặc `ReentrantLock`), hãy tuân thủ quy tắc: **Chỉ khóa các dòng mã thực sự cần thiết.**
-
-**Những điều không nên làm:**
-- **Không khóa toàn bộ phương thức:** Nếu phương thức có 100 dòng mã nhưng chỉ có một dòng cập nhật trạng thái chung, đừng sử dụng từ khóa `synchronized` cho toàn bộ phương thức (`public synchronized void method()`). Hãy dùng khối `synchronized(this) { ... }` và chỉ bọc những dòng mã tác động đến biến chia sẻ.
-- **Không gọi các thao tác I/O (Database, Network, File) trong khi đang giữ khóa:** Các thao tác I/O thường tốn nhiều thời gian. Nếu giữ khóa trong quá trình truy vấn cơ sở dữ liệu, các luồng khác sẽ phải chờ đợi, gây thắt nút cổ chai (bottleneck) cho hệ thống. Thay vào đó, hãy lấy dữ liệu xong rồi mới yêu cầu khóa để cập nhật trạng thái.
+1. **Thiết kế phi trạng thái (Stateless):** Tránh lưu trạng thái theo request vào class field hoặc biến `static`. Truyền dữ liệu qua tham số và biến cục bộ — mỗi luồng có Thread Stack riêng biệt, đảm bảo an toàn luồng tự nhiên.
+2. **Đối tượng bất biến (Immutable Objects):** Khi buộc phải chia sẻ dữ liệu giữa nhiều luồng, hãy ưu tiên sử dụng các class bất biến (`record`, `final` fields, defensive copy — xem lại [47-Immutable-Objects.md](../03-OOP/47-Immutable-Objects.md) và [257-Immutability.md](../12-Advanced-Java-Design-and-Best-Practices/257-Immutability.md)). Dữ liệu bất biến cho phép hàng nghìn luồng đọc đồng thời hoàn toàn lock-free.
+3. **Cô lập theo luồng (`ThreadLocal` / `ScopedValue`):** Nếu mỗi luồng/request cần giữ context riêng, ưu tiên **`ScopedValue` (Java 25 LTS)** cho ngữ cảnh chỉ-đọc, hoặc dùng `ThreadLocal` kèm bắt buộc `remove()` trong khối `finally`.
 
 ---
 
-## 5. Rule #4: Never `new Thread().start()` (Không tạo luồng thủ công)
+## 3. Rule #2: Dùng thư viện chuẩn `java.util.concurrent` thay vì tự phát minh
 
-**"Khởi tạo luồng mới liên tục là một thao tác tiêu tốn nhiều tài nguyên của hệ thống."**
-- Hạn chế sử dụng `new Thread(new Runnable()).start()` trong các ứng dụng thực tế.
-- Nên sử dụng **`ExecutorService` (ThreadPool)**. ThreadPool cho phép tái sử dụng các luồng, giảm thiểu chi phí tạo luồng mới (Xem bài 172, 175).
-- ThreadPool với hàng đợi (queue) có giới hạn sức chứa (capacity) sẽ bảo vệ ứng dụng khỏi nguy cơ tràn bộ nhớ (Out Of Memory) khi có quá nhiều yêu cầu xử lý cùng một lúc.
+> **"Càng ít tự viết cơ chế khóa thủ công, mã nguồn càng ít lỗi tinh vi."**
 
----
-
-## 6. Rule #5: Prefer Lock-Free over Locks (Ưu tiên các cơ chế không khóa)
-
-**"Sử dụng các cơ chế khóa (`synchronized`, `ReentrantLock`) đồng nghĩa với việc đưa luồng vào trạng thái chờ đợi."**
-- Việc chuyển đổi giữa trạng thái chặn (block) và tiếp tục thực thi (unblock) sẽ tạo ra các giao dịch chuyển đổi ngữ cảnh (context switch). Điều này tiêu tốn nhiều chu kỳ CPU, làm giảm hiệu suất tổng thể (Bài 205).
-- Bất cứ khi nào có thể, hãy sử dụng **CAS (Compare-And-Swap)** hoặc các lớp **Atomics**. Các thao tác này là **Lock-Free** (không có trạng thái chặn luồng). Các luồng sẽ tiếp tục vòng lặp xử lý (active polling) và cập nhật dữ liệu thành công một cách nhanh chóng (Bài 192).
+Hãy tận dụng các cấu trúc đã được kiểm chứng kỹ lưỡng trong `java.util.concurrent`:
+- **Map đa luồng:** Dùng `ConcurrentHashMap` thay cho `Hashtable` hay `Collections.synchronizedMap()` (xem Bài 201 và [75-ConcurrentHashMap.md](../05-Collections-Framework/75-ConcurrentHashMap.md)).
+- **Danh sách đọc nhiều, ghi cực hiếm:** Dùng `CopyOnWriteArrayList`.
+- **Truyền dữ liệu Producer–Consumer:** Dùng `BlockingQueue` (`ArrayBlockingQueue`, `LinkedBlockingQueue`) hoặc `ConcurrentLinkedQueue` / `LinkedTransferQueue`.
+- **Điều phối luồng:** Dùng `CountDownLatch`, `CyclicBarrier`, `Phaser`, `Semaphore` thay cho tự xoay `wait()` / `notifyAll()`.
+- **Bộ đếm và cập nhật nguyên tử:** Dùng `AtomicInteger` / `AtomicLong` cho tranh chấp thấp, hoặc **`LongAdder`** cho bộ đếm thống kê có tranh chấp cao (high contention).
 
 ---
 
-## 7. Interview Questions
+## 4. Rule #3: Thu hẹp phạm vi khóa và tuyệt đối không gọi I/O khi giữ khóa
 
-**1. [System Design] Hãy đưa ra 3 anti-pattern nguy hiểm nhất mà các lập trình viên Java thường xuyên mắc phải khi viết mã đa luồng và cách khắc phục?**
-- **Mục đích của câu hỏi:** Đánh giá kinh nghiệm thực chiến của ứng viên.
-- **Giải thích / Trả lời:** Ba anti-pattern nguy hiểm nhất là:
-  1. **Gọi `Thread.sleep()` trong khối `synchronized`**: Điều này gây ra sự tắc nghẽn (bottleneck) nghiêm trọng. Luồng đang ngủ nhưng lại giữ khóa, khiến hàng ngàn luồng khác phải chờ đợi. **Cách khắc phục**: Tuyệt đối không bao giờ gọi `sleep` hoặc các tác vụ I/O chậm chạp bên trong khối có chứa khóa.
-  2. **Double-Checked Locking (DCL) thiếu `volatile`**: Gây ra lỗi NullPointerException hoặc dữ liệu không nhất quán do sự đảo lộn thứ tự lệnh (reordering). **Cách khắc phục**: Bắt buộc phải thêm từ khóa `volatile` (Hoặc tốt nhất là dùng mẫu thiết kế `Initialization-on-demand holder idiom` để triển khai Singleton).
-  3. **Không gọi `unlock()` trong khối `finally`**: Khi dùng `ReentrantLock`, nếu quên gọi `unlock()` hoặc có ngoại lệ xảy ra làm hàm thoát sớm, khóa sẽ không bao giờ được giải phóng. Điều này gây ra deadlock cho toàn bộ hệ thống. **Cách khắc phục**: Luôn luôn đặt lệnh gọi `lock.unlock()` vào bên trong khối `finally`.
+> **"Phạm vi khóa càng rộng, điểm nghẽn cổ chai càng lớn."**
 
-**2. [System Design] Nếu bạn nhận được yêu cầu thiết kế một hệ thống bộ nhớ đệm (cache) đơn giản. Bạn sẽ chọn cách tiếp cận nào trong 3 cách sau đây và tại sao? 1) Dùng `HashMap` kèm `synchronized` cho các hàm `put/get`. 2) Dùng `Hashtable`. 3) Dùng `ConcurrentHashMap`. Hậu quả của những lựa chọn này là gì?**
-- **Mục đích của câu hỏi:** Đánh giá khả năng tối ưu hiệu năng và hiểu rõ Rule #2 (Sử dụng J.U.C).
-- **Giải thích / Trả lời:** Giải pháp tốt nhất là cách 3 (`ConcurrentHashMap`)! Cách 1 và cách 2 có bản chất tương tự nhau (đều sử dụng cơ chế khóa ở mức thô - Coarse-Grained Lock). Trong một hệ thống bộ nhớ đệm, số lượng yêu cầu đọc (hàm `get`) thường rất lớn. Nếu sử dụng cách 1 hoặc cách 2, tất cả các yêu cầu đọc đều phải xếp hàng để giành khóa, làm cho tốc độ của hệ thống bị chậm lại đáng kể. `ConcurrentHashMap` sử dụng cơ chế khóa từng phần (Lock Striping) cho hàm `put` và hoàn toàn không dùng khóa (Lock-Free) cho hàm `get`. Cấu trúc này được thiết kế chuyên biệt để làm bộ nhớ đệm, giúp hệ thống đạt hiệu suất cao mà vẫn đảm bảo tính an toàn trong môi trường đa luồng.
+Nếu buộc phải dùng `synchronized` hoặc `ReentrantLock`:
+- **Chỉ khóa đoạn găng tối thiểu (Critical Section):** Không gắn `synchronized` lên cả phương thức dài nếu chỉ có vài dòng cập nhật trạng thái chung.
+- **Không bao giờ giữ khóa trong khi gọi I/O hoặc `Thread.sleep()`:** Đọc DB, gọi HTTP API hay ghi file trong khi đang giữ lock (bao gồm cả bên trong lambda `ConcurrentHashMap.computeIfAbsent()`) sẽ chặn toàn bộ các luồng khác, tạo hiệu ứng dây chuyền làm sập throughput toàn server. Hãy hoàn tất I/O bên ngoài, sau đó mới vào khóa để cập nhật trạng thái trong bộ nhớ.
+- **Luôn mở khóa trong `finally` và giữ thứ tự khóa (Lock Ordering):** Khi dùng `ReentrantLock`, đặt `lock.unlock()` ở dòng đầu tiên của `finally`. Nếu cần nhiều khóa cùng lúc, luôn lấy khóa theo cùng một thứ tự toàn cục (canonical order) để phòng tránh deadlock.
 
-## 8. Summary (Tổng kết)
+---
 
-Đến đây, bạn đã hoàn thành xuất sắc chuyên đề **Concurrency & Multithreading** (Từ bài 163 đến 208). Đây là bộ kỹ năng cốt lõi để phân biệt một lập trình viên ở trình độ cơ bản và một kỹ sư giàu kinh nghiệm (Senior Engineer). Bạn đã nắm trong tay các kiến thức quan trọng (Thread, Pool, Lock, CAS) và hiểu rõ các vấn đề thực tiễn (Race condition, Deadlock) để tự tin thiết kế những hệ thống quy mô lớn, chịu tải cao. Hãy thực hành nhiều hơn và chúc bạn đạt được nhiều thành công!
+## 5. Rule #4: Không tự tạo `new Thread()` bừa bãi; quản lý vòng đời Executor rõ ràng
+
+> **"Khởi tạo Platform Thread không giới hạn là nguyên nhân hàng đầu gây tràn RAM và CPU thrashing."**
+
+- Tránh `new Thread(...).start()` trực tiếp trong xử lý request.
+- Với **Platform Threads**, dùng `ThreadPoolExecutor` cấu hình tường minh `corePoolSize`, `maximumPoolSize`, **bounded `BlockingQueue`** (tránh `Executors.newFixedThreadPool` unbounded queue dễ gây OOM và `newCachedThreadPool` dễ tạo vô hạn thread), `ThreadFactory` có đặt tên rõ ràng (phục vụ thread dump), và `RejectedExecutionHandler` phù hợp (ví dụ `CallerRunsPolicy` cho backpressure).
+- Luôn thực hiện **Graceful Shutdown** (`shutdown()` -> `awaitTermination()` -> `shutdownNow()`), hoặc sử dụng `try (var executor = ...)` với `ExecutorService extends AutoCloseable` từ Java 19+.
+
+---
+
+## 6. Rule #5: Cân nhắc kỹ thuật Lock-Free / CAS đúng ngữ cảnh (và biết giới hạn của nó)
+
+Khi mức độ tranh chấp thấp đến trung bình và thao tác cập nhật đơn giản trên một biến (như cờ trạng thái, bộ đếm đơn lẻ), **CAS / `Atomic*` / `VarHandle`** tránh được chi phí suspend/resume và context switch của OS lock.
+
+Tuy nhiên, **Lock-Free không phải viên đạn bạc cho mọi kịch bản**:
+- **Contention Collapse (Sụp đổ do tranh chấp CAS quá cao):** Nếu 64 luồng liên tục chạy vòng lặp `while (!cas(...))` sửa cùng một ô nhớ `AtomicLong`, lưu lượng đồng bộ cache (MESI invalidation traffic) sẽ đốt sạch CPU chỉ để retry thất bại. Trong trường hợp đếm thống kê tần suất cao, hãy dùng **`LongAdder`** (chia ô Striping) hoặc phân mảnh trạng thái.
+- **Vấn đề ABA:** Khi giá trị đổi `A -> B -> A`, CAS đơn thuần không nhận biết được (dùng `AtomicStampedReference` nếu cần gắn phiên bản).
+- **Cập nhật nhiều biến liên quan:** Khi một invariant liên quan từ 2 biến trở lên cần thay đổi nguyên tử cùng lúc, dùng khóa (`synchronized` / `ReentrantLock`) thường đơn giản, rõ ràng và ít lỗi hơn nhiều so với cố gượng ép nhiều biến Atomic rời rạc.
+
+---
+
+## 7. Rule #6: Áp dụng đúng mô hình Concurrency hiện đại của Java 21–25 LTS
+
+Khi triển khai trên Java 21 LTS và Java 25 LTS, hãy phân tách rõ hai loại tải công việc:
+
+1. **Tác vụ I/O-bound (Web API, DB, RPC):**
+   - Sử dụng **Virtual Threads** qua `Executors.newVirtualThreadPerTaskExecutor()` (**không bao giờ đưa Virtual Threads vào Thread Pool**).
+   - Dùng **`Semaphore`** để giới hạn số lượng truy cập đồng thời vào tài nguyên hữu hạn (như DB connection pool hoặc API bên thứ ba) thay cho kích thước Thread Pool.
+   - Ưu tiên **`StructuredTaskScope`** (Structured Concurrency) để tránh orphan threads khi tách một tác vụ thành nhiều luồng con song song.
+2. **Tác vụ CPU-bound (Tính toán nặng, mã hóa, nén dữ liệu):**
+   - Tiếp tục dùng **`ForkJoinPool`** hoặc `ThreadPoolExecutor` giới hạn kích thước quanh số core CPU (`N_cores`), **không** chạy trên Virtual Threads vì Virtual Threads lập lịch hợp tác (cooperative) và chỉ unmount khi gặp blocking I/O.
+3. **Ngữ cảnh & Khóa với Virtual Threads:**
+   - Ưu tiên **`ScopedValue` (chính thức ở Java 25 LTS — JEP 506)** thay cho `ThreadLocal` để truyền context bất biến an toàn, tiết kiệm RAM.
+   - Nếu chạy trên **Java 21 LTS**, kiểm tra các điểm `synchronized` bọc quanh thao tác blocking I/O (tránh pinning Carrier Thread bằng JFR `jdk.VirtualThreadPinned`, đổi sang `ReentrantLock` nếu cần). Khi nâng cấp lên **Java 24 / 25 LTS (JEP 491)**, `synchronized` đã có thể unmount Virtual Thread mà không còn gây pinning.
+
+---
+
+## 8. Interview Questions
+
+**1. [System Design] Nêu 3 anti-pattern phổ biến nhất trong code Java đa luồng và cách khắc phục triệt để?**
+- **Mục đích của câu hỏi:** Đánh giá kinh nghiệm phòng tránh lỗi thực chiến khi review code.
+- **Giải thích / Trả lời:**
+  1. **Giữ khóa khi gọi I/O hoặc `Thread.sleep()`:** Khiến hàng loạt luồng khác tắc nghẽn theo (và gây pinning trên Virtual Thread ở JDK 21). *Khắc phục:* Thực hiện I/O bên ngoài vùng khóa.
+  2. **Double-Checked Locking (DCL) thiếu `volatile`:** Do instruction reordering, luồng thứ hai có thể nhận được tham chiếu đối tượng chưa khởi tạo xong hoàn toàn. *Khắc phục:* Thêm `volatile` hoặc dùng Initialization-on-demand holder idiom / `enum`.
+  3. **Quên `unlock()` hoặc `ThreadLocal.remove()` trong `finally`:** Gây deadlock vĩnh viễn khi có ngoại lệ, hoặc memory leak / rò rỉ dữ liệu người dùng trên ThreadPool. *Khắc phục:* Luôn bọc `try / finally`.
+- **Sai lầm hay gặp (Điểm trừ):** Liệt kê các mẹo vặt cú pháp nhỏ thay vì những anti-pattern có thể làm sập hệ thống ở quy mô production.
+- **Điểm cộng (Bonus / How to impress):** Bổ sung thêm lỗi thứ 4 trong thời đại mới: tạo `ThreadPool` bằng `Executors.newFixedThreadPool()` với `LinkedBlockingQueue` không giới hạn kích thước gây OOM khi downstream chậm, hoặc gom Virtual Threads vào một fixed pool.
+
+**2. [System Design] Khi thiết kế một in-memory cache dùng chung cho nhiều luồng, bạn chọn `HashMap` bọc `synchronized`, `Hashtable`, hay `ConcurrentHashMap`? Giải thích cơ chế bên dưới của lựa chọn tốt nhất.**
+- **Mục đích của câu hỏi:** Kiểm tra tư duy chọn cấu trúc dữ liệu đúng và nắm vững kiến trúc `ConcurrentHashMap` hiện đại (Java 8+).
+- **Giải thích / Trả lời:** Chọn **`ConcurrentHashMap`** (hoặc các thư viện chuyên dụng xây dựng trên nền J.U.C như Caffeine nếu cần eviction/TTL). `Hashtable` và `Collections.synchronizedMap(new HashMap<>())` đều dùng một monitor lock duy nhất cho toàn bộ map (Coarse-Grained Lock), khiến mọi thao tác đọc (`get()`) cũng phải xếp hàng chờ nhau. Trong `ConcurrentHashMap` (Java 8+), thao tác **`get()` hoàn toàn Lock-Free** (nhờ đọc `volatile` và `VarHandle`/memory order), thao tác ghi dùng **CAS** khi bucket rỗng và **`synchronized` cục bộ trên từng bucket (per-bin head node)** khi có va chạm, kết hợp `CounterCell[]` để đếm kích thước không contention.
+- **Sai lầm hay gặp (Điểm trừ):** Vẫn mô tả `ConcurrentHashMap` (Java 8–25) dùng "Lock Striping chia thành 16 Segment" như Java 7.
+- **Điểm cộng (Bonus / How to impress):** Lưu ý rằng `ConcurrentHashMap` không tự động xóa dữ liệu (eviction) theo kích thước tối đa hay TTL, nên nếu dùng làm cache thực tế cần kết hợp bounded eviction (như Caffeine) để tránh OOM, và tuyệt đối không gọi I/O chậm bên trong `computeIfAbsent()`.
+
+**3. [Deep] Có phải cứ thay `synchronized` / `ReentrantLock` bằng `AtomicLong` hoặc vòng lặp CAS là hiệu năng luôn nhanh hơn không?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết sâu về phần cứng CPU cache coherence và hành vi dưới contention cực cao.
+- **Giải thích / Trả lời:** Không. Ở mức tranh chấp thấp hoặc trung bình, CAS/Atomics rất nhanh vì tránh được OS context switch. Nhưng ở mức **tranh chấp ghi cực cao** (ví dụ hàng chục luồng cùng tăng 1 biến đếm `AtomicLong` liên tục), phần lớn các luồng bị thất bại khi CAS phải quay vòng retry liên tục, gây bão vô hiệu hóa cache line (MESI cache invalidation traffic / cache ping-pong) làm suy giảm nghiêm trọng thông lượng. Khi đó **`LongAdder`** (phân tán biến đếm ra mảng `Cell[]` đệm tránh false sharing) hoặc gộp batch cục bộ theo luồng sẽ vượt trội hơn nhiều.
+- **Sai lầm hay gặp (Điểm trừ):** Tin tuyệt đối rằng "Lock-Free luôn nhanh hơn Lock trong mọi tình huống".
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới khái niệm **False Sharing** (các biến độc lập nằm chung một Cache Line 64 bytes) và annotation `@Contended` mà `LongAdder` / `Striped64` sử dụng để tách cell ra các cache line riêng biệt.
+
+**4. [Concurrency Architecture] Trong Java 21–25 LTS, khi đã dùng `Executors.newVirtualThreadPerTaskExecutor()`, làm sao để không làm quá tải Database chỉ chịu được tối đa 50 kết nối đồng thời?**
+- **Mục đích của câu hỏi:** Kiểm tra tư duy chuyển đổi từ "giới hạn bằng Thread Pool" sang "giới hạn bằng Resource Barrier".
+- **Giải thích / Trả lời:** Không được giới hạn bằng cách nhét Virtual Threads vào một fixed thread pool (vì đi ngược mục đích của Virtual Threads và lãng phí khả năng co giãn). Thay vào đó, hãy dùng **`java.util.concurrent.Semaphore(50)`** (hoặc dựa trên bounded connection pool như HikariCP `maximumPoolSize=50` kèm timeout hợp lý) để kiểm soát mức độ đồng thời (concurrency limiting) khi truy cập DB. Khi Virtual Thread chờ `semaphore.acquire()`, nó tự động unmount gọn nhẹ khỏi Carrier Thread mà không chiếm OS thread.
+- **Sai lầm hay gặp (Điểm trừ):** Vẫn tạo `Executors.newFixedThreadPool(50, Thread.ofVirtual().factory())` để "pool hóa" Virtual Threads.
+- **Điểm cộng (Bonus / How to impress):** Phân tích rõ giới hạn của `Semaphore` khi áp dụng chung cho toàn cụm microservices (cần thêm Rate Limiter/Bulkhead phân tán hoặc timeout để tránh dồn hàng trăm nghìn Virtual Threads chờ kẹt lâu gây tích tụ heap và timeout chuỗi).
+
+**5. [Best Practice] Làm thế nào để tắt một `ExecutorService` an toàn (Graceful Shutdown) và tránh bị kẹt tiến trình JVM lúc deploy lại ứng dụng?**
+- **Mục đích của câu hỏi:** Đánh giá khả năng vận hành hệ thống production không làm rớt request đang xử lý dở.
+- **Giải thích / Trả lời:** Không dừng đột ngột tiến trình hoặc quên tắt Executor (vì non-daemon threads giữ JVM không thoát được). Mẫu chuẩn gồm 4 bước: (1) gọi `pool.shutdown()` để ngừng nhận task mới nhưng cho task đang chạy/chờ hoàn tất; (2) gọi `pool.awaitTermination(timeout, unit)` chờ tối đa một khoảng thời gian hợp lý; (3) nếu vẫn còn tác vụ kẹt quá timeout, gọi `pool.shutdownNow()` gửi tín hiệu `interrupt()` và thu lại danh sách task chưa chạy để log; (4) bắt `InterruptedException`, gọi `shutdownNow()` và khôi phục cờ ngắt `Thread.currentThread().interrupt()`. Với tác vụ ngắn cục bộ từ Java 19+, có thể dùng `try (var pool = ...)` (`AutoCloseable`).
+- **Sai lầm hay gặp (Điểm trừ):** Chỉ gọi `pool.shutdown()` và tưởng rằng câu lệnh tiếp theo sau `shutdown()` chắc chắn chạy sau khi mọi task đã hoàn thành.
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới việc các worker task phải **tôn trọng cơ chế ngắt hợp tác** (không nuốt `InterruptedException` một cách im lặng; luôn kiểm tra `Thread.currentThread().isInterrupted()` trong vòng lặp dài), nếu không `shutdownNow()` cũng không thể dừng chúng.
+
+---
+
+## 9. Exercises
+
+- **Basic (Audit & Refactor):** Cho một lớp `MetricsService` dùng `synchronized` trên toàn bộ phương thức ghi log + tính tổng vào một biến `long count` (trong khi có gọi một hàm ghi file chậm 50ms bên trong khối `synchronized`). Hãy tái cấu trúc lớp đó tách phần I/O ra khỏi vùng khóa và thay biến đếm bằng `LongAdder`.
+- **Implementation (Graceful Shutdown + Bounded Pool + Semaphore):**
+  1. Tạo một `ThreadPoolExecutor` giới hạn (`core=2, max=4`, `ArrayBlockingQueue(8)`, `CallerRunsPolicy`, custom `ThreadFactory` đặt tên `"worker-"`). Thực thi 20 tác vụ và chạy hàm `shutdownAndAwaitTermination` chuẩn.
+  2. Trên Java 21+, viết một demo dùng `try (var executor = Executors.newVirtualThreadPerTaskExecutor())` chạy 500 tác vụ I/O giả lập (`Thread.sleep(100)`) đi qua một `Semaphore(10)` để kiểm chứng tối đa chỉ 10 tác vụ truy cập "DB giả lập" tại cùng một thời điểm trong khi không dùng OS Thread Pool.
+
+---
+
+## 10. References & Cross References
+
+- **See Also:** [47-Immutable-Objects.md](../03-OOP/47-Immutable-Objects.md), [257-Immutability.md](../12-Advanced-Java-Design-and-Best-Practices/257-Immutability.md), [75-ConcurrentHashMap.md](../05-Collections-Framework/75-ConcurrentHashMap.md), [404-Loom-Best-Practices.md](../19-Virtual-Threads-Project-Loom/404-Loom-Best-Practices.md).
+- **Prerequisites:** Toàn bộ chuyên đề `10-Concurrency-Multithreading` và `19-Virtual-Threads-Project-Loom`.
+- **Official Documentation:**
+  - *Java Concurrency in Practice* — Brian Goetz et al.
+  - [Package java.util.concurrent (Oracle JDK 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html)

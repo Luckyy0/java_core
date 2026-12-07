@@ -166,5 +166,5 @@ Nếu bạn xem file `.class` bị decompile, code trông sẽ cực kỳ dài d
 ---
 
 ## 6. References & Cross References
-- **See Also**: [141-Generics.md](141-Generics.md), [419-javac-Compiler.md](419-javac-Compiler.md).
+- **See Also**: [141-Generics.md](../06-Generics/92-Generics.md), [419-javac-Compiler.md](419-javac-Compiler.md).
 - **Concept**: Syntactic Sugar, Desugaring, Autoboxing, Try-with-resources, Compiler Transformation.

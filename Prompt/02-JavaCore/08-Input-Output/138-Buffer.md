@@ -5,109 +5,152 @@ Prerequisites:
   - 137-Channel
 Estimated Reading Time: 40 min
 Estimated Practice Time: 30 min
-Interview Frequency: High (Bắt buộc phải giải thích được hàm flip() và cấp phát Direct)
-Production Importance: High (Nền tảng của Xử lý RAM trong Java NIO)
+Interview Frequency: High (Bắt buộc nắm rõ flip(), compact(), và Direct vs Heap Buffer)
+Production Importance: High (Nền tảng quản lý bộ nhớ trong NIO, Netty và các hệ thống low-latency)
 Java Version:
-  - Java 1.4
+  - Java 1.4+ (Buffer API)
+  - Java 9+ (Covariant return types trên ByteBuffer)
+  - Java 22 / 25 LTS (Tích hợp góc nhìn MemorySegment từ FFM API JEP 454)
 ```
 
-# 138 - Vùng Nhớ Trọng Yếu (Buffer) (Bản Bách Khoa Toàn Thư)
+# 138 - Bộ đệm dữ liệu (`Buffer` & `ByteBuffer`)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu Kênh (Channel) là đường hầm, thì **Buffer (Vùng đệm)** là chiếc Container chở hàng chạy qua đường hầm đó. Bạn không thể nhét Dữ liệu thẳng vào Kênh, bạn chỉ được tương tác với Cái Container này.
-Sự điên rồ của Buffer nằm ở chỗ: Nó Tái Chế Không Gian! Cái Container đó chứa Bánh lúc chạy đi, khi chạy về nó lại đổ Bánh ra để Đựng Kẹo. Việc "Đảo Chiều" Mảng Nhớ (Từ Chế Độ Xả Sang Chế Độ Hút) là nguyên nhân gây Lỗi Tê Liệt (Bug) cho 99% người mới học NIO.
-Kết thúc bài học, bạn sẽ nắm được Bí kíp "Tam Tự Kinh" (Capacity, Position, Limit) để điều khiển Buffer, thông thạo hàm `flip()`, và lĩnh hội khái niệm Bộ nhớ Không Thuộc Máy Ảo (Off-Heap / Direct Buffer).
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. Giải Phẫu Băng Chuyền (3 Thuộc Tính Cốt Lõi)
+Trong mô hình Java NIO, mọi dữ liệu vào ra một `Channel` đều phải đi qua một **`Buffer`** (phổ biến nhất là `ByteBuffer`). Khác với mảng `byte[]` đơn thuần, `Buffer` vừa là vùng nhớ chứa dữ liệu vừa tự quản lý trạng thái đọc/ghi bằng hệ thống con trỏ nội bộ, cho phép tái sử dụng liên tục vùng nhớ đã cấp phát.
 
-Thực chất, Buffer là Cấu trúc Dữ Liệu Bọc Một Mảng Cố Định (Vd: `byte[]`). Nó được điều khiển bởi 3 Cái Kim Chỉ Nam (Con trỏ):
+Sau bài học này, bạn sẽ nắm vững:
+- Bốn con trỏ trạng thái cốt lõi: `capacity`, `limit`, `position`, và `mark`.
+- Vòng đời chuẩn xác khi chuyển đổi chế độ ghi/đọc (`flip`, `clear`, `compact`, `rewind`).
+- So sánh **Heap Buffer** (`allocate`) với **Direct / Off-Heap Buffer** (`allocateDirect`).
+- Cải tiến tương thích ngược từ Java 9+ (covariant return types) và góc nhìn hiện đại với **`MemorySegment` (JEP 454)**.
 
-1. **`Capacity` (Sức Chứa):** Độ lớn tối đa của Thùng chứa. Cố định vĩnh viễn lúc tạo. (VD: Tạo thùng 10 Byte -> Capacity = 10).
-2. **`Position` (Vị Trí Hiện Tại):** Cây Kim chỉ vào Ô nhớ tiếp theo sẽ Đọc hoặc Ghi. Vị trí đầu là 0. Chạy tối đa đến Capacity - 1.
-3. **`Limit` (Giới Hạn Tạm Thời):** Vạch Kẻ Đỏ cấm Cây Kim Vượt Qua.
-   - Khi ở Chế Độ Ghi (Write Mode): Limit bằng Capacity (Được phép đổ đầy thùng).
-   - Khi ở Chế Độ Đọc (Read Mode): Limit chính là Số lượng Bytes vừa mới đổ vào ban nãy (Không được đọc vách thùng Rỗng).
+---
 
-*(Luật Bất Biến: `0 <= mark <= position <= limit <= capacity`)*
+## 2. Cấu trúc nội tại: Bốn thuộc tính trạng thái
 
-## 3. Quá Trình Nhồi Nhét và Khạc Nhổ (Workflow)
+Một `Buffer` thực chất là vùng nhớ tuyến tính cố định được điều khiển bởi 4 chỉ số tuân theo bất biến:
 
-Đây là vòng đời Cực Kỳ Khắc Nghiệt bắt buộc bạn phải nhớ bằng Xương Máu:
+$$0 \le \text{mark} \le \text{position} \le \text{limit} \le \text{capacity}$$
 
-### Bước 1: Chế Tạo (Allocate)
-`ByteBuffer buffer = ByteBuffer.allocate(48);` // Tạo thùng 48 Byte. (Write Mode)
-Lúc này: `Position = 0`, `Limit = 48`, `Capacity = 48`.
+1. **`capacity`:** Tổng dung lượng tối đa tính theo đơn vị phần tử (byte với `ByteBuffer`). Cố định suốt vòng đời `Buffer`.
+2. **`position`:** Chỉ số của phần tử kế tiếp sẽ được đọc hoặc ghi (tăng tự động sau mỗi lần `get`/`put`/`read`/`write`).
+3. **`limit`:** Giới hạn không được vượt qua:
+   - Ở **chế độ ghi (Write Mode):** `limit == capacity` (ghi được tới hết dung lượng đệm).
+   - Ở **chế độ đọc (Read Mode):** `limit` bằng số lượng phần tử hợp lệ vừa ghi vào (chỉ đọc phần dữ liệu thực, không đọc phần rác thừa).
+4. **`mark`:** Vị trí đánh dấu tạm bằng `mark()` để có thể nhảy quay lại sau bằng `reset()`.
 
-### Bước 2: Bơm Nước Vào Thùng (Write Mode)
-Bạn (hoặc Channel) ném 15 Byte vào thùng: `channel.read(buffer);` (Kênh Đọc Nước, Tức Là Thùng Hứng Nước VÀO).
-Lúc này: Nước ngập 15 Ô. Cây kim `Position` nhích lên Tọa độ Số `15`. `Limit` vẫn là 48.
+---
 
-### Bước 3: ĐẢO CHIỀU (FLIP - SỐNG CÒN)
-Bây giờ, bạn muốn thò tay vào lấy nước ra uống (Hoặc mang Thùng đi Xả xuống Đĩa). 
-Nếu bạn cứ thế mà Rút ra. Cây kim đang ở Tọa độ 15. Bạn Rút tiếp nó sẽ Bốc Mảng Rỗng ở ô Số 16. Lỗi To!
-Bạn phải gọi HÀM MA THUẬT: **`buffer.flip();`**
-Hành động Của Flip:
-- Ép Vạch Đỏ (`Limit`) Lùi Về Chỗ Cây Kim (Tọa độ 15). "Chỉ được hút tối đa 15 giọt tao vừa rót nha!".
-- Kéo Cây Kim (`Position`) Về Số 0. "Bắt đầu hút lại từ Rốn lên nè!".
-*(Nó đổi từ Write Mode sang Read Mode!)*
+## 3. Vòng đời thao tác chuẩn (`flip`, `clear`, `compact`, `rewind`)
 
-### Bước 4: Hút Nước Ra (Read Mode)
-Bạn (hoặc Channel Mới) hút nước ra: `outChannel.write(buffer);` (Kênh Ghi, Tức Là Hút Nước Ở Thùng Ra).
-Lúc này: Máy sẽ tự động hút từ Position (0) cho tới vạch đỏ Limit (15). Đã hút là Hút Sạch sẽ dữ liệu Hợp Lệ! Vô cùng an toàn!
-
-### Bước 5: Tái Chế Thùng (Clear / Compact)
-- Bạn gọi **`buffer.clear()`**: Kéo tút luốt Cây Kim về 0. Đẩy Limit lên Vạch 48. Thùng Rỗng (Xóa sạch Ký Ức, về lại Bước 1).
-- Bạn gọi **`buffer.compact()`**: Dồn Cục (Nếu bạn hút nước dở dang chưa hết, hàm này sẽ dồn phần nước cặn Lên Vị trí Số 0 đầu mảng, rồi vứt Cây Kim ra đằng sau Cặn để bạn Bơm Khúc Nước mới đè vào).
-
-## 4. Cuộc Chiến Băng Tần (Direct vs Non-Direct Buffer)
-
-Nếu bạn dùng lệnh `ByteBuffer.allocate(1024)`, Thùng Chứa này nằm TRONG QUỸ ĐẤT CỦA MÁY ẢO JAVA (Heap Memory - RAM Java).
-Nhược điểm Cốt Tử: Kênh `Channel` (Giao tiếp HĐH) KHÔNG ĐƯỢC PHÉP CHẠM VÀO Heap Của Java! Khi I/O Đĩa hoặc Mạng xảy ra, Hệ Điều Hành Sẽ Tự Bóc Tách 1 Mảng Khác Ở Mặt Đất (RAM Hệ Điều Hành), Chép data vào đó, Xong Copy Data Ngược Lên Mảng Của Thùng (Double Copy). 
-
-**Giải Pháp Không Tưởng: Trực Thuộc Hệ Điều Hành**
 ```java
-// ÉP BUỘC SINH RA THÙNG ĐỆM NẰM NGOÀI MÁY ẢO JAVA (OFF-HEAP)
-ByteBuffer superBuffer = ByteBuffer.allocateDirect(1024);
+import java.nio.ByteBuffer;
+
+// 1. Khởi tạo (Write Mode): position = 0, limit = 10, capacity = 10
+ByteBuffer buffer = ByteBuffer.allocate(10);
+
+// 2. Ghi dữ liệu vào Buffer (Write Mode): position tiến lên 4
+buffer.put((byte) 'J').put((byte) 'A').put((byte) 'V').put((byte) 'A');
+
+// 3. Chuyển từ Write Mode -> Read Mode:
+// limit = position (4), position = 0, hủy mark
+buffer.flip();
+
+// 4. Đọc dữ liệu ra (Read Mode)
+while (buffer.hasRemaining()) {
+    System.out.print((char) buffer.get()); // Đọc đủ 4 byte rồi dừng tại limit = 4
+}
+
+// 5. Chuẩn bị tái sử dụng cho lượt ghi mới:
+// - clear(): position = 0, limit = capacity (dữ liệu cũ trên RAM vẫn còn nhưng bị coi như ghi đè)
+// - compact(): dồn các byte CHƯA ĐỌC (từ position đến limit) về đầu mảng rồi đặt position ngay sau chúng
+buffer.clear();
 ```
-- Lệnh này Yêu Cầu HĐH (Linux/Windows) trích thẳng cho Tao 1 Khoảnh Đất Dưới Vùng Nhớ Nhân Hệ Điều Hành. JVM Chỉ Cầm 1 cái Pointer (Con trỏ) Trỏ xuống Khoảnh Đất Đó.
-- Hệ Quả Vĩ Đại: Khi Dữ liệu Từ Cạc Mạng Bơm Vào, Nó đâm xuyên Tự Động Vào Khoảnh Đất (Không Copy!). Băng thông Giao tiếp Tăng Lên Mức Bạo Chúa (Cốt lõi Của Zero-Copy). Máy Ảo Không Phải Dọn Dẹp Garbage Collection cho Cái Đất Này!
 
-## 5. Time & Space Complexity
-- Khởi tạo Direct Buffer Tốn Nguồn Lực Cấp Phát CPU `O(N)` Ở Tầng Thấp. Không Nên tạo nó nhỏ giọt. Nên Tạo Cục Khổng Lồ Rồi Dùng Lâu Dài.
-- Hàm `flip()`, `clear()`, `rewind()` chỉ thay đổi Vài Biến Con Trỏ (Int). Time Complexity `O(1)` Tốc Độ Tuyệt Đối.
+### Tóm tắt 4 phương thức điều hướng quan trọng
 
-## 6. Interview Questions
+| Phương thức | Hành động lên `position` & `limit` | Tình huống sử dụng |
+| :--- | :--- | :--- |
+| **`flip()`** | `limit = position; position = 0;` | Ngay sau khi ghi/đọc từ channel **vào** buffer, chuẩn bị lấy dữ liệu **ra** |
+| **`rewind()`** | `position = 0;` (giữ nguyên `limit`) | Đọc lại từ đầu đúng phần dữ liệu đang có trong buffer |
+| **`clear()`** | `position = 0; limit = capacity;` | Đã đọc hết hoàn toàn buffer, sẵn sàng nhận dữ liệu mới từ đầu |
+| **`compact()`** | Chép dữ liệu từ `[position, limit)` về đầu `0`, đặt `position = remaining`, `limit = capacity` | Khi mới đọc/ghi được một phần (`channel.write` chỉ gửi được một nửa) và cần nhận tiếp phần dữ liệu mới nối đuôi |
 
-**1. [Lỗi Logic] Trong NIO, sau khi đọc Dữ Liệu vào Buffer, nếu tôi QUÊN gọi hàm `flip()` mà truyền luôn Buffer đó cho 1 Hàm Khác lấy dữ liệu, thì Chuyện gì sẽ xảy ra? Dữ liệu có bị Lấy lố ra ngoài hay không?**
-- **Mục đích:** Khảo sát Lỗi Sai Kinh Điển (Ai học NIO cũng từng sai).
-- **Giải thích / Trả lời:** Nếu bạn quên `flip()`, Cây Kim (`Position`) VẪN ĐANG NẰM Ở CUỐI KHÚC DỮ LIỆU bạn Vừa Nhồi Vào, Và `Limit` vẫn NẰM Ở ĐỈNH của Mảng.
-Khi Hàm Khác móc tay vào lấy (Đọc), nó Bắt đầu lấy Từ cái Tọa Độ Hiện Tại đó cho Đến Đỉnh. Kết quả là Toàn Dữ liệu Hợp lệ Ở Dưới bị Bỏ Qua, Nó Hút nguyên 1 Cục Khoảng Trống (Toàn Số 0 hoặc Rác) Phía trên! Ứng dụng sẽ Tải Ra 1 File Rác Hỏng Chứ không phải Lấy lố. Lỗi Này Sẽ Không Văng Lỗi Exception Nào, Gây Stress Tột Độ Khi Debug.
+---
 
-**2. [Kiến Trúc] Lợi ích Của `DirectBuffer` (allocateDirect) so với Non-Direct là Rõ Ràng (Tốc độ, Không Dính Garbage Collector). Vậy Tại Sao Java Không Lấy Nó Làm Mặc Định? Tại Sao Vẫn Duy Trì Hàm Allocate Thường?**
-- **Mục đích:** Kỹ năng Kiến Trúc Đánh Đổi (Trade-Off).
-- **Giải thích / Trả lời:** Trái Đắng Sinh Ra Từ Trái Ngọt:
-  1. Chi Phí Khởi Tạo Cực Lớn: Cấp Phát Bộ Nhớ Của OS Mất Nhiều Xung Nhịp CPU Gấp Đôi So với Tạo Mảng Trên Máy Ảo. Cứ Lặp Đi Lặp Lại Việc Cấp Phát Sẽ Giết Chết Ứng Dụng.
-  2. Bãi Rác Ẩn: Do Nó KHÔNG Nằm Trong Thẩm Quyền Của Cỗ Máy Gom Rác JVM (Garbage Collector). Việc Giải Phóng Biến (Free Memory) phụ thuộc vào 1 tiến trình CleanUp Ẩn rất Khó Lường. Rủi Ro Rò Rỉ Đất (Memory Leak) Dẫn Đến Chết Tê Liệt Hệ Điều Hành (Out Of Memory OOM Mức Cấp Máy Chủ).
-Chỉ Sinh Nó Khi Băng Thông Mạng Kéo Liên Tục Lớn (Vd Xem LiveStream Phim), Không Sinh Nó Cho Ba Cái Đọc Text Config Lặt Vặt!
+## 4. Heap Buffer vs Direct Buffer (Off-Heap)
 
-**3. [Thực Chiến] Bạn Có 1 Thùng Buffer Đã Ghi Chữ "Hello". Bạn Đã Gọi `flip()`. Bạn Vừa Chép Chữ Này Xong. Bây Giờ Khách Hàng Muốn Bạn CHÉP THÊM 1 BẢN NỮA của Đúng Chữ Đó Ngay Lập Tức. Bạn Gọi Lệnh Nào Đẩy Cây Kim Về 0 Để Khách Hàng Bốc Tiếp MÀ KHÔNG LÀM MẤT Vạch Limit Cũ?**
-- **Mục đích:** Phân Biệt Các Hàm Điều Hướng Con Trỏ (Pointer).
+```java
+// Heap ByteBuffer: cấp phát mảng byte[] bên trong JVM Heap
+ByteBuffer heapBuf = ByteBuffer.allocate(4096);
+
+// Direct ByteBuffer: cấp phát vùng nhớ native bên ngoài JVM Heap (Off-Heap)
+ByteBuffer directBuf = ByteBuffer.allocateDirect(4096);
+```
+
+- **Tại sao `DirectByteBuffer` nhanh hơn trong I/O mạng/đĩa nặng?** Khi truyền một **Heap Buffer** xuống syscall hệ điều hành (như `SocketChannel.write` hay `FileChannel.read`), JVM phải sao chép dữ liệu sang một vùng nhớ native tạm thời (tránh GC di chuyển mảng `byte[]` giữa lúc OS DMA đang đọc/ghi!). Ngược lại, **Direct Buffer** nằm cố định ngoài tầm di dời của GC nên OS có thể thao tác trực tiếp, bỏ qua bước sao chép trung gian này.
+- **Đánh đổi:** Chi phí tạo và giải phóng `allocateDirect()` cao hơn `allocate()` nhiều lần, và bộ nhớ Direct không thuộc tham số `-Xmx` (được giới hạn qua `-XX:MaxDirectMemorySize`). Vì vậy nên **tạo theo pool hoặc tái sử dụng** cho đường dẫn I/O nóng, không cấp phát Direct Buffer liên tục cho từng gói tin nhỏ.
+
+### Lưu ý từ Java 9+ và góc nhìn Java 22–25 LTS (`MemorySegment`)
+
+- **Java 9+ Covariant Return Types:** Ở Java 8, `buffer.flip()` trả về lớp cha `Buffer` chứ không phải `ByteBuffer`, nên bạn không thể chain `ByteBuffer.allocate(16).putInt(1).flip()` nếu cần ép kiểu về `ByteBuffer` (và từng gây lỗi `NoSuchMethodError` nổi tiếng khi biên dịch trên JDK 9+ rồi chạy trên JRE 8 mà thiếu `--release 8`!). Từ Java 9+, `ByteBuffer` ghi đè các hàm này để trả về trực tiếp `ByteBuffer`.
+- **Java 22+ / 25 LTS (`MemorySegment` — JEP 454):** Với bài toán bộ nhớ off-heap hiệu năng cao kiểu mới, `MemorySegment` kết hợp `Arena` khắc phục hoàn toàn hai điểm yếu của `ByteBuffer`: hỗ trợ kích thước 64-bit (`> 2 GB`) và giải phóng vùng nhớ off-heap tức thời, xác định qua `try (Arena arena = Arena.ofConfined())` mà không cần chờ GC `Cleaner`, đồng thời chuyển đổi qua lại được bằng `segment.asByteBuffer()`.
+
+---
+
+## 5. Câu hỏi phỏng vấn (Interview Questions)
+
+### Câu hỏi 1: Nếu sau khi gọi `channel.read(buffer)` mà quên gọi `buffer.flip()`, chuyện gì sẽ xảy ra khi gọi tiếp `outChannel.write(buffer)`?
+- **Mục đích của câu hỏi:** Kiểm tra sự thấu hiểu cơ chế con trỏ `position` và `limit` (lỗi kinh điển nhất khi mới dùng NIO).
+- **Giải thích / Trả lời:** Khi `channel.read(buffer)` ghi 100 byte vào một buffer có `capacity = 1024`, lúc xong việc thì `position = 100` và `limit = 1024`. Nếu quên gọi `flip()`, khi truyền ngay sang `outChannel.write(buffer)`, channel sẽ đọc từ `position` (`100`) đến `limit` (`1024`): kết quả là **toàn bộ 100 byte dữ liệu hợp lệ bị bỏ qua**, và 924 byte rác/trống (toàn số `0`) ở phía sau lại bị ghi nhầm ra ngoài mà không hề ném bất kỳ ngoại lệ nào!
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ nó sẽ ném ngoại lệ `BufferUnderflowException` hoặc đọc lại 100 byte ban đầu.
+- **Điểm cộng:** Biết mở rộng thêm chiều ngược lại: khi đọc chưa xong buffer và gọi `channel.read(buffer)` tiếp mà quên `clear()`/`compact()`, `position == limit` nên `read()` trả về `0` (nghẽn vô hạn).
+
+### Câu hỏi 2: Tại sao `DirectByteBuffer` nhanh hơn trong I/O nhưng Java không dùng `allocateDirect` làm mặc định cho mọi nơi?
+- **Mục đích của câu hỏi:** Đánh giá tư duy đánh đổi chi phí cấp phát, Garbage Collection và quản trị bộ nhớ OS.
+- **Giải thích / Trả lời:** `DirectByteBuffer` có hai cái giá phải trả:
+  1. **Chi phí cấp phát & thu hồi đắt đỏ:** Xin cấp phát bộ nhớ cấp OS (`malloc`/native) tốn nhiều chu kỳ CPU hơn rất nhiều so với cấp phát đối tượng trên JVM TLAB (Thread-Local Allocation Buffer) vốn chỉ là dịch một con trỏ.
+  2. **Khó kiểm soát giải phóng (Risk of Native OOM):** Direct Buffer không nằm trong Heap GC chính; chỉ một vỏ đối tượng nhỏ `DirectByteBuffer` nằm trên Heap, khi GC thu hồi vỏ này thì `Cleaner` mới giải phóng vùng nhớ native off-heap. Nếu Heap còn rộng nên GC chưa chạy, bộ nhớ native có thể tích tụ tới ngưỡng `-XX:MaxDirectMemorySize` hoặc gây OOM toàn container (`OutOfMemoryError: Direct buffer memory`).
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ "Direct Buffer không thuộc quyền dọn của JVM nên vĩnh viễn không bao giờ tự giải phóng" (thực tế vẫn được giải phóng qua `Cleaner`/`PhantomReference`, chỉ là **không xác định thời điểm**, dễ chậm trễ khi Heap ít áp lực).
+- **Điểm cộng:** Giải thích được nguyên nhân cốt lõi tại sao Heap Buffer tốn double-copy khi gọi OS syscall (GC có thể di chuyển địa chỉ mảng `byte[]` trong lúc OS thực hiện I/O, nên JNI phải pin hoặc copy sang vùng nhớ tạm không dịch chuyển), và biết đến mô hình **Buffer Pool (như Netty `PooledByteBufAllocator`)** hoặc **`Arena` + `MemorySegment` (JEP 454)** để giải quyết triệt để.
+
+### Câu hỏi 3: So sánh chính xác sự khác biệt giữa `clear()`, `compact()`, và `rewind()`?
+- **Mục đích của câu hỏi:** Kiểm tra độ chính xác khi lập trình giao thức mạng phân mảnh (TCP fragmentation / partial writes).
 - **Giải thích / Trả lời:**
-  - Nếu Gọi `clear()`: Sai! Kim về 0 nhưng Vạch đỏ Bị Đạp Bay Lên Nóc (Capacity). Khách sẽ Hút Lố.
-  - Nếu Gọi `flip()` Lại: Sai Bét! Vạch Đỏ Sẽ Đè Xuống Tọa Độ 0 Hiện Tại (Kim 0). Khách Sẽ Chết Đứng!
-  - Lệnh Đúng Là: **`buffer.rewind()`** (Tua Lại Chữ Cũ). Nó Kéo Cây Kim Về 0, Giữ Nguyên Vị Trí Vạch Đỏ Mọi Thứ. Dành Tuyệt Đối Cho Nhiệm Vụ Rút Lại Đồ Cũ!
+  - `rewind()`: Đưa `position = 0` và **giữ nguyên `limit`**, xóa `mark` — dùng để đọc lại hoặc gửi lại đúng khối dữ liệu vừa rồi (ví dụ ghi bản sao sang kênh thứ hai).
+  - `clear()`: Đưa `position = 0` và `limit = capacity` — dùng khi buffer đã được tiêu thụ hết hoàn toàn và sẵn sàng ghi dữ liệu mới từ đầu (mọi dữ liệu cũ chưa đọc sẽ bị coi như mất hiệu lực).
+  - `compact()`: Chép các byte **còn sót chưa đọc** từ khoảng `[position, limit)` dồn về đầu buffer `[0, remaining)`, đặt `position = remaining`, `limit = capacity` — dùng cực kỳ quan trọng khi xử lý TCP stream bị cắt giữa chừng (frame chưa đầy đủ hoặc ghi non-blocking còn dư byte chưa gửi hết).
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm lẫn `clear()` xóa sạch toàn bộ byte trong mảng về `0` (nó không xóa bộ nhớ, chỉ reset 2 biến con trỏ!).
+- **Điểm cộng:** Đưa ra đúng tình huống thực tế của `compact()` khi parse một message TCP có header độ dài bị rớt qua hai gói tin `read()` liên tiếp.
 
-## 7. Exercises
+### Câu hỏi 4: Lỗi `java.lang.NoSuchMethodError: java.nio.ByteBuffer.flip()Ljava/nio/ByteBuffer;` khi chạy ứng dụng xuất phát từ đâu?
+- **Mục đích của câu hỏi:** Kiểm tra kinh nghiệm nâng cấp/cross-compile JDK thực chiến giữa Java 8 và Java 11+.
+- **Giải thích / Trả lời:** Trước Java 9, `ByteBuffer` không ghi đè `flip()`, `clear()`, `rewind()`, `limit(int)`, `position(int)`, nên trình biên dịch tạo bytecode gọi chữ ký `java/nio/Buffer.flip()Ljava/nio/Buffer;`. Từ Java 9+, `ByteBuffer` ghi đè các hàm này với kiểu trả về đồng biến (covariant return type) là `ByteBuffer`. Nếu bạn biên dịch code trên JDK 11+ nhắm tới target `-source 8 -target 8` mà **quên cờ `--release 8`**, `javac` liên kết với thư viện chuẩn JDK 11+ và sinh ra bytecode tham chiếu `ByteBuffer.flip()Ljava/nio/ByteBuffer;`, dẫn đến nổ `NoSuchMethodError` nếu chạy trên JRE 8!
+- **Sai lầm hay gặp (Điểm trừ):** Không biết lý do hoặc đổ lỗi cho file JAR bị hỏng ngẫu nhiên.
+- **Điểm cộng:** Nêu đúng cách phòng tránh chuẩn trong Maven/Gradle: luôn cấu hình **`<maven.compiler.release>8</maven.compiler.release>`** (hoặc dùng `--release`) thay cho cặp `-source`/`-target` lỗi thời.
 
-- **Bản Đồ Ba Cây Kim:**
-  Tạo 1 Hàm `printStats(ByteBuffer b) { In ra Position, Limit, Capacity }`.
-  1. Bắt đầu Khởi Tạo: `ByteBuffer.allocate(10)`. (Dự đoán và In Xem Stats).
-  2. Gọi `b.put((byte)1); b.put((byte)2); b.put((byte)3);`. (Bơm Bằng Tay 3 Giọt Nước Vô). In Xem Stats. (Thấy Position Bò Lên Số 3).
-  3. Gọi `b.flip()`. In Xem Stats. Phải Lập Tức Chụp Lại Quá Trình Thay Đổi: Position Tụt Về 0, Limit Chụp Về Tọa Độ 3! 
-  4. Lấy Đồ Ra: `System.out.println(b.get());` (Hút Thử 1 Giọt Nước Bằng Tay). Xem Position Tự Động Bò Lên Số 1.
-- Tự Rèn Luyện Bài Trên Cho Tới Khi Nhắm Mắt Lại Cũng Thấy 3 Cây Kim Nó Nhảy Điệu Nhảy Múa Trên Bộ Nhớ. Đừng Bước Vào Code NIO Khó Nếu Chưa Nằm Lòng Vòng Lặp Vị Trí Này!
+### Câu hỏi 5: Các phương thức `slice()`, `duplicate()`, và `asReadOnlyBuffer()` có sao chép dữ liệu mảng nền không?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về Zero-Copy View Buffers trong NIO.
+- **Giải thích / Trả lời:** Không! Cả ba đều tạo một đối tượng `ByteBuffer` mới có bộ con trỏ (`position`, `limit`, `capacity`, `mark`) **độc lập**, nhưng **dùng chung mảng dữ liệu gốc (shared backing storage)** nên tốn chi phí $O(1)$ không copy bộ nhớ:
+  - `duplicate()`: Góc nhìn song song toàn bộ buffer gốc; thay đổi nội dung qua bản copy cũng hiện trên bản gốc.
+  - `slice()`: Tạo cửa sổ con chỉ nhìn vào đoạn `[position, limit)` hiện tại của buffer gốc (đánh số lại từ `0` tới `remaining`), rất tiện để chia một `ByteBuffer` lớn thành các khung thông điệp nhỏ.
+  - `asReadOnlyBuffer()`: Giống `duplicate()` nhưng ném `ReadOnlyBufferException` nếu có lệnh ghi.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `duplicate()` hoặc `slice()` thực hiện deep copy mảng dữ liệu.
+- **Điểm cộng:** Biết thêm từ Java 13+, `buffer.slice(int index, int length)` cho phép cắt trực tiếp theo tọa độ chỉ định mà không cần sửa `position`/`limit` của buffer cha!
 
-## 8. References & Cross References
-- **See Also:** [137-Channel.md](137-Channel.md), [139-Selector.md](139-Selector.md).
-- **Prerequisites:** [134-NIO-Overview.md](134-NIO-Overview.md).
-- **Official Documentation:** [Buffer API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/nio/Buffer.html).
+---
+
+## 6. Bài tập thực hành (Exercises)
+
+1. **Theo dõi chuyển dịch 4 con trỏ:** Viết hàm `logState(String step, ByteBuffer buf)` in ra `position`, `limit`, `capacity`, `remaining()`. Khởi tạo `ByteBuffer.allocate(10)`, ghi 4 byte, gọi `flip()`, đọc 2 byte, gọi `compact()`, ghi thêm 3 byte rồi gọi `flip()` và in toàn bộ tiến trình để nắm vững cơ chế con trỏ.
+2. **Thực hành TCP message chưa trọn gói với `compact()`:** Mô phỏng hai lần đọc chunk bị cắt ngang giữa một thông điệp `Length (4 bytes) + Payload` vào `ByteBuffer`. Nếu số byte trong buffer chưa đủ độ dài payload, dùng `compact()` để giữ lại phần đầu và đợi chunk thứ hai ghép nối tiếp.
+3. **So sánh `slice()` vs `duplicate()`:** Tạo một `ByteBuffer` kích thước 16 byte, ghi `"HELLO_NIO_BUFFER"`, di chuyển tới vị trí `"NIO"`, gọi `slice()` và thử sửa byte đầu của slice xem `ByteBuffer` gốc có thay đổi theo không.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Class Buffer](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/Buffer.html)
+- [Oracle JDK 21 Documentation: Class ByteBuffer](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/ByteBuffer.html)
+- Xem thêm: [NIO Overview](134-NIO-Overview.md), [Channel](137-Channel.md), [Selector](139-Selector.md), [Memory-Mapped File](141-Memory-Mapped-File.md)

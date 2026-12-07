@@ -4,147 +4,186 @@ Prerequisites:
   - 135-Path
 Estimated Reading Time: 35 min
 Estimated Practice Time: 25 min
-Interview Frequency: High (Tập trung vào FileVisitor và các hàm tiện ích đọc nhanh)
-Production Importance: Extreme (90% việc xử lý File thực tế hàng ngày dùng Lớp này)
+Interview Frequency: High (Trọng tâm Stream đóng tài nguyên, Walk/FileVisitor và kiểm tra tồn tại)
+Production Importance: Extreme (API chuẩn cho gần như mọi thao tác tệp trong ứng dụng Java 8–25)
 Java Version:
-  - Java 7 (NIO.2)
-  - Java 11 (Bổ sung hàm đọc Text String)
+  - Java 7 (NIO.2 cốt lõi)
+  - Java 8 (Files.lines, Files.walk Stream)
+  - Java 11–12+ (Files.readString, writeString, mismatch)
 ```
 
-# 136 - Sát Thủ Thao Tác Đĩa (java.nio.file.Files) (Bản Bách Khoa Toàn Thư)
+# 136 - Lớp tiện ích thao tác tệp `java.nio.file.Files`
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Nếu `Path` là Bản Đồ, thì **`Files`** chính là Cỗ Xe Tăng.
-Lớp `java.nio.file.Files` là một Utility Class (Lớp Tiện ích chỉ chứa các hàm Static). Nó độc quyền nắm giữ Quyền Lực cao nhất để giao tiếp với Hệ Điều Hành vật lý.
-Kết thúc bài học này, bạn sẽ vứt bỏ hoàn toàn những dòng code khởi tạo `BufferedReader` rườm rà của Bài 128 (Đối với File kích thước nhỏ). Bạn sẽ học được thuật toán duyệt Cây thư mục (FileVisitor) bá đạo để thiết kế tính năng Search File giống hệt hệ điều hành Windows, và sửa chữa tận gốc những lỗi Lấp liếm Exception của thời đại IO cũ.
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. API Khám Bệnh Chẩn Đoán (Checking)
+Nếu `Path` là tọa độ đường dẫn trên bộ nhớ, thì `java.nio.file.Files` là lớp tiện ích tập hợp các phương thức `static` thực hiện toàn bộ thao tác vật lý với hệ thống tệp của hệ điều hành (kiểm tra trạng thái, sao chép, di chuyển, xóa, đọc/ghi nhanh và duyệt cây thư mục).
 
-Bắt bệnh chính xác từng loại quyền HĐH, không còn cái cảnh chỉ trả về True/False mù mờ.
+Sau bài học này, bạn sẽ nắm vững:
+- Các phương thức kiểm tra trạng thái, quyền hạn và CRUD với thông báo ngoại lệ tường minh.
+- Khi nào dùng các hàm rút gọn (`readString`, `readAllBytes`) so với luồng lười (`Files.lines`, `Files.walk`).
+- Quy tắc sống còn: **đóng `Stream` trả về từ `Files` bằng `try-with-resources`** để tránh rò rỉ File Descriptor.
+- Duyệt cây thư mục lớn không tốn RAM qua `Files.walkFileTree` và `SimpleFileVisitor`.
+
+---
+
+## 2. Kiểm tra trạng thái, quyền hạn và thao tác tệp cơ bản
+
+Khác với `java.io.File.delete()` chỉ trả về `false` mơ hồ khi thất bại, `Files` ném ngoại lệ chi tiết (`NoSuchFileException`, `FileAlreadyExistsException`, `DirectoryNotEmptyException`, `AccessDeniedException`) giúp chẩn đoán nguyên nhân chính xác:
+
 ```java
-Path path = Path.of("C:/secret.txt");
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
-// 1. Kiểm tra tồn tại đáng tin cậy
-Files.exists(path); 
-Files.notExists(path); // Dùng cái này an toàn hơn toán tử !Files.exists()
+Path file = Path.of("config/app.json");
 
-// 2. Chẩn đoán bản chất File
-Files.isRegularFile(path); // File thật hay Symlink/Shortcut?
-Files.isDirectory(path);   // Có phải Folder không?
+// 1. Kiểm tra tồn tại và loại đối tượng
+boolean exists = Files.exists(file);
+boolean missing = Files.notExists(file); // An toàn hơn !Files.exists() (xem Q2)
+boolean isRegular = Files.isRegularFile(file);
+boolean isDir = Files.isDirectory(file);
 
-// 3. Phân quyền Hệ điều hành (Read/Write/Execute)
-Files.isReadable(path);
-Files.isWritable(path);
-Files.isExecutable(path); // Bắt buộc dùng trên Linux nếu muốn chạy Script .sh
+// 2. Kiểm tra quyền từ góc độ tiến trình JVM hiện tại
+boolean readable = Files.isReadable(file);
+boolean writable = Files.isWritable(file);
+boolean executable = Files.isExecutable(file);
+
+// 3. Tạo, sao chép, di chuyển, xóa
+Files.createDirectories(file.getParent()); // Tạo toàn bộ thư mục cha nếu chưa có (không lỗi nếu đã tồn tại)
+Files.copy(file, Path.of("config/app-backup.json"), StandardCopyOption.REPLACE_EXISTING);
+Files.move(Path.of("config/app-backup.json"), Path.of("config/app-old.json"),
+    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+Files.deleteIfExists(Path.of("config/app-old.json"));
 ```
 
-## 3. Thao Tác Hủy Diệt và Dịch Chuyển (CRUD)
+*(Lưu ý: `StandardCopyOption.ATOMIC_MOVE` yêu cầu hệ thống tệp hỗ trợ và ném `AtomicMoveNotSupportedException` nếu di chuyển khác phân vùng/ổ đĩa; cần xử lý fallback phù hợp.)*
 
-Các hàm thao tác Ổ đĩa của Lớp `Files` nay đã được ném Exception Đầy đủ.
-- **Tạo:** `Files.createFile(path)`, `Files.createDirectories(path)`. (Nếu Đã có sẵn File rồi, Nó quăng `FileAlreadyExistsException` thay vì Lẳng lặng đè lên).
-- **Xóa:** `Files.delete(path)`. (Quăng `NoSuchFileException` nếu tìm không thấy File, quăng `DirectoryNotEmptyException` nếu Thư mục còn chứa đồ).
-- **Copy:** `Files.copy(source, target)`. 
-- **Move:** `Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)`. (Hỗ trợ Cờ Cấu Hình đè File, Đổi tên File).
+---
 
-## 4. Phép Thuật Thao Tác File Nhỏ (The Magic Shortcuts)
+## 3. Các hàm đọc/ghi nhanh (cho tệp nhỏ) và `Files.mismatch`
 
-Nếu muốn đọc 1 File Cấu hình (Config.json) nặng 50KB. Theo Bài 126, bạn phải bọc `BufferedReader` vào `InputStreamReader` rồi vòng lặp `while(readLine)`. Code dài 10 dòng!
-Lớp `Files` tặng bạn những Đường Tắt Thần Thánh (Chỉ dùng cho File nhỏ, Dưới vài chục MB). Nó Tự Động Lo việc Mở Ống nước, Đóng ống nước (Close) ẩn bên trong. Bọc Gọn trong 1 Dòng Code:
+Với các tệp nhỏ như tệp cấu hình (vài KB đến vài MB), `Files` tự mở, đọc/ghi, và tự đóng luồng bên trong chỉ với một lời gọi:
 
-### 4.1. Đọc Ghi Nhị Phân (Hình ảnh, MP3)
 ```java
-// Hút 1 Phát lên Mảng RAM
-byte[] hinhAnh = Files.readAllBytes(Path.of("avatar.png"));
+import java.nio.charset.StandardCharsets;
 
-// Xả 1 Phát xuống Đĩa cứng
-Files.write(Path.of("avatar_copy.png"), hinhAnh);
+// Nhị phân
+byte[] raw = Files.readAllBytes(Path.of("avatar.png"));
+Files.write(Path.of("avatar_copy.png"), raw);
+
+// Văn bản từ Java 11+ (mặc định UTF-8, hỗ trợ truyền Charset tường minh)
+String json = Files.readString(Path.of("config.json"), StandardCharsets.UTF_8);
+Files.writeString(Path.of("config-out.json"), json, StandardCharsets.UTF_8);
+
+// Java 12+: Tìm vị trí byte đầu tiên khác nhau giữa 2 tệp (-1L nếu giống hệt nhau)
+long diffByteIndex = Files.mismatch(Path.of("a.bin"), Path.of("b.bin"));
 ```
 
-### 4.2. Đọc Ghi Văn Bản Text (Siêu tiện lợi)
+**Cảnh báo bộ nhớ:** `readAllBytes()`, `readAllLines()`, và `readString()` nạp **toàn bộ nội dung tệp lên Heap**. Tuyệt đối không dùng các hàm này cho tệp log hoặc video hàng trăm MB / hàng GB vì sẽ gây `OutOfMemoryError`.
+
+---
+
+## 4. Xử lý tệp lớn và duyệt cây thư mục lớn (`Files.lines`, `walk`, `walkFileTree`)
+
+### 4.1. Đọc từng dòng theo luồng lười với `Files.lines(path)`
+
 ```java
-// Java 8: Đọc Thành List (Mỗi phần tử là 1 dòng)
-List<String> lines = Files.readAllLines(Path.of("config.txt"), StandardCharsets.UTF_8);
-
-// Java 11 Mới Nhất: Đọc Thẳng Thành Cục String (Đỉnh Cao!)
-String content = Files.readString(Path.of("config.json"));
-
-// Ghi Cục String Mới Xuống Đĩa
-Files.writeString(Path.of("config2.json"), content);
+// QUAN TRỌNG: Bắt buộc dùng try-with-resources để đóng File Descriptor của OS!
+try (var lines = Files.lines(Path.of("/var/log/app-5gb.log"), StandardCharsets.UTF_8)) {
+    long errorCount = lines
+        .filter(line -> line.contains("ERROR"))
+        .count();
+    System.out.println("Số dòng lỗi: " + errorCount);
+}
 ```
 
-## 5. Thuật Toán Duyệt Cây Thư Mục Khổng Lồ (FileVisitor)
+### 4.2. Duyệt cây thư mục: `Files.walk` vs `Files.walkFileTree`
 
-Bài 123 lớp File cũ nếu gọi `listFiles()` ở một Ổ đĩa C chứa Hàng Triệu file con, RAM của bạn sẽ phát nổ vì nó tải Toàn bộ Cây thư mục đó lên Mảng nhớ Heap cùng 1 lúc.
-
-NIO.2 giải quyết bài toán Duyệt Đệ Quy Bằng `Files.walkFileTree()`.
-Thuật toán này **KHÔNG TẢI MẢNG**. Nó dùng kỹ thuật Sự Kiện (Event-driven). Nó đi lang thang vào rừng (Cây thư mục), Đụng Trúng 1 Cái File nào, Nó Gọi Cái Hàm Báo Cáo của bạn. Trí nhớ RAM của nó luôn duy trì ở mức Cực Tiểu O(1) độ sâu.
+- **`Files.walk(startDir)` (Java 8+):** Trả về `Stream<Path>` cực gọn cho các bộ lọc đơn giản; **bắt buộc bọc trong `try-with-resources`** và cẩn thận ngoại lệ I/O khi vào thư mục bị cấm quyền (`AccessDeniedException`).
+- **`Files.walkFileTree(startDir, visitor)` (Java 7+):** Dùng mẫu thiết kế Visitor (`SimpleFileVisitor<Path>`), cho phép điều khiển luồng sâu hơn như bỏ qua thư mục không cần quét (`SKIP_SUBTREE`), dừng ngay lập tức khi tìm thấy (`TERMINATE`), và xử lý gọn lỗi quyền truy cập trong `visitFileFailed(...)`:
 
 ```java
-Path startDir = Path.of("C:/Project");
+import java.io.IOException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 
-// Triển khai interface SimpleFileVisitor
-Files.walkFileTree(startDir, new SimpleFileVisitor<Path>() {
-    
-    // Mỗi khi BƯỚC CHÂN CHẠM VÀO 1 FILE THỰC TẾ
-    @Override
-    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-        if(file.toString().endsWith(".java")) {
-            System.out.println("Tìm thấy file Code: " + file.getFileName());
-        }
-        return FileVisitResult.CONTINUE; // Tiếp tục đi tìm!
-    }
-
-    // Khi Mở cửa BƯỚC VÀO một Thư mục
+Files.walkFileTree(Path.of("project"), new SimpleFileVisitor<>() {
     @Override
     public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-        if(dir.getFileName().toString().equals("node_modules")) {
-            return FileVisitResult.SKIP_SUBTREE; // Gặp Node Modules thì BỎ QUA không thèm lục lọi vào trong để tiết kiệm CPU!
+        if ("node_modules".equals(dir.getFileName().toString())
+                || ".git".equals(dir.getFileName().toString())) {
+            return FileVisitResult.SKIP_SUBTREE; // Tiết kiệm I/O bằng cách bỏ qua cả cây con
         }
         return FileVisitResult.CONTINUE;
+    }
+
+    @Override
+    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+        if (file.getFileName().toString().endsWith(".java")) {
+            System.out.println(file);
+        }
+        return FileVisitResult.CONTINUE;
+    }
+
+    @Override
+    public FileVisitResult visitFileFailed(Path file, IOException exc) {
+        System.err.println("Không đọc được " + file + ": " + exc.getMessage());
+        return FileVisitResult.CONTINUE; // Bỏ qua thư mục lỗi quyền thay vì sập toàn bộ quá trình duyệt
     }
 });
 ```
 
-*(Đây chính là cách Hệ điều hành thiết kế Thanh Search File Cực Nhanh!)*
+*(Chi phí bộ nhớ của `walkFileTree` chỉ là $O(H)$ với $H$ là độ sâu thư mục, không nạp danh sách hàng triệu tệp vào RAM cùng lúc như `File.listFiles()`.)*
 
-## 6. Time & Space Complexity
-- Hàm Shortcut `Files.readAllBytes()` và `Files.readString()`: Tốn RAM `O(N)` tương ứng chính xác với Kích thước File vật lý. Cực kỳ thảm họa (OutOfMemory) nếu gọi nó lên 1 File Phim nặng 10 GB. Chỉ dùng cho File Cấu hình (vài KB - MB).
-- Thuật toán `walkFileTree()`: Tốn CPU Thời gian tuyến tính `O(N)` với N là số lượng File trên đĩa. Tốn RAM (Space) cực kỳ nhỏ bé `O(H)` (H là chiều sâu của thư mục). Không bao giờ Sập RAM dù ổ đĩa bự bao nhiêu!
+---
 
-## 7. Interview Questions
+## 5. Câu hỏi phỏng vấn (Interview Questions)
 
-**1. [Kiến Trúc] Lợi ích của việc ném Exception cụ thể (Ví dụ NoSuchFileException) trong NIO.2 so với việc trả về Boolean (True/False) của I/O cũ là gì?**
-- **Mục đích:** Tư duy Clean Code & Xử lý Ngoại lệ (Exception Handling).
-- **Giải thích / Trả lời:** Việc trả về `boolean` ép Lập trình viên phải Tự đoán bệnh. Tại sao hàm `delete()` trả False? Do File không có thật? Do File bị ai đó khóa (File in use)? Hay do File nằm trong Thư mục Không Có quyền xóa (Permission Denied)? Nó không cung cấp bất cứ thông tin Hỗ trợ Gỡ Lỗi (Debugging) nào.
-Việc ném Exception như `AccessDeniedException` hoặc `DirectoryNotEmptyException` mang lại Mạch Báo Lỗi Rõ Ràng (Stacktrace). Lập trình viên có thể Phân Nhánh Xử lý (Catch từng khối) để đưa ra Gợi ý sửa lỗi phù hợp cho Khách hàng trên Màn hình Ứng dụng.
+### Câu hỏi 1: Tại sao NIO.2 `Files` chọn ném các ngoại lệ cụ thể thay vì trả về `boolean` như `java.io.File`?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về xử lý lỗi (exception handling) và chẩn đoán sự cố I/O.
+- **Giải thích / Trả lời:** Phương thức kiểu cũ như `file.delete()` trả về `false` khiến ứng dụng không thể biết lý do thực sự: tệp không tồn tại, đang bị tiến trình khác khóa, thư mục chưa rỗng, hay thiếu quyền truy cập. `Files.delete(path)` ném từng ngoại lệ cụ thể (`NoSuchFileException`, `DirectoryNotEmptyException`, `AccessDeniedException`, `IOException`), giúp lập trình viên bắt đúng nhánh phục hồi hoặc ghi log gỡ lỗi rõ ràng trên production.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời chung chung "vì Java mới thích dùng Exception" mà không chỉ ra sự mù mờ của giá trị trả về `boolean`.
+- **Điểm cộng:** Biết khi nào nên dùng `Files.deleteIfExists(path)` (không ném `NoSuchFileException` nếu tệp vốn chưa có, nhưng vẫn ném `DirectoryNotEmptyException` hoặc `AccessDeniedException` nếu xóa thất bại thật).
 
-**2. [Bẫy Mã Nguồn] Tại sao lại có cả hàm `Files.exists(path)` và hàm `Files.notExists(path)`? Tôi dùng toán tử phủ định `!Files.exists(path)` không được sao?**
-- **Mục đích:** Độ sâu Kiến thức Thao tác I/O.
-- **Giải thích / Trả lời:** Hoàn toàn KHÁC NHAU. Khi bạn giao tiếp với Hệ thống Tệp HĐH, luôn tồn tại Trạng Thái Thứ 3: **"Không Biết Chắc"** (Do Ổ cứng bị Lỗi Không Đọc Được, hoặc bị Cấm Quyền Đọc).
-  - Nếu File Có Thật: `exists` = True, `notExists` = False.
-  - Nếu File Chắc Chắn Bị Xóa Mất: `exists` = False, `notExists` = True.
-  - Nếu File KHÔNG RÕ RÀNG (No access): `exists` = False, **VÀ `notExists` CŨNG LÀ FALSE NỐT!**
-Nếu bạn dùng `!Files.exists()`, kết quả Phủ Định của (False) sẽ ra True. Bạn Lầm Tưởng Rằng File Chắc Chắn Đã Bị Xóa. Bạn lấy Tên đó đi Khởi tạo File Mới -> Bùm Lỗi Cấm Quyền Truy Cập (Access Denied). Hàm `notExists` sinh ra để Triệt Tiêu Cái Bẫy Trạng Thái Thứ 3 này.
+### Câu hỏi 2: Vì sao JDK cung cấp cả `Files.exists(path)` lẫn `Files.notExists(path)`? Dùng `!Files.exists(path)` có tương đương `Files.notExists(path)` không?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức sâu về trạng thái thứ ba ("không xác định") của hệ thống tệp OS.
+- **Giải thích / Trả lời:** Không tương đương! Trong giao tiếp hệ thống tệp, có 3 trạng thái thực tế: (1) Chắc chắn tồn tại (`exists=true`, `notExists=false`), (2) Chắc chắn không tồn tại (`exists=false`, `notExists=true`), và (3) **Không thể xác định** (ví dụ không có quyền duyệt thư mục cha hoặc lỗi thiết bị I/O — khi đó **cả `exists` và `notExists` đều trả về `false`**!). Nếu viết `if (!Files.exists(path))` để suy ra tệp không tồn tại rồi tạo mới, code sẽ hiểu nhầm trạng thái thứ 3 là "tệp chưa có".
+- **Sai lầm hay gặp (Điểm trừ):** Khẳng định `Files.notExists(p)` chỉ là hàm viết tắt của `!Files.exists(p)`.
+- **Điểm cộng:** Nhấn mạnh thêm về lỗi **TOCTOU (Time-of-Check to Time-of-Use)**: giữa bước `Files.notExists(p)` và `Files.createFile(p)` một tiến trình khác có thể chen vào tạo tệp, nên tốt nhất là gọi thẳng thao tác nguyên tử (`Files.createFile` hoặc `StandardOpenOption.CREATE_NEW`) và bắt `FileAlreadyExistsException`.
 
-**3. [Thực Chiến] Tôi phải đếm số Dòng của 1 File Log nặng 5GB. Tôi dùng lệnh `Files.readAllLines(path).size()` và Server báo cháy sập ngay lập tức vì Tràn RAM Heap. Giải pháp Hữu hiệu nhất ở đây là gì?**
-- **Mục đích:** Đánh giá kỹ năng chọn Công cụ xử lý Siêu Dữ Liệu (Big Data).
-- **Giải thích / Trả lời:** Hàm `readAllLines` đã tải TOÀN BỘ 5GB đó VÀO MỘT CÁI LIST TRÊN RAM.
-Để xử lý File Siêu Lớn, BẮT BUỘC phải dùng luồng Chảy lướt qua thay vì Nuốt chửng. Giải pháp tối ưu nhất là Dùng Stream API kết hợp với NIO.2: **`Files.lines(path)`**. Lệnh này Trả về một **`Stream<String>`** xử lý Lazy (Lười biếng). Nó đọc từng Dòng 1, đếm xong rồi Vứt ra Khỏi RAM. Lệnh sẽ sửa thành `Files.lines(path).count()`. Thời gian chạy có thể lâu, nhưng Lượng RAM Tiêu Tốn Vĩnh Viễn bằng `0`.
+### Câu hỏi 3: Cần đếm số dòng lỗi trong một tệp log nặng 5 GB mà không tràn RAM Heap. Nên viết như thế nào và cần lưu ý bẫy tài nguyên nào?
+- **Mục đích của câu hỏi:** Kiểm tra kỹ năng xử lý tệp lớn và quản lý tài nguyên File Descriptor với Java Stream.
+- **Giải thích / Trả lời:** Tuyệt đối không dùng `Files.readAllLines(path)` vì hàm này tải toàn bộ nội dung vào `List<String>` trên Heap gây `OutOfMemoryError`. Thay vào đó dùng **`Files.lines(path)`** trả về `Stream<String>` đọc lười từng dòng một với bộ nhớ gần như hằng số. **Lưu ý sống còn:** khác với `list.stream()`, stream trả về từ `Files.lines`, `Files.list`, `Files.walk`, và `Files.find` giữ mở một **OS File Handle / DirectoryStream** bên dưới, nên **bắt buộc phải đặt trong `try-with-resources`** (`try (Stream<String> s = Files.lines(path)) { ... }`), nếu không ứng dụng chạy lâu ngày sẽ cạn `ulimit` ("Too many open files").
+- **Sai lầm hay gặp (Điểm trừ):** Biết dùng `Files.lines(path).filter(...).count()` nhưng viết trần không bọc `try-with-resources`.
+- **Điểm cộng:** Chỉ rõ cả `Files.list(dir)` và `Files.walk(dir)` đều giữ tài nguyên OS cần đóng tương tự `Files.lines(path)`.
 
-**4. [Thiết Kế] Tại sao `Files.walkFileTree` lại bắt ta Trả về Cờ `FileVisitResult` (Ví dụ `CONTINUE` hoặc `SKIP_SUBTREE`)?**
-- **Mục đích:** Khảo sát Tư duy Thiết kế Event-Driven.
-- **Giải thích / Trả lời:** Trái với hàm Duyệt đệ quy Tự tạo chỉ cắm đầu quét qua mọi thứ, Cờ Result mang lại khả năng KIỂM SOÁT LUỒNG (Flow Control) Mức Độ Cao cho người gọi. Giả sử Bạn muốn tìm File `MatKhau.txt`. Khi bạn tìm thấy nó ở Thư mục A, bạn có quyền Trả về cờ `TERMINATE`. Cỗ máy sẽ LẬP TỨC DỪNG TOÀN BỘ QUÁ TRÌNH DUYỆT (Hủy duyệt Hàng triệu File dư thừa sau đó). Cờ `SKIP_SUBTREE` giúp Tiết Kiệm CPU bằng cách Tắt chức năng chui sâu vào 1 Thư mục vô ích (Như Thùng Rác Recycle Bin hoặc Node_modules).
+### Câu hỏi 4: Khi nào nên chọn `Files.walkFileTree` thay cho `Files.walk`?
+- **Mục đích của câu hỏi:** So sánh hai cơ chế duyệt cây thư mục trong NIO.2 ở mức sử dụng thực tế.
+- **Giải thích / Trả lời:** `Files.walk` trả về `Stream<Path>`, rất tiện kết hợp lọc bằng Stream API. Tuy nhiên `Files.walk` có hai điểm yếu: (1) nếu đụng một thư mục con bị lỗi quyền (`AccessDeniedException`), luồng Stream có thể bị ngắt giữa chừng ném `UncheckedIOException`; (2) không dễ cắt bỏ việc đi vào cả một nhánh thư mục lớn như `node_modules` hoặc `.git` trước khi nó bị duyệt qua. `Files.walkFileTree` với `SimpleFileVisitor` giải quyết triệt để hai vấn đề trên nhờ `preVisitDirectory` trả về `FileVisitResult.SKIP_SUBTREE` (tránh tốn I/O stat toàn bộ nhánh con), `TERMINATE` để dừng tức thì, và `visitFileFailed` để ghi log rồi tiếp tục an toàn.
+- **Sai lầm hay gặp (Điểm trừ):** Không biết `Files.walk` có thể gãy khi gặp một thư mục con không đủ quyền đọc hoặc dùng `.filter(p -> !p.toString().contains("node_modules"))` (lọc *sau khi* OS đã duyệt toàn bộ tệp bên trong `node_modules`!).
+- **Điểm cộng:** Chỉ rõ điểm khác biệt hiệu năng thực sự giữa `.filter(...)` trên `Files.walk` (vẫn duyệt qua mọi nhánh rồi mới loại bỏ kết quả) và `FileVisitResult.SKIP_SUBTREE` (không hề bước vào thư mục đó).
 
-## 8. Exercises
+### Câu hỏi 5: Thao tác `Files.delete(dir)` với một thư mục đang chứa tệp con có thành công không? Cách xóa đệ quy một thư mục trong Java là gì?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết thực hành thường gặp khi dọn dẹp thư mục tạm hoặc workspace.
+- **Giải thích / Trả lời:** `Files.delete(dir)` sẽ **ném `DirectoryNotEmptyException`** nếu thư mục còn chứa bất kỳ tệp hoặc thư mục con nào. JDK không có một hàm đơn `Files.deleteRecursively(dir)` tích hợp sẵn để tránh xóa nhầm dây chuyền nguy hiểm. Hai cách chuẩn để xóa đệ quy là:
+  1. Dùng `Files.walkFileTree` xóa từng tệp trong `visitFile` rồi xóa thư mục rỗng trong `postVisitDirectory` (tối ưu nhất, kiểm soát lỗi tốt).
+  2. Hoặc dùng `try (var walk = Files.walk(dir)) { walk.sorted(Comparator.reverseOrder()).forEach(...); }` để đảm bảo xóa con trước khi xóa cha.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `Files.delete(dir)` xóa luôn cả thư mục lẫn tệp con bên trong, hoặc dùng `Files.walk(dir)` mà quên `.sorted(Comparator.reverseOrder())` (gặp cha trước con nên xóa thất bại!).
+- **Điểm cộng:** Giải thích lý do phải đảo thứ tự `Comparator.reverseOrder()` hoặc xóa trong `postVisitDirectory` (vì luôn phải xóa tệp lá trước rồi mới xóa được thư mục cha).
 
-- **String IO Practice:** Tạo file `hello.txt` bằng Notepad có chữ "Hello World". Viết code Java 11 dùng `Files.readString` đọc nó. Sau đó Nối thêm chữ " It's Me", rồi dùng `Files.writeString` đè file mới xuống ổ cứng. Rất gọn gàng!
-- **Virus Scanner (Sát thủ Diệt File):**
-  - Tạo 1 Thư mục `Sandbox`. Trong đó có ném lộn xộn các File Hình Ảnh `.jpg` và File Văn Bản `.txt`.
-  - Viết thuật toán Dùng `Files.walkFileTree` dạo chơi vào Thư mục `Sandbox`.
-  - Nếu Gặp Bất cứ File nào Tận cùng Đuôi là `.txt` (Dùng `file.toString().endsWith()`). HÃY GỌI LỆNH `Files.delete(file)` TRỰC TIẾP TRONG HÀM `visitFile`.
-  - Mở File Explorer ra, kiểm tra thành quả, mọi file Text đã bị Bay Màu, chỉ còn lại Hình ảnh!
+---
 
-## 9. References & Cross References
-- **See Also:** [135-Path.md](135-Path.md), [113-Stream-API.md](../07-Functional-Programming/113-Stream-API.md).
-- **Prerequisites:** [134-NIO-Overview.md](134-NIO-Overview.md).
-- **Official Documentation:** [File Operations (Oracle)](https://docs.oracle.com/javase/tutorial/essential/io/fileio.html).
+## 6. Bài tập thực hành (Exercises)
+
+1. **Đọc/ghi cấu hình bằng Java 11+ & `Files.mismatch`:** Tạo hai tệp văn bản với `Files.writeString`, sửa 1 ký tự trong tệp thứ hai rồi dùng `Files.mismatch(p1, p2)` để xác nhận chỉ số byte khác biệt đầu tiên.
+2. **Dọn dẹp thư mục với `SimpleFileVisitor`:** Tạo một thư mục tạm `sandbox` chứa nhiều tầng thư mục con gồm tệp `.log` và `.txt`. Dùng `Files.walkFileTree` để chỉ xóa các tệp `.log` nhưng giữ lại toàn bộ `.txt` và cấu trúc thư mục, đồng thời thử bỏ qua thư mục `protected_keep` bằng `FileVisitResult.SKIP_SUBTREE`.
+3. **Thống kê tệp log an toàn bộ nhớ:** Sinh một tệp văn bản khoảng 100.000 dòng, dùng `try (var lines = Files.lines(path))` để đếm số dòng khớp mẫu và chứng minh tài nguyên được đóng tự động sau khối `try`.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Class Files](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Files.html)
+- [Oracle Java Tutorials: File I/O (Featuring NIO.2)](https://docs.oracle.com/javase/tutorial/essential/io/fileio.html)
+- Xem thêm: [Path](135-Path.md), [NIO Overview](134-NIO-Overview.md), [Stream API](../07-Functional-Programming/113-Stream-API.md)

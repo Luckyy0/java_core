@@ -2,67 +2,84 @@
 Difficulty: Medium
 Prerequisites:
   - 93-Generic-Classes
-  - 19-Methods
+  - 16-Methods
 Estimated Reading Time: 35 min
 Estimated Practice Time: 30 min
 Interview Frequency: High
-Production Importance: High (Rất phổ biến khi viết các lớp Utility)
+Production Importance: High (Phổ biến trong Utility classes, Factory methods, Streams)
 Java Version:
-  - Java 5
+  - Java 5 (Generic Methods & Type Witness)
+  - Java 8+ (Target Type Inference cải tiến)
 ```
 
-# 94 - Phương Thức Tổng Quát (Generic Methods) (Bản Bách Khoa Toàn Thư)
+# 94 - Phương thức tổng quát (Generic Methods) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Đôi khi, bạn không muốn biến toàn bộ Lớp (Class) của mình thành Generic. Bạn chỉ muốn duy nhất MỘT hàm có khả năng "biến hình" chấp nhận mọi kiểu dữ liệu. Đặc biệt là với các hàm tiện ích `static` (Utility methods) không hề phụ thuộc vào trạng thái (state) của Object.
-**Phương Thức Tổng Quát (Generic Methods)** ra đời để giải quyết vấn đề đó. Nó cho phép bạn khai báo tham số kiểu `<T>` ở cấp độ phương thức, hoàn toàn độc lập với Class.
-Kết thúc bài này, bạn sẽ nắm vững cú pháp kỳ lạ của Generic Method (vì sao `<T>` lại đứng trước kiểu trả về?), hiểu về quyền năng tự Suy Luận Kiểu (Type Inference) của Trình biên dịch, và cách áp dụng nó cho các Utility Class.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of a Generic Method (Giải Phẫu Phương Thức)
+Không phải lúc nào bạn cũng cần gắn tham số kiểu `<T>` lên toàn bộ Class. Nhiều khi chỉ một phương thức đơn lẻ — đặc biệt là các phương thức tiện ích `static` (utility methods) hoặc factory methods — cần xử lý tổng quát trên nhiều kiểu dữ liệu khác nhau.
 
-**Cú pháp khai báo:**
+**Phương thức tổng quát (Generic Methods)** cho phép khai báo tham số kiểu riêng ở cấp độ phương thức, độc lập hoàn toàn với tham số kiểu của Class chứa nó. Kết thúc bài này, bạn sẽ nắm vững cú pháp đặt `<T>` trước kiểu trả về, cơ chế **Type Inference** (cùng cải tiến **Target Typing** từ Java 8), cú pháp **Type Witness**, và bẫy **Type Shadowing**.
+
+---
+
+## 2. Cấu trúc khai báo Generic Method
+
 ```java
-// Tham số kiểu <T> BẮT BUỘC phải nằm TRƯỚC kiểu trả về
-public <T> void printArray(T[] array) {
-    for (T element : array) {
-        System.out.println(element);
+public class ArrayPrinter {
+    // Tham số kiểu <T> bắt buộc đứng TRƯỚC kiểu trả về (void)
+    public static <T> void printArray(T[] array) {
+        for (T element : array) {
+            System.out.println(element);
+        }
     }
 }
 ```
 
-- **Vị trí của `<T>`:** Nó là chìa khóa. Việc đặt `<T>` ngay trước kiểu trả về (`void`, `T`, `List<T>`) giúp thông báo cho Trình biên dịch biết rằng: "Này, chữ T ở phía sau không phải là 1 Class có thật đâu nhé, nó là một Tham Số Kiểu đấy!".
-- **Phạm vi (Scope):** Tham số kiểu `<T>` này CHỈ CÓ HIỆU LỰC bên trong ranh giới của hàm đó. Nó biến mất ngay khi hàm kết thúc.
+- **Vị trí `<T>`:** Đặt ngay sau access modifiers (`public`, `static`, ...) và **trước kiểu trả về** (`void`, `T`, `List<T>`, ...). Điều này giúp trình biên dịch nhận diện `T` là một Type Parameter chứ không phải tên một class cụ thể.
+- **Phạm vi (Scope):** Tham số kiểu `<T>` chỉ có hiệu lực trong phạm vi phần khai báo và thân của chính phương thức đó.
 
-## 3. Core Concept (Type Inference - Ma Thuật Suy Luận Kiểu)
+---
 
-Khi bạn sử dụng Generic Class, bạn phải khai báo rõ ràng kiểu dữ liệu: `new Box<String>()`.
-Nhưng khi gọi Generic Method, bạn (thường) KHÔNG CẦN truyền chữ `<String>` vào. Java Compiler sở hữu một thuật toán ma thuật tên là **Type Inference (Suy luận kiểu)**. Nó sẽ nhìn vào *Tham số thực tế* bạn truyền vào hàm để tự động đoán ra chữ `T` đại diện cho cái gì.
+## 3. Type Inference & Target Typing (Java 5 -> Java 8+)
 
+Khi gọi Generic Method, bạn thường **không** cần truyền tường minh kiểu dữ liệu trong ngoặc nhọn `<...>`. Trình biên dịch tự động suy luận thông qua **Type Inference**:
+
+### 3.1. Suy luận từ đối số truyền vào
 ```java
-// Gọi hàm (Không cần chỉ định <String>)
 String[] names = {"Alice", "Bob"};
-printArray(names); // Compiler nhìn thấy 'names' là String[], lập tức nó tự ngầm định T = String.
+ArrayPrinter.printArray(names); // Compiler suy luận T = String
 
 Integer[] numbers = {1, 2, 3};
-printArray(numbers); // Lần này Compiler lại tự ngầm định T = Integer.
+ArrayPrinter.printArray(numbers); // Compiler suy luận T = Integer
 ```
 
-*Nếu Compiler bị "ngu" (rất hiếm khi), bạn có thể ép nó hiểu bằng cú pháp Type Witness:*
+### 3.2. Target Typing (Từ Java 8+)
+Trước Java 8, những lệnh gọi không có đối số (như `Collections.emptyList()`) truyền vào tham số hàm khác thường bị lỗi suy luận kiểu thành `Object`, buộc phải viết Type Witness `Collections.<String>emptyList()`. Từ **Java 8 (Generalized Target-Type Inference)**, trình biên dịch phân tích được cả kiểu mong đợi ở đích nhận (target context):
 ```java
-// Gọi rõ ràng kiểu (Type Witness syntax)
-this.<String>printArray(names); 
+void processNames(List<String> names) { /* ... */ }
+
+// Java 8+: suy luận T = String từ tham số của processNames!
+processNames(Collections.emptyList());
 ```
 
-## 4. Key Rules (Giải Cứu Static Methods)
+### 3.3. Type Witness (Chỉ định kiểu tường minh)
+Khi gặp chuỗi lời gọi phức tạp (hoặc Java chưa suy luận được kiểu mong muốn khi dùng `var` hay `Builder.build()`), bạn có thể chỉ định tường minh `<T>` ngay trước tên hàm:
+```java
+// Cú pháp Type Witness: bắt buộc phải đặt sau dấu chấm (this. hoặc ClassName.)
+List<String> empty = Collections.<String>emptyList();
+var explicitList = Collections.<Integer>emptyList(); // Tránh bị suy luận thành List<Object>
+```
 
-Ở bài `93-Generic-Classes`, ta đã biết **biến static không thể dùng `<T>` của Lớp**. Vậy nếu ta muốn viết một hàm tĩnh tiện ích (Ví dụ: `Collections.sort()`) thì phải làm sao?
-**Giải pháp:** Phương thức tĩnh đó phải tự mang một Generic Type `<T>` CỦA RIÊNG NÓ!
+---
+
+## 4. Phương thức `static` và khả năng dùng chung với Generic Class
+
+Như đã học ở Bài 93, phương thức `static` không thể sử dụng tham số kiểu `<T>` của Class. Vì vậy, mọi static factory hay utility method (như `List.of`, `Arrays.asList`, `Collections.sort`) đều phải tự khai báo tham số kiểu riêng ngay trước kiểu trả về:
 
 ```java
-public class ArrayUtil {
-    
-    // ✅ HỢP LỆ! Vì <T> này được khai báo riêng cho hàm static, 
-    // không liên quan gì đến <T> của Class (nếu có).
+public final class ArrayUtil {
+    private ArrayUtil() {}
+
     public static <T> void swap(T[] array, int i, int j) {
         T temp = array[i];
         array[i] = array[j];
@@ -70,100 +87,89 @@ public class ArrayUtil {
     }
 }
 ```
-*Ghi nhớ:* Các lớp Utility nổi tiếng như `java.util.Collections`, `java.util.Arrays` chứa hàng chục Generic Method dạng static như thế này.
 
-## 5. Time & Space Complexity (Độ Phức Tạp)
-- **Time Complexity:** O(1) Overhead.
-Giống như Generic Classes, Type Inference diễn ra 100% vào thời điểm Biên Dịch (Compile Time). Trình biên dịch tốn thêm mili-giây để suy luận, nhưng khi ra đến File `.class` chạy trên máy ảo (JVM), nó không hề chậm đi một chút nào.
-
-## 6. Memory Impact (Generic Methods vs Overloading)
-
-Hãy tưởng tượng bạn phải viết hàm in ra mảng cho 3 kiểu khác nhau nếu không có Generics:
-```java
-// Tốn não, tốn số dòng code (Code duplication)
-public void print(Integer[] arr) { ... }
-public void print(String[] arr) { ... }
-public void print(Double[] arr) { ... }
-```
-Bằng Generic Method, bạn chỉ tốn duy nhất 1 hàm.
-**Tác động bộ nhớ:** Sau Type Erasure, JVM chỉ tải lên MetaSpace duy nhất 1 phương thức nhận vào tham số `Object[] arr`. Nó giảm lượng mã Bytecode đáng kể so với việc lạm dụng Method Overloading.
-
-## 7. Thread Safety (An Toàn Đa Luồng)
-Nếu Generic Method là một hàm `static` tiện ích không chạm vào bất cứ biến toàn cục (Global state) nào (chỉ làm việc trên các tham số truyền vào như hàm `swap` ở trên), thì hàm đó là **Thread-Safe tuyệt đối (Stateless Method)**. Sự an toàn này đến từ tính chất của hàm chứ không phải vì có chứa Generics.
-
-## 8. Source Code Analysis (Type Erasure Trên Tham Số Hàm)
-
-Đoạn code bạn viết:
-```java
-public static <T> T getFirst(T[] array) {
-    return array[0];
-}
-```
-Compiler dịch thành Bytecode:
-```java
-// <T> biến mất. Trả về Object. Tham số thành Object[].
-public static Object getFirst(Object[] array) {
-    return array[0];
-}
-```
-Và tại nơi hàm được GỌI:
-```java
-String first = getFirst(stringArray);
-// Compiler tự động lén lút chèn ép kiểu:
-String first = (String) getFirst(stringArray);
-```
-
-## 9. Code Example (Kết hợp Generic Class và Generic Method)
-
-Một Class có thể mang `<T>` của Lớp, và trong đó lại có một hàm chứa `<E>` riêng của Hàm. Đừng nhầm lẫn chúng!
-
+Ngoài ra, một lớp Generic `Box<T>` vẫn có thể chứa phương thức instance khai báo thêm tham số kiểu riêng (nên dùng tên khác như `<E>` hoặc `<R>`, tránh đặt trùng `<T>`):
 ```java
 public class Box<T> {
-    private T item; // T thuộc về Class
-
+    private T item;
     public void set(T item) { this.item = item; }
-    
-    // T thuộc về Class. E thuộc về Hàm (Chỉ tồn tại trong hàm này)
-    // Hàm này biến đổi Item của hộp thành một List chứa các phần tử kiểu E
-    public <E> List<E> mapToSomething(E elementToRepeat, int times) {
-        List<E> list = new ArrayList<>();
-        for(int i = 0; i < times; i++) {
-            list.add(elementToRepeat);
+
+    public <R> Box<R> map(Function<? super T, ? extends R> mapper) {
+        Box<R> next = new Box<>();
+        if (this.item != null) {
+            next.set(mapper.apply(this.item));
         }
-        return list;
+        return next;
     }
 }
 ```
 
-## 10. Interview Questions
+---
 
-**1. [Cú Pháp] Tại sao khi khai báo Generic Method, chữ `<T>` lại phải đặt trước kiểu trả về?**
-- **Mục đích:** Hiểu lý do thiết kế ngữ pháp của Trình biên dịch.
-- **Giải thích / Trả lời:** Trình biên dịch Java đọc code từ trái qua phải. Nếu bạn đặt `<T>` sau kiểu trả về (Ví dụ: `public T <T> methodName()`), khi Compiler đọc đến chữ `T` đầu tiên, nó sẽ hoảng hốt bóp còi báo lỗi "Class T không tồn tại". Đặt `<T>` ở trước để thông báo "Khai sinh" cho cái nhãn T, nhờ vậy kiểu trả về `T` ở đằng sau mới có ý nghĩa.
+## 5. Time, Space & Bytecode Analysis
 
-**2. [Gotcha] Nếu một Class đã là `class Utils<T>`, và trong class đó có hàm `public <T> void doSomething(T arg)`. Chuyện gì sẽ xảy ra?**
-- **Mục đích:** Khái niệm "Type Shadowing" (Che khuất kiểu).
-- **Giải thích / Trả lời:** Đoạn code biên dịch thành công nhưng cực kỳ nguy hiểm (Bad Practice). Chữ `<T>` của phương thức sẽ GHI ĐÈ (Shadow) chữ `<T>` của Class. Tức là tham số `arg` truyền vào hàm có thể là `Integer`, dù Class được khởi tạo là `Utils<String>`. Hậu quả rất khó lường. Best practice là dùng chữ cái khác cho hàm (như `<E>` hoặc `<U>`).
+- **Time & Space Overhead:** Quá trình Type Inference diễn ra hoàn toàn ở thời điểm biên dịch. Tại runtime, phương thức không phát sinh thêm chi phí bộ nhớ hay vòng lặp kiểm tra phụ.
+- **Giảm kích thước Bytecode so với Overloading:** Thay vì phải viết nhiều bản overload `print(Integer[])`, `print(String[])`, `print(Double[])`, một Generic Method chỉ tạo ra **duy nhất 1 phương thức** trong `.class` (`printArray(Object[])` sau Type Erasure), giúp tiết kiệm bộ nhớ Metaspace.
+- **Ví dụ Type Erasure ở nơi gọi:**
+  ```java
+  public static <T> T getFirst(T[] array) { return array[0]; }
+  // Sau khi biên dịch:
+  // public static Object getFirst(Object[] array) { return array[0]; }
+  // Tại nơi gọi: String first = (String) getFirst(stringArray);
+  ```
 
-**3. [Kiến Trúc] Type Inference (Suy luận kiểu) hoạt động ra sao nếu tôi truyền 2 đối số khác kiểu vào hàm `public <T> T pick(T a, T b)`?**
-- **Mục đích:** Ranh giới của Compiler Inference.
-- **Giải thích / Trả lời:** Nếu bạn gọi `pick("Hello", 99)`, chữ `T` lúc này sẽ bị ép vào đường cùng. Nó không thể là String, không thể là Integer. Do đó, Compiler sẽ leo lên cây kế thừa (Inheritance Tree) để tìm ra *Lớp cha chung gần nhất* của cả 2. Trong trường hợp này, lớp cha chung của String và Integer là `Object` và `Serializable`. Kiểu T sẽ bị suy luận lỏng lẻo thành `Serializable` hoặc `Object`. Nó có thể làm mất đi lợi ích "An toàn chặt chẽ" của Generics.
+---
 
-**4. [Bẫy] Đoạn code sau có hợp lệ không? `public <T> void createArray() { T[] arr = new T[10]; }`**
-- **Mục đích:** Giới hạn của tham số kiểu do Type Erasure.
-- **Giải thích / Trả lời:** KHÔNG HỢP LỆ! Giống như bài trước, Type Erasure đã tàn phá `<T>` thành `Object` lúc Runtime. JVM không thể nào gọi lệnh `new` cho một cái bóng ma không rõ hình thù. Phải tạo mảng Object rồi ép kiểu: `(T[]) new Object[10]`.
+## 6. Thread Safety
 
-**5. [Khái Niệm] Hàm tĩnh (Static Method) có được phép sử dụng tham số `<T>` của Lớp Generic không? Tại sao?**
-- **Mục đích:** Nắm vững phạm vi Scope.
-- **Giải thích / Trả lời:** Tuyệt đối không! `<T>` của Lớp chỉ được sinh ra gắn liền với Sinh mạng của một Đối tượng (Instance) lúc gọi hàm `new`. Phương thức tĩnh (Static) tồn tại trước cả khi bất kỳ đối tượng nào ra đời, do đó nó không thể biết `<T>` của object là gì. Static method bắt buộc phải định nghĩa riêng tham số `<T>` cho chính nó.
+Một Generic Method `static` thuần túy (stateless — chỉ thao tác trên tham số đầu vào và biến cục bộ, không sửa shared mutable state) là thread-safe tự nhiên. Tuy nhiên, nếu tham số truyền vào là mảng hoặc collection đang được luồng khác thay đổi đồng thời (ví dụ hai luồng cùng gọi `swap(sharedArray, ...)`), người gọi vẫn phải tự đảm bảo đồng bộ hóa.
 
-## 11. Exercises
+---
 
-- **Basic:** Tạo class `MathUtils`. Viết một Generic Method static có tên `toArray` nhận vào 2 tham số `T first`, `T second` và trả về một List chứa 2 tham số đó. Gọi hàm với 2 số Integer và 2 Chuỗi String.
-- **Implementation:** Viết một phương thức `public static <T> void reverseList(List<T> list)` để đảo ngược vị trí các phần tử trong danh sách. (Gợi ý: Dùng vòng lặp quét một nửa độ dài, sau đó hoán đổi `list.get(i)` và `list.get(size - i - 1)`).
-- **Refactoring:** Hãy tìm một class tiện ích cũ của bạn từng viết bằng Method Overloading (3, 4 hàm cùng tên nhưng khác kiểu dữ liệu), và viết lại thành 1 Generic Method duy nhất. 
+## 7. Interview Questions
 
-## 12. References & Cross References
-- **See Also:** [95-Generic-Interfaces.md](95-Generic-Interfaces.md), [96-Type-Erasure.md](96-Type-Erasure.md).
-- **Prerequisites:** [93-Generic-Classes.md](93-Generic-Classes.md).
-- **Official Documentation:** [Generic Methods (Oracle)](https://docs.oracle.com/javase/tutorial/java/generics/methods.html).
+**1. [Syntax] Tại sao tham số kiểu `<T>` trong Generic Method bắt buộc phải đặt trước kiểu trả về?**
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về cú pháp phân tích từ trái sang phải của trình biên dịch Java.
+- **Giải thích / Trả lời:** Phần `<T>` đứng trước kiểu trả về đóng vai trò **khai báo** tham số kiểu mới cho phương thức. Nếu đặt sau kiểu trả về (ví dụ `public T <T> get()`), khi đọc tới chữ `T` đầu tiên, trình biên dịch sẽ báo lỗi không tìm thấy lớp `T`. Việc khai báo `<T>` ở đầu chữ ký hàm cho phép dùng `T` làm cả kiểu trả về lẫn kiểu tham số phía sau.
+- **Sai lầm hay gặp (Điểm trừ):** Viết `public static T swap(T[] arr)` (thiếu phần khai báo `<T>` trước `T`) rồi không hiểu vì sao báo lỗi "cannot find symbol class T".
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra cách gọi Type Witness `ClassName.<Type>method(...)` bắt buộc phải có tiền tố `this.` hoặc `ClassName.` (hoặc `obj.`) đứng trước `<Type>`, không được viết trần `<Type>method(...)` vì dễ nhầm lẫn với toán tử so sánh nhỏ hơn `<` trong ngữ pháp parser của Java.
+
+**2. [Gotcha] Chuyện gì xảy ra nếu `class Utils<T>` có phương thức `public <T> void process(T arg)`?**
+- **Mục đích của câu hỏi:** Nhận diện bẫy **Type Shadowing** (che khuất tham số kiểu).
+- **Giải thích / Trả lời:** Code vẫn biên dịch thành công nhưng là một anti-pattern nguy hiểm. Tham số `<T>` khai báo trên phương thức `process` hoàn toàn **che khuất (shadow)** và độc lập với `<T>` của lớp `Utils`. Do đó một biến `Utils<String>` vẫn có thể gọi `utils.process(123)` với `T` của hàm là `Integer`, gây hiểu nhầm nghiêm trọng cho người đọc code. Luôn đặt tên khác như `<U>` hoặc `<E>`.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng rằng `<T>` trong `public <T> void process(T arg)` chỉ là cú pháp nhắc lại `<T>` của class `Utils<T>`.
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra công cụ kiểm tra tĩnh (IDE IntelliJ / SonarQube rule `S4977`) sẽ cảnh báo trực tiếp lỗi `"Rename type parameter T to avoid shadowing the type parameter of enclosing class"`.
+
+**3. [Deep] Trình biên dịch suy luận `T` là kiểu gì khi gọi `pick("Hello", 99)` với chữ ký `public static <T> T pick(T a, T b)`?**
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về suy luận kiểu cha chung gần nhất (Least Upper Bound / LUB).
+- **Giải thích / Trả lời:** Do `"Hello"` là `String` và `99` được autobox thành `Integer`, trình biên dịch tìm các kiểu cha chung của `String` và `Integer` (chúng đều implements `Serializable` và `Comparable`, và cùng kế thừa `Object`). Kết quả kiểu suy luận `T` là một **intersection type** `Serializable & Comparable<?>` (hoặc `Object` nếu gán cho biến `Object`), làm mất tính chặt chẽ ban đầu nếu bạn kỳ vọng chúng phải cùng một kiểu cụ thể.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng `pick("Hello", 99)` chắc chắn gây lỗi biên dịch, hoặc nghĩ kiểu trả về luôn đơn giản là `Object`.
+- **Điểm cộng (Bonus / How to impress):** Giải thích khái niệm **Least Upper Bound (LUB)** trong JLS §4.10.4 và cách lợi dụng `var res = pick("Hello", 99);` để quan sát kiểu intersection hoặc dùng Type Witness `ArrayUtil.<String>pick(...)` để ép kiểm tra chặt cùng kiểu lúc gọi!
+
+**4. [API Design] Khi nào nên viết Generic Method thay vì biến cả Class thành Generic Class (Effective Java Item 30)?**
+- **Mục đích của câu hỏi:** Đánh giá tư duy thiết kế API sạch và tiện dụng cho người dùng.
+- **Giải thích / Trả lời:** Nếu lớp không duy trì trường dữ liệu trạng thái nào phụ thuộc kiểu `T` (như các lớp tiện ích, helper, mapper thuần hàm), hãy giữ lớp là non-generic và gắn `<T>` trực tiếp lên từng static/instance method. Nhờ Type Inference, người dùng gọi trực tiếp `Utils.swap(arr, 0, 1)` gọn gàng hơn nhiều so với `new Utils<String>().swap(...)`.
+- **Sai lầm hay gặp (Điểm trừ):** Đưa `<T>` lên cấp độ class `class CollectionUtils<T>` dù mọi hàm đều có thể viết là `static <T>`.
+- **Điểm cộng (Bonus / How to impress):** Lấy dẫn chứng `java.util.Collections` và `java.util.Objects` trong JDK — toàn bộ lớp là non-generic final class nhưng chứa hàng loạt static generic methods tối ưu với Type Inference.
+
+**5. [Java 8+] Target Typing của Java 8 thay đổi trải nghiệm dùng Generic Methods như thế nào và khi nào vẫn cần Type Witness?**
+- **Mục đích của câu hỏi:** Đánh giá kinh nghiệm xử lý lỗi inference trong code thực tế với `Stream`, `Optional`, `var`.
+- **Giải thích / Trả lời:** Java 8 cho phép trình biên dịch sử dụng kiểu mong đợi ở nơi nhận (target type — như kiểu biến gán bên trái hoặc tham số hàm bao ngoài) để suy luận `<T>`, giúp viết gọn `process(Collections.emptyList())` hay `Stream.empty()`. Tuy nhiên, khi kết hợp **`var`** (`var list = Collections.emptyList();` -> suy luận `List<Object>`) hoặc chuỗi builder phức tạp (`Optional.empty().map(...)` hoặc chaining nhiều bước), target type không đủ thông tin nên vẫn cần dùng Type Witness `Collections.<String>emptyList()` hoặc `Optional.<String>empty()`.
+- **Sai lầm hay gặp (Điểm trừ):** Gặp lỗi inference với `var` hoặc `Builder.builder().build()` nhưng chỉ biết ép kiểu kết quả `(List<String>)` gây cảnh báo unchecked thay vì dùng Type Witness an toàn kiểu.
+- **Điểm cộng (Bonus / How to impress):** Đưa ví dụ thực tế quen thuộc của Lombok/Guava: `ImmutableList.<String>builder().add("a").build()` hoặc `Stream.<String>builder()`.
+
+---
+
+## 8. Exercises
+
+- **Basic:** Tạo lớp `CollectionTools` chứa một phương thức `public static <T> List<T> toList(T first, T second)` và kiểm thử với cả `Integer` lẫn `String`.
+- **Implementation:** Viết phương thức `public static <T> void reverseList(List<T> list)` để đảo ngược thứ tự phần tử tại chỗ (in-place) bằng cách hoán đổi đối xứng từ hai đầu vào giữa.
+- **Type Inference & Witness Lab:** Thử gán `var empty = Collections.emptyList();` và gọi `empty.add(...)` (lưu ý tính immutable lẫn kiểu suy luận `List<Object>`), sau đó sửa bằng Type Witness `var emptyStrings = Collections.<String>emptyList();` để kiểm chứng compiler chặn thêm số nguyên.
+
+---
+
+## 9. References & Cross References
+
+- **See Also:** [95-Generic-Interfaces.md](95-Generic-Interfaces.md), [96-Type-Erasure.md](96-Type-Erasure.md), [104-Generic-Best-Practices.md](104-Generic-Best-Practices.md).
+- **Prerequisites:** [93-Generic-Classes.md](93-Generic-Classes.md), [16-Methods.md](../02-Java-Language/16-Methods.md).
+- **Official Documentation:** [Generic Methods (Oracle Java Tutorials)](https://docs.oracle.com/javase/tutorial/java/generics/methods.html)

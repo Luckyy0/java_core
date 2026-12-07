@@ -88,5 +88,5 @@ Từ GraalVM bản Enterprise (và bản mới nhất), bạn có thể chỉ đ
 ---
 
 ## 6. References & Cross References
-- **See Also**: [416-AOT.md](416-AOT.md), [333-Class-Loading.md](333-Class-Loading.md).
+- **See Also**: [416-AOT.md](416-AOT.md), [210-ClassLoading.md](../11-JVM-Internals-and-Performance/210-ClassLoading.md).
 - **Concept**: Native Image, Substrate VM, Closed World Assumption, Dead Code Elimination, Build-time Initialization, Cold Start.

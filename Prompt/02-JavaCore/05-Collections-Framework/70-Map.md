@@ -1,274 +1,222 @@
-```yaml
-Difficulty: Basic
-Prerequisites:
-  - Hashing Concept
-  - Collection Interface
-Estimated Reading Time: 45 min
-Estimated Practice Time: 45 min
-Interview Frequency: Extremely High
-Production Importance: Critical (Xương sống của Java)
-Java Version:
-  - 1.2
-  - 1.8 (Cải tổ mạnh API Lambda)
-  - 9 (Factory Methods)
+# Map Interface (`java.util.Map<K, V>`)
+
+> **Mức độ:** Cơ bản đến Trung cấp | **Phiên bản Java:** Java 1.2+ (tối ưu từ Java 8, `Map.of` ở Java 9, `SequencedMap` ở Java 21 LTS)
+
+---
+
+## 1. Tổng quan và bài toán cốt lõi
+
+`Map<K, V>` là cấu trúc dữ liệu ánh xạ mỗi **khóa (Key)** duy nhất tới tối đa một **giá trị (Value)**. Đây là một trong những hợp đồng quan trọng nhất của Java Collections Framework, phục vụ các bài toán tra cứu nhanh như bộ nhớ đệm (cache), đếm tần suất, cấu hình tham số, hoặc ánh xạ thực thể theo định danh.
+
+Điểm đặc biệt quan trọng cần nắm ngay từ đầu: **`Map<K, V>` không kế thừa `Collection<E>`**.
+- `Collection<E>` biểu diễn một tập hợp các phần tử đơn lẻ (`List`, `Set`, `Queue`).
+- `Map<K, V>` biểu diễn ánh xạ cặp **Key → Value**, nên có hợp đồng thao tác hoàn toàn khác (`put(k, v)`, `get(k)` thay vì `add(e)`). Thay vào đó, `Map` cung cấp ba góc nhìn (collection views) tương thích với `Collection`: `keySet()`, `values()`, và `entrySet()`.
+
+Từ **Java 21 LTS (JEP 431)**, các `Map` có thứ tự xác định (như `LinkedHashMap`, `TreeMap`, `ConcurrentSkipListMap`) mở rộng thêm interface `SequencedMap<K, V>` với các thao tác chuẩn hóa cho phần tử đầu/cuối và góc nhìn đảo ngược (`firstEntry()`, `lastEntry()`, `putFirst()`, `reversed()`).
+
+---
+
+## 2. Kiến trúc và phân cấp thực thi phổ biến
+
+```text
+                        Map<K, V>
+           /             |              \
+     HashMap<K,V>   SequencedMap<K,V>   ConcurrentMap<K,V>
+         |            /         \               |
+   LinkedHashMap<K,V>     SortedMap<K,V>   ConcurrentHashMap<K,V>
+                                 |
+                           NavigableMap<K,V>
+                                 |
+                             TreeMap<K,V>
 ```
 
-# 70 - Bảng Ánh Xạ (Map Interface) (Bản Bách Khoa Toàn Thư)
+| Hiện thực (Implementation) | Thứ tự khóa | Độ phức tạp `get`/`put` | Cho phép `null` | An toàn đa luồng |
+| :--- | :--- | :--- | :--- | :--- |
+| **`HashMap`** | Không đảm bảo | $O(1)$ trung bình | 1 key `null`, nhiều value `null` | Không |
+| **`LinkedHashMap`** | Thứ tự chèn hoặc thứ tự truy cập (LRU) | $O(1)$ trung bình | 1 key `null`, nhiều value `null` | Không |
+| **`TreeMap`** | Tăng dần theo `Comparable` / `Comparator` | $O(\log N)$ | Không key `null` (thứ tự tự nhiên) | Không |
+| **`ConcurrentHashMap`** | Không đảm bảo | $O(1)$ trung bình | Không cho phép key lẫn value `null` | Có (cơ chế CAS + khóa từng bucket) |
 
-## 1. Purpose & Design Motivation
-`java.util.Map` là cấu trúc dữ liệu quan trọng bậc nhất trong thế giới lập trình. Mọi ngôn ngữ lập trình đều phải có nó (Python gọi là Dictionary, C# gọi là Dictionary, JS gọi là Object/Map).
-**Động lực thiết kế:** Rất nhiều trường hợp thực tế không thể lưu dữ liệu thành 1 mảng thẳng băng, mà phải lưu dưới dạng **Từ Điển (Dictionary) - Từ và Nghĩa**.
-- Tìm SĐT từ Tên người.
-- Tìm Mật khẩu từ Username.
-- Tìm IP từ Domain.
+---
 
-Map mô phỏng cấu trúc **Cặp Khóa-Giá Trị (Key-Value Pair)**.
-Quy luật Sinh tử của Map: **Value thì có thể trùng nhau, nhưng KEY BẮT BUỘC PHẢI LÀ ĐỘC NHẤT (Unique)**. Giống như 2 người có thể cùng Tên (Value), nhưng không bao giờ được phép trùng số CCCD (Key).
+## 3. Khởi tạo `Map` hiện đại (Java 8 – Java 21)
 
-## 2. Inheritance Hierarchy & Interfaces
+### 3.1. `Map` có thể thay đổi (`HashMap`, `LinkedHashMap`, `TreeMap`)
 
 ```java
-public interface Map<K,V>
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+// 1. Khởi tạo rỗng thông thường (initialCapacity mặc định = 16, loadFactor = 0.75)
+Map<String, Integer> scores = new HashMap<>();
+
+// 2. Từ Java 19+: Khởi tạo sẵn đúng kích thước tránh rehash sớm
+// HashMap.newHashMap(100) tự tính capacity = (int) Math.ceil(100 / 0.75)
+Map<String, Integer> preSized = HashMap.newHashMap(100);
+Map<String, Integer> ordered = LinkedHashMap.newLinkedHashMap(100);
 ```
-Đặc biệt lưu ý: **Map KHÔNG KẾ THỪA TỪ Collection**. Nó là một Nhánh Độc Lập hoàn toàn. Khác với List và Set (chứa 1 object). Map chứa 1 Cặp Object. Do đó API của nó không thể dùng chung với Collection.
-Các Implementation lừng danh:
-1. **`HashMap`**: Vua tốc độ O(1). Khuyên dùng. Lộn xộn.
-2. **`LinkedHashMap`**: O(1) + Giữ thứ tự nhét vào. Nặng RAM.
-3. **`TreeMap`**: O(log N) + Tự động sắp xếp Key.
-4. **`ConcurrentHashMap`**: Siêu cấp Map Đa luồng.
+
+### 3.2. `Map` bất biến (`Map.of` và `Map.ofEntries` từ Java 9+, `Map.copyOf` từ Java 10+)
+
+```java
+// Cú pháp gọn cho tối đa 10 cặp Key-Value (bất biến thực sự, không cho phép null)
+Map<String, Integer> httpStatuses = Map.of(
+    "OK", 200,
+    "CREATED", 201,
+    "NOT_FOUND", 404
+);
+
+// Với nhiều hơn 10 cặp Key-Value: dùng Map.ofEntries + Map.entry
+Map<String, String> mimeTypes = Map.ofEntries(
+    Map.entry("json", "application/json"),
+    Map.entry("html", "text/html"),
+    Map.entry("png", "image/png")
+);
+
+// Tạo bản sao bất biến từ một Map có sẵn (Java 10+)
+Map<String, Integer> snapshot = Map.copyOf(scores);
+```
+
+**Lưu ý quan trọng:** `Map.of(...)` và `Map.copyOf(...)` ném `NullPointerException` nếu có key hoặc value là `null`, và ném `UnsupportedOperationException` nếu gọi `put`, `remove`, hoặc `clear`.
 
 ---
 
-## 3. Comprehensive Initialization Rules (Các cách khởi tạo)
+## 4. Phân tích chuyên sâu các phương thức cốt lõi
 
-Vì là Interface, Map phải được gọi qua Class hoặc Factory.
+### 4.1. Thao tác CRUD cơ bản (`put`, `get`, `remove`, `containsKey`, `containsValue`)
 
-### 3.1. Khởi tạo Bảng băm tiêu chuẩn
-- **`new HashMap<>()`**
-  - *Java Code Example:* `Map<String, Integer> scores = new HashMap<>();`
-  - Nhanh, chuẩn, phổ biến nhất.
+- **`V put(K key, V value)`**:
+  - Chèn cặp `(key, value)` hoặc ghi đè giá trị cũ nếu `key` đã tồn tại.
+  - Trả về giá trị cũ gắn với `key`, hoặc `null` nếu trước đó chưa có ánh xạ (hoặc giá trị cũ bản thân là `null` trong `HashMap`).
+- **`V get(Object key)`** và **`V getOrDefault(Object key, V defaultValue)`**:
+  - Lưu ý chữ ký nhận `Object` thay vì `K` để duy trì tương thích ngược trước khi Java có Generics (Java 5).
+  - Nếu `get(key)` trả về `null` trên `HashMap`, chưa thể kết luận key không tồn tại hay key tồn tại với giá trị `null`; hãy kiểm tra bằng `containsKey(key)` khi cần phân biệt rõ.
+- **`V remove(Object key)`** và **`boolean remove(Object key, Object value)`**:
+  - Phiên bản 2 tham số chỉ xóa khi khóa khớp với đúng giá trị kỳ vọng (rất hữu ích khi viết logic an toàn trạng thái).
+- **`boolean containsKey(Object key)`** vs **`boolean containsValue(Object value)`**:
+  - `containsKey` tận dụng hàm băm hoặc cây nhị phân nên đạt $O(1)$ hoặc $O(\log N)$.
+  - `containsValue` phải duyệt tuần tự mọi giá trị nên tốn $O(N)$; tránh gọi bên trong vòng lặp lớn.
 
-### 3.2. Khởi tạo Map Đóng Băng (JDK 9+)
-- **`Map.of(k1, v1, k2, v2...)`**
-  - *Java Code Example:* `Map<String, String> config = Map.of("HOST", "localhost", "PORT", "8080");`
-  - Đóng băng dữ liệu. Tối đa 10 cặp. CẤM SỬA, CẤM XÓA, CẤM KEY NULL. Siêu tối ưu.
-- **`Map.ofEntries(Map.entry(k,v), ...)`**
-  - Dành cho Map bất biến lớn hơn 10 cặp.
+### 4.2. Ba góc nhìn tập hợp (`keySet()`, `values()`, `entrySet()`)
 
----
+Các phương thức này trả về **view trực tiếp (backed views)** liên kết với `Map` gốc chứ không sao chép dữ liệu mới:
+- Mọi thay đổi trên `Map` sẽ phản ánh ngay sang các view, và gọi `remove()` trên `Iterator` của view cũng sẽ xóa phần tử khỏi `Map` gốc.
+- Ngược lại, gọi `add()` hoặc `addAll()` trên các view này sẽ ném `UnsupportedOperationException` vì không thể thêm key rời rạc mà thiếu value (hoặc ngược lại).
 
-## 4. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
+```java
+// Cách duyệt chuẩn và hiệu năng tốt nhất: duyệt qua entrySet()
+for (Map.Entry<String, Integer> entry : scores.entrySet()) {
+    System.out.println(entry.getKey() + " -> " + entry.getValue());
+}
+```
 
-Tuyệt đối không rút gọn. API của Map được chia làm 2 thời kỳ: Trước JDK 8 (Rất cục mịch) và Từ JDK 8 (Tích hợp Lambda Func cực thông minh).
+### 4.3. Các phương thức hàm hóa từ Java 8+ (`putIfAbsent`, `computeIfAbsent`, `merge`)
 
-### 4.1. Nhóm Hàm Cơ Bản (CRUD Cổ điển)
+Các phương thức này giúp loại bỏ mã lặp kiểm tra `null` và xử lý chuẩn hơn trên `ConcurrentMap`:
 
-#### 🔥 Deep Dive: `V put(K key, V value)`
-- **Signature:** `V put(K key, V value)`
-- **Purpose:** Chèn một cặp Khóa-Giá Trị vào Map. Nếu Key Đã Có, ghi đè Value Cũ.
-- **Parameters:** `key` (Bắt buộc Khác biệt, có thể null tùy impl), `value` (Có thể null).
-- **Return Value:** Value CŨ (Nếu vừa xảy ra Ghi đè). Trả về **`null`** (Nếu đây là Key mới toanh).
-- **Exceptions:** `UnsupportedOperationException` nếu Map đóng băng. NPE nếu truyền null vào class cấm null.
-- **Time Complexity:** O(1) trên HashMap.
-- **Space Complexity:** O(1).
-- **Memory Impact:** Sinh Node Entry. Dãn mảng.
-- **Thread Safety:** KHÔNG.
-- **Execution Flow:** Băm Key tìm Giỏ. Ném Node vào. 
-- **Source Code Analysis:** Chú ý việc nó nhả về Value Cũ. Rất hữu dụng khi cần lưu Log biến động.
-- **Java Code Example:**
-  ```java
-  Map<String, Integer> map = new HashMap<>();
-  map.put("A", 1); // null
-  Integer old = map.put("A", 100); // 1. (Value 1 vừa bị giết)
-  ```
+```java
+Map<String, List<String>> grouped = new HashMap<>();
 
-#### 🔥 Deep Dive: `V get(Object key)`
-- **Signature:** `V get(Object key)`
-- **Purpose:** Đưa Chìa khóa đây, tao trả Vật phẩm cho.
-- **Parameters:** `key`.
-- **Return Value:** Trả về Value. Hoặc `null` nếu Không tìm thấy Key (Hoặc trùng hợp Value đó chứa cục rỗng).
-- **Exceptions:** NPE (Tùy impl).
-- **Time Complexity:** O(1).
-- **Space Complexity:** O(1).
-- **Memory Impact:** Rất tốn CPU để Băm mã Hash, nên hạn chế gọi nhiều lần 1 key.
-- **Thread Safety:** KHÔNG.
-- **Execution Flow:** `hashCode()` ➔ Tìm giỏ ➔ Vòng lặp `equals()` tìm Entry ➔ Rút Value.
-- **Java Code Example:**
-  ```java
-  Integer val = map.get("A");
-  ```
+// 1. computeIfAbsent: CHỈ khởi tạo ArrayList mới nếu key chưa có (lazy evaluation)
+// So với putIfAbsent(key, new ArrayList<>()) luôn cấp phát danh sách thừa kể cả khi key đã tồn tại
+grouped.computeIfAbsent("backend", k -> new ArrayList<>()).add("Java");
 
-#### 🔥 Deep Dive: `V remove(Object key)`
-- **Signature:** `V remove(Object key)`
-- **Purpose:** Ném cái Chìa Khóa, tao giết cả cặp Node quăng sọt rác.
-- **Parameters:** `key`.
-- **Return Value:** Value vừa bị xóa chết. `null` nếu không có.
-- **Time Complexity:** O(1).
-- **Java Code Example:**
-  ```java
-  map.remove("A");
-  ```
+// 2. merge: cộng dồn tần suất rất gọn và an toàn null
+Map<String, Integer> wordCount = new HashMap<>();
+List<String> words = List.of("java", "loom", "java", "generics");
+for (String word : words) {
+    wordCount.merge(word, 1, Integer::sum);
+}
+```
 
-#### 🔥 Deep Dive: `boolean containsKey(Object key)` và `boolean containsValue(Object value)`
-- **Signature:** `boolean containsKey(Object key)` / `boolean containsValue(Object value)`
-- **Purpose:** Tra cứu tồn tại.
-- **Time Complexity:** 
-  - `containsKey`: **O(1)**. Siêu nhanh nhờ Băm Key.
-  - `containsValue`: **O(N)**. RẤT CHẬM VÀ NGU. Vì Map không băm Value. Nó phải dùng vòng lặp vét cạn quét hàng vạn Node.
-- **Execution Flow:** Đừng bao giờ lạm dụng `containsValue`.
+**Cạm bẫy cần tránh với `computeIfAbsent`:**
+- Nếu hàm mapping trả về `null`, không có cặp nào được đưa vào `Map`.
+- Trong `computeIfAbsent` của `HashMap` hoặc `ConcurrentHashMap`, tuyệt đối không sửa đổi cùng `Map` đó bên trong lambda mapping (trong `ConcurrentHashMap` có thể gây `IllegalStateException` hoặc deadlock bin).
+
+### 4.4. `Map.Entry<K, V>` và các bộ so sánh tiện ích
+
+`Map.Entry` đại diện cho một cặp khóa-giá trị và cung cấp các phương thức tĩnh tạo `Comparator` tiện dụng từ Java 8:
+
+```java
+// Sắp xếp các entry theo value giảm dần, nếu bằng value thì theo key tăng dần
+scores.entrySet().stream()
+    .sorted(Map.Entry.<String, Integer>comparingByValue().reversed()
+        .thenComparing(Map.Entry.comparingByKey()))
+    .forEach(e -> System.out.println(e.getKey() + ": " + e.getValue()));
+```
 
 ---
 
-### 4.2. Nhóm Hàm Biến Hình (Collection Views)
+## 5. Thực hành tốt và các lỗi thường gặp
 
-Map không có Vòng lặp. Để duyệt nó, bạn phải ép nó Trọc Xác (Biến hình) thành các Collection 1 chiều.
+1. **Ưu tiên khóa bất biến (Immutable Keys):** Khi dùng đối tượng tự định nghĩa làm Key trong `HashMap`/`LinkedHashMap`, mọi trường tham gia `hashCode()` và `equals()` phải bất biến (`final`). Nếu sửa thuộc tính của Key sau khi `put`, vị trí bucket bị lệch và bạn không thể `get` hoặc `remove` phần tử đó nữa (gây rò rỉ bộ nhớ logic).
+2. **Chọn `HashMap.newHashMap(expectedSize)` (Java 19+) hoặc tính đúng `initialCapacity`:** Tránh cấp phát `new HashMap<>(100)` với kỳ vọng chứa đúng 100 phần tử không resize, vì ở ngưỡng $100 \times 0.75 = 75$ phần tử, `HashMap` sẽ thực hiện rehash lên 256 bucket. `HashMap.newHashMap(100)` xử lý công thức này chính xác giúp bạn.
+3. **Không lạm dụng `containsKey` trước `put` hoặc `get` khi có API phù hợp:** Thay `if (!map.containsKey(k)) map.put(k, defaultVal)` bằng `map.putIfAbsent` hoặc `computeIfAbsent`, đặc biệt khi viết code đồng thời hoặc xử lý dữ liệu lồng nhau.
 
-#### 🔥 Deep Dive: `Set<K> keySet()`
-- **Signature:** `Set<K> keySet()`
-- **Purpose:** Bóc toàn bộ KEY ra thành một cái rổ (Set độc nhất).
-- **Return Value:** Trả về một Tập Hợp các Key.
-- **Time Complexity:** O(1) để gọi hàm (Vì trả về con trỏ View ngầm). Nhưng O(N) khi quét Set đó.
-- **Java Code Example:**
+---
+
+## 6. Câu hỏi phỏng vấn (Interview Questions)
+
+### Câu hỏi 1: Vì sao `java.util.Map` không kế thừa `java.util.Collection`?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về thiết kế hướng đối tượng và sự khác biệt bản chất giữa tập hợp đơn trị và cấu trúc ánh xạ cặp khóa-giá trị.
+- **Giải thích / Trả lời:** `Collection<E>` mô hình hóa một nhóm phần tử đơn lẻ với các hợp đồng như `add(E)`, `contains(Object)`, `iterator()` trả về từng `E`. Ngược lại, `Map<K, V>` mô hình hóa quan hệ hàm hai thành phần `(Key -> Value)` với tính duy nhất nằm ở Key nhưng giá trị gắn kèm là Value. Nếu `Map` kế thừa `Collection`, câu hỏi "`add(x)` nhận vào kiểu gì, `contains(x)` kiểm tra key hay entry, `iterator()` duyệt qua gì?" sẽ trở nên mơ hồ và phá vỡ nguyên lý thay thế Liskov. Thay vào đó, `Map` tách ba góc nhìn tương thích `Collection` qua `keySet()`, `values()`, và `entrySet()`.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời máy móc "vì `Map` là root interface riêng" mà không giải thích được xung đột hợp đồng phương thức (`add`, `contains`, `size`, kiểu dữ liệu).
+- **Điểm cộng:** Chỉ ra thêm `SequencedMap` trong Java 21 LTS (JEP 431) cũng song song với `SequencedCollection` mà vẫn giữ kiến trúc tách biệt hai nhánh này.
+
+### Câu hỏi 2: Tại sao `String` và `Integer` thường được chọn làm key của `Map` tốt hơn các đối tượng mutable?
+- **Mục đích của câu hỏi:** Đánh giá sự nắm vững hợp đồng `equals()`/`hashCode()` và tác động hiệu năng băm trong thực tế.
+- **Giải thích / Trả lời:**
+  1. **Tính bất biến (Immutability):** Sau khi đã chèn vào `HashMap`, giá trị băm và trạng thái bình đẳng của `String`/`Integer` không bao giờ đổi, bảo toàn đúng vị trí bucket ban đầu.
+  2. **Chuẩn mực `equals`/`hashCode`:** Chúng cài đặt đúng hợp đồng chuẩn trong JDK.
+  3. **Tối ưu bộ nhớ đệm `hash`:** Riêng `String` cache giá trị `hash` sau lần tính đầu tiên, nên những lần tra cứu lặp lại đạt $O(1)$ không cần duyệt lại toàn bộ mảng ký tự.
+- **Sai lầm hay gặp (Điểm trừ):** Chỉ nói "vì `String` nhanh" mà quên lý do cốt lõi là tính bất biến tránh thất lạc bucket sau khi chèn.
+- **Điểm cộng:** Đề cập đến việc các `record` trong Java 16+ giúp tạo composite key bất biến kèm sẵn `equals()`/`hashCode()` chuẩn mà không phải tự viết boilerplate.
+
+### Câu hỏi 3: Vì sao duyệt `Map` bằng `entrySet()` thường hiệu quả hơn `keySet()` kết hợp `map.get(key)`?
+- **Mục đích của câu hỏi:** Kiểm tra nhận thức về chi phí thuật toán bên trong vòng lặp khi thao tác với cấu trúc `Map`.
+- **Giải thích / Trả lời:** Khi duyệt qua `keySet()` rồi gọi `map.get(key)` ở mỗi bước:
+  - Với `HashMap`: bước lặp đầu đã có sẵn node `Entry` bên trong iterator, nhưng `map.get(key)` lại phải tính lại `hash(key)`, tìm bucket, và so sánh `equals` lần thứ hai.
+  - Với `TreeMap`: `keySet()` tốn $O(N)$ để duyệt cây, nhưng mỗi lần gọi `get(key)` lại phải tìm kiếm lại từ gốc mất $O(\log N)$, đẩy tổng độ phức tạp từ $O(N)$ lên $O(N \log N)$.
+  Duyệt qua `entrySet()` truy cập trực tiếp cả `key` và `value` từ cùng một node đã đứng sẵn, chỉ mất $O(N)$ một lần duyệt.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ hai cách hoàn toàn tương đương về độ phức tạp trên mọi `Map`, bỏ qua trường hợp `TreeMap` bị nâng từ $O(N)$ lên $O(N \log N)$.
+- **Điểm cộng:** Nêu luôn tình huống ngoại lệ khi chỉ cần duy nhất danh sách key mà không đụng đến value thì dùng `keySet()`, hoặc nếu dùng `forEach((k, v) -> ...)` cũng tránh được cấp phát thao tác lookup thừa.
+
+### Câu hỏi 4: Viết đoạn logic đếm tần suất từ trong danh sách bằng `Map` sao cho tối ưu và giải thích vì sao nên dùng `merge()` thay cho `containsKey()`?
+- **Mục đích của câu hỏi:** Kiểm tra khả năng áp dụng các phương thức hàm hóa JDK 8+ và giảm số lần tra cứu bucket.
+- **Giải thích / Trả lời:**
   ```java
-  for(String key : map.keySet()) { ... }
-  ```
-
-#### 🔥 Deep Dive: `Collection<V> values()`
-- **Signature:** `Collection<V> values()`
-- **Purpose:** Bóc toàn bộ VALUE (Cho phép trùng lặp) thành một Mảng lộn xộn.
-- **Return Value:** Một cấu trúc Collection. Đừng dùng Set vì Value bị lặp.
-
-#### 🔥 Deep Dive: `Set<Map.Entry<K, V>> entrySet()`
-- **Signature:** `Set<Map.Entry<K, V>> entrySet()`
-- **Purpose:** CAO CẤP NHẤT. Gom cả Khóa lẫn Giá Trị gộp thành 1 cặp (Entry).
-- **Time Complexity:** O(N) quét là tối ưu nhất.
-- **Java Code Example:**
-  ```java
-  // TỐT NHẤT: Bốc 1 nhát ăn cả 2 thông tin (Không bị gọi hàm Hash dư thừa)
-  for(Map.Entry<String, Integer> entry : map.entrySet()) {
-      System.out.println(entry.getKey() + ":" + entry.getValue());
+  Map<String, Integer> freq = new HashMap<>();
+  for (String word : words) {
+      freq.merge(word, 1, Integer::sum);
   }
   ```
+  Cách cũ dùng `if (freq.containsKey(w)) freq.put(w, freq.get(w) + 1)` thực hiện tới 3 lần định vị key (`containsKey`, `get`, `put`) và không an toàn nếu chuyển sang `ConcurrentHashMap` (race condition read-modify-write). `merge(word, 1, Integer::sum)` chỉ tìm bucket một lần duy nhất: nếu key chưa có hoặc đang map tới `null`, nó gán `1`; nếu đã có giá trị cũ `oldVal`, nó tính `Integer.sum(oldVal, 1)` và cập nhật tại chỗ.
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `getOrDefault(w, 0) + 1` kết hợp `put` và lầm tưởng nó nguyên tử (atomic) trên `ConcurrentHashMap`.
+- **Điểm cộng:** Giải thích đúng ngữ nghĩa đặc biệt của `merge`: nếu hàm remapping trả về `null`, `merge()` sẽ **xóa bỏ** key khỏi `Map`.
+
+### Câu hỏi 5: Giá trị trả về `null` từ `map.put(k, v)` có chắc chắn nghĩa là key `k` trước đó chưa tồn tại trong `Map` không?
+- **Mục đích của câu hỏi:** Kiểm tra sự nắm chắc các trường hợp biên (edge cases) của hợp đồng `Map` với giá trị `null`.
+- **Giải thích / Trả lời:** Không chắc chắn với các `Map` cho phép value `null` như `HashMap` hoặc `LinkedHashMap`. Giá trị trả về `null` của `put(k, v)` xảy ra trong hai tình huống:
+  1. Khóa `k` chưa từng có trong `Map`.
+  2. Khóa `k` đã tồn tại từ trước và giá trị gắn với nó lúc đó chính là `null`.
+  Muốn phân biệt hai trường hợp này khi cần, phải kiểm tra `containsKey(k)` trước khi `put`. Ngược lại, trên `ConcurrentHashMap` hoặc `Map.of(...)`, vì giá trị `null` bị cấm tuyệt đối nên `put` trả về `null` chắc chắn đồng nghĩa key chưa tồn tại.
+- **Sai lầm hay gặp (Điểm trừ):** Khẳng định `put` trả về `null` luôn đồng nghĩa với lần chèn mới đầu tiên.
+- **Điểm cộng:** Liên hệ ngay tới sự khác biệt thiết kế của `ConcurrentHashMap` (cấm `null` để tránh nhập nhằng `get(k) == null` trong môi trường đa luồng, nơi giữa `containsKey` và `get` có thể đã xảy ra thay đổi trạng thái).
 
 ---
 
-### 4.3. Nhóm Hàm Hiện Đại Bọc Giáp (JDK 8+ API)
+## 7. Bài tập thực hành (Exercises)
 
-Lập trình viên thường khổ sở với cục `NullPointerException`. JDK 8 cho ra mắt bộ API tuyệt tác giúp chặn đứng mọi bug Null và Rỗng.
-
-#### 🔥 Deep Dive: `V getOrDefault(Object key, V defaultValue)`
-- **Signature:** `V getOrDefault(Object key, V defaultValue)`
-- **Purpose:** Tìm Key, nếu không ra, nhả luôn kết quả Mặc Định an toàn thay vì nhả `null`.
-- **Return Value:** `Value` nếu có. `defaultValue` nếu không có.
-- **Time Complexity:** O(1).
-- **Java Code Example:**
-  ```java
-  // Tìm điểm của Tân, nếu Tân không tồn tại, cho luôn 0 điểm thay vì ném Null
-  int diem = map.getOrDefault("Tân", 0); 
-  ```
-
-#### 🔥 Deep Dive: `V putIfAbsent(K key, V value)`
-- **Signature:** `V putIfAbsent(K key, V value)`
-- **Purpose:** Chỉ nhét vào NẾU NHƯ CHỖ ĐÓ CHƯA CÓ AI (Hoặc có mà đang NULL).
-- **Return Value:** Value cũ nếu Đã có. `null` nếu nhét thành công.
-- **Execution Flow:** Giải phóng lập trình viên khỏi cụm code lằng nhằng `if (!map.containsKey(k)) map.put(k, v)`. Vừa tiết kiệm 1 lần CPU băm Hash, vừa chống Deadlock đa luồng.
-- **Java Code Example:**
-  ```java
-  map.putIfAbsent("A", 100);
-  ```
-
-#### 🔥 Deep Dive: `V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction)`
-- **Signature:** `V computeIfAbsent(...)`
-- **Purpose:** Đỉnh cao của Caching (Lazy Load). Chỉ tính toán và Nhét vào nếu Key chưa tồn tại.
-- **Parameters:** `key`, và 1 hàm Lambda `Function` có chi phí xử lý cực kỳ Đắt Đỏ.
-- **Execution Flow:** Nó tra Key. Nếu Key CÓ SẴN ➔ Nó chộp Value trả về luôn (Không thèm chạy Hàm Lambda). Nếu Key KHÔNG CÓ ➔ Nó mới Kích Hoạt chạy Hàm Lambda Tính Toán ➔ Ra kết quả ➔ Tự động Nhét Cặp đó vào Map ➔ Trả về luôn. Tuyệt hảo!
-- **Java Code Example:**
-  ```java
-  // Lần 1: Gọi DB tốn 5s. Lần 2: Lấy thẳng từ Cache tốn 0s.
-  String data = cache.computeIfAbsent("US_Users", k -> callDatabaseTốn5Giây(k));
-  ```
-
-#### 🔥 Deep Dive: `V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> remappingFunction)`
-- **Signature:** `V merge(...)`
-- **Purpose:** Hợp thể hoặc Ghi đè (Dùng làm bộ Đếm Cực Mạnh).
-- **Parameters:** `key`, `value` mới, hàm `BiFunction` kết hợp (Value cũ, Value mới).
-- **Execution Flow:** Nếu Key ko có ➔ Nhét Value mới. Nếu Key đã có ➔ Đưa 2 Value cho hàm Lambda Xử lý ra KẾT QUẢ GỘP chung ➔ Đè xuống Map.
-- **Java Code Example:**
-  ```java
-  // Đếm số lần xuất hiện của chữ "Apple" cực kỳ nghệ thuật
-  map.merge("Apple", 1, Integer::sum); 
-  ```
+1. **Bộ đếm và xếp hạng từ khóa (Java 8+ Streams & `Map`):** Đọc một danh sách chuỗi văn bản, chuẩn hóa chữ thường, đếm tần suất bằng `Map.merge`, và in ra Top 5 từ xuất hiện nhiều nhất (nếu cùng tần suất thì sắp theo bảng chữ cái).
+2. **Xây dựng bộ nhớ đệm nhóm dữ liệu lồng nhau:** Dùng `Map<String, Map<String, List<Order>>>` để gom danh sách đơn hàng theo `region` rồi theo `category` bằng `computeIfAbsent`, không viết câu lệnh `if (map.get(...) == null)` thủ công.
+3. **Thí nghiệm bẫy Key mutable:** Tạo lớp `MutableKey` có trường `id` không `final`, đưa vào `HashMap`, thay đổi `id` rồi quan sát kết quả gọi `map.get(key)`, `map.containsKey(key)` và duyệt qua `map.entrySet()`. Sửa lại bằng Java `record` bất biến để khắc phục triệt để.
 
 ---
 
-## 5. Internal Mechanism Rules (Quy Định Kế Thừa Giao Diện)
+## Tài liệu tham khảo
 
-Khác biệt chí mạng: 
-Giao diện `Map.Entry<K, V>` là một Interface Cấp Con lồng bên trong Giao diện `Map`.
-Bất kỳ Class nào chế tạo Map đều phải cắt nghĩa lại 2 thứ:
-1. Cách tổ chức mảng băm (Hoặc Cây).
-2. Tự định nghĩa một Class nội bộ implement `Map.Entry` (Ví dụ `HashMap.Node`) để chứa Cặp Key/Value. Khối Node này bắt buộc phải che giấu khỏi con mắt người dùng, chỉ lòi ra cặp `getKey()` và `getValue()`.
-
----
-
-## 6. Performance Analysis Rules
-
-`Map` không nói lên Performance. Nó phụ thuộc vào kẻ thực thi:
-
-| Tiêu chí | HashMap | LinkedHashMap | TreeMap |
-|----------|---------|---------------|---------|
-| Truy xuất (get/put)| **O(1) Vô địch**| O(1) (+ overhead xích)| **O(log N)** |
-| Sort (Sắp xếp) | Không | Không (Chỉ giữ thứ tự chèn)| **Sắp tăng dần A-Z**|
-| RAM | Vừa phải | Ngốn nhất | Ngốn nhì |
-
----
-
-## 7. Version Evolution Rules
-- **JDK 1.2:** Giới thiệu cấu trúc Cặp Key-Value. Xóa sổ class cũ rích `Hashtable`.
-- **JDK 1.8:** Cuộc Cách Mạng. Đưa vào Map hàng chục hàm Lambda (`compute`, `merge`, `forEach`, `replaceAll`). Biến Map trở thành cỗ máy lập trình Hướng Hàm (Functional Programming).
-
----
-
-## 8. Interview Questions
-
-**1. [Deep] Tại sao Map lại không kế thừa từ interface Collection?**
-- **Mục đích của câu hỏi:** Trắc nghiệm hiểu biết OOP Design.
-- **Giải thích / Trả lời:** Vì bản chất cấu trúc vật lý của chúng không tương thích. `Collection` định nghĩa mảng một chiều lưu trữ Các Thực Thể Đơn Lẻ (Objects). Hàm `add(E e)` chỉ nhận vào 1 biến. Trong khi đó, `Map` định nghĩa Bảng Ánh Xạ không gian 2 chiều (Key nối sang Value). Hàm cốt lõi của nó là `put(K key, V value)` nhận vào 2 biến riêng biệt. Nếu ép Map kế thừa Collection, code sẽ sinh ra hàng đống hàm không sử dụng được, vi phạm Nguyên lý Phân tách Giao diện (Interface Segregation Principle trong SOLID).
-- **Sai lầm hay gặp (Điểm trừ):** Không biết cách trả lời. Cười.
-
-**2. [System Design] Có nên dùng biến `Integer` làm Key trong Map không? Khác gì với dùng biến `String`?**
-- **Mục đích của câu hỏi:** Nắm vững cấu trúc Băm (Hash Collision).
-- **Giải thích / Trả lời:** Cực kỳ nên dùng `Integer`. Vì hàm `hashCode()` của Integer được thiết kế nhả thẳng ra Chính Con Số Đó (`return value;`). Phép băm này đạt hiệu suất 100% không bao giờ bị Đụng Độ (Collision) nếu bộ nhớ đủ to. (Ví dụ Key 10 luôn ra hash 10). Nếu dùng `String`, thuật toán băm chữ cái sẽ có rủi ro sinh ra cùng 1 số (Ví dụ "Aa" và "BB" băm ra cùng 1 số Hash), làm giảm tốc độ truy xuất trên Mảng lớn.
-
-**3. [Performance] Sự khác biệt về CPU Cycle khi duyệt Map bằng `keySet()` so với duyệt bằng `entrySet()`?**
-- **Mục đích của câu hỏi:** Tối ưu hóa Big O ngầm định.
-- **Giải thích / Trả lời:** Rất nhiều Coder có thói quen tồi:
-  `for(K key : map.keySet()) { V val = map.get(key); }`
-  Cách code này Cực Tệ. Vòng lặp mất O(N). Nhưng bên trong lại gọi thêm `map.get(key)` tốn thêm lệnh Băm Hash, tính toán phép AND bitwise rớt xuống giỏ. 
-  Cách code Chuẩn Vàng:
-  `for(Map.Entry<K,V> entry : map.entrySet()) { entry.getKey(); entry.getValue(); }`
-  Nó nhảy xổ vào Node và tóm gọn cả 2 thuộc tính ra ngay lập tức. Tốc độ cao hơn gấp nhiều lần.
-
-**4. [Troubleshooting] Làm sao để đếm tần suất xuất hiện của các Từ trong một Đoạn Văn bản cực dài bằng Map ngắn gọn nhất?**
-- **Mục đích của câu hỏi:** Năng lực Functional JDK 8.
-- **Giải thích / Trả lời:** Cắt câu thành mảng các Chữ. Sau đó dùng `Map.merge(word, 1, Integer::sum)`. Nếu chữ chưa có, nó khởi tạo bằng 1. Nếu chữ đó lặp lại, nó lấy Value cũ đem Cộng (`sum`) với Value mới (1) thành 2. Tốc độ siêu việt, bỏ qua vô số lệnh `if else` dài dòng của Java 7.
-
-**5. [Basic] Hàm `put` trả về kiểu dữ liệu gì? Nếu tôi `put("A", 10)`, hàm trả về cái gì?**
-- **Mục đích của câu hỏi:** Nắm vững API Return Type.
-- **Giải thích / Trả lời:** Trả về đối tượng `Value` (Tức là `Integer`). Do "A" chưa tồn tại, nó cắm cờ thành công và ném ra kết quả là **`null`** (Vạch trần việc không có kẻ nào bị đè). Nếu sau đó nhét tiếp `put("A", 20)`, nó sẽ trả về số 10.
-
-## 9. Exercises
-
-- **Basic:** Tạo `Map<String, String>`. Thử 3 cách Duyệt map vòng lặp: Dùng `keySet()`, dùng `entrySet()`, và cách 3 dùng JDK 8 `map.forEach((k, v) -> in ra)`. Cảm nhận sự thanh thoát của JDK 8.
-- **Implementation:** Viết hàm Lưu Cache Tính Toán Fibonacci. Map<Integer, Long> cache. Gọi hàm `computeIfAbsent(n, key -> TinhFiboN(key))`. Chạy test số 50 hai lần, lần 1 tốn thời gian, lần 2 nhả kết quả ngay chớp mắt.
-- **Refactoring:** Chuyển khối code lằng nhằng sau đây thành JDK 8:
-  ```java
-  if (!map.containsKey("Gold")) { map.put("Gold", 50); }
-  // Refactor thành:
-  map.putIfAbsent("Gold", 50);
-  ```
-
-## 10. References & Cross References
-- **See Also:** [71-HashMap.md](71-HashMap.md), [73-TreeMap.md](73-TreeMap.md), [75-ConcurrentHashMap.md](75-ConcurrentHashMap.md).
-- **Prerequisites:** [56-Collection.md](56-Collection.md).
-- **Official Documentation:** [Map Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/Map.html).
+- [Oracle JDK 21 Documentation: Interface Map<K,V>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html)
+- [Oracle JDK 21 Documentation: Interface Map.Entry<K,V>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.Entry.html)
+- [Oracle JDK 21 Documentation: Interface SequencedMap<K,V>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/SequencedMap.html)
+- Xem thêm: [Collection Interface](56-Collection.md), [HashMap](71-HashMap.md), [TreeMap](73-TreeMap.md), [ConcurrentHashMap](75-ConcurrentHashMap.md), [Comparator](88-Comparator.md)

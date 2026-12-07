@@ -112,5 +112,5 @@ Từ Java 10+, JIT compiler (C2) đã thông minh hơn với tính năng **Loop 
 ---
 
 ## 7. References & Cross References
-- **See Also**: [224-Garbage-Collection-Overview.md](224-Garbage-Collection-Overview.md), [179-Intrinsic-Locks.md](179-Intrinsic-Locks.md) (Biased Locking), [215-JIT-Compiler.md](215-JIT-Compiler.md)
+- **See Also**: [224-Garbage-Collection-Overview.md](224-Garbage-Collection-Overview.md), [179-Intrinsic-Locks.md](../10-Concurrency-Multithreading/179-Intrinsic-Locks.md) (Biased Locking), [215-JIT-Compiler.md](215-JIT-Compiler.md)
 - **Concept**: Loop Strip Mining, JNI Boundaries, Page Fault Polling.

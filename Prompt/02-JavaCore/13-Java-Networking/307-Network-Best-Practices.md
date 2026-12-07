@@ -92,5 +92,5 @@ Lỗi này thường văng ra ở lớp `ServerSocket`. Nó có nghĩa là bạn
 ---
 
 ## 7. References & Cross References
-- **See Also**: [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md) (Connection Pooling), [301-Java-11-HttpClient.md](301-Java-11-HttpClient.md)
+- **See Also**: [175-ThreadPoolExecutor.md](../10-Concurrency-Multithreading/175-ThreadPoolExecutor.md) (Connection Pooling), [301-Java-11-HttpClient.md](301-Java-11-HttpClient.md)
 - **Concept**: Circuit Breaker Pattern (Resilience4j), Backpressure, Fast-Fail.

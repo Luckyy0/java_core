@@ -72,5 +72,5 @@ Với JPMS, mỗi Module có một danh tính duy nhất (Tên Module). Nếu 2 
 ---
 
 ## 5. References & Cross References
-- **See Also**: [383-module-info.md](383-module-info.md), [336-Custom-ClassLoader.md](336-Custom-ClassLoader.md).
+- **See Also**: [383-module-info.md](383-module-info.md), [160-ClassLoader-Advanced.md](../09-Reflection-and-Dynamic/160-ClassLoader-Advanced.md).
 - **Concept**: JPMS, Project Jigsaw, Classpath Hell, Strong Encapsulation, jlink.

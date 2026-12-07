@@ -236,4 +236,4 @@ Muốn in ra thứ tự Sorted, bạn PHẢI bọc vòng lặp `while(!pq.isEmpt
 ## 11. References & Cross References
 - **See Also:** [64-ArrayDeque.md](64-ArrayDeque.md), [69-TreeSet.md](69-TreeSet.md).
 - **Prerequisites:** [62-Queue.md](62-Queue.md), [88-Comparator.md](88-Comparator.md).
-- **Official Documentation:** [PriorityQueue Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/PriorityQueue.html).
+- **Official Documentation:** [PriorityQueue Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/PriorityQueue.html).

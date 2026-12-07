@@ -103,4 +103,4 @@ Tại sao? Vì kiểu `char` trong Java là số nguyên Không Dấu 16-bit. S�
 ## 9. References & Cross References
 - **See Also:** [127-Writer.md](127-Writer.md), [128-Buffered-Streams.md](128-Buffered-Streams.md).
 - **Prerequisites:** [124-InputStream.md](124-InputStream.md), [143-Character-Encoding.md](143-Character-Encoding.md).
-- **Official Documentation:** [Class Reader (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/io/Reader.html).
+- **Official Documentation:** [Class Reader (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Reader.html).

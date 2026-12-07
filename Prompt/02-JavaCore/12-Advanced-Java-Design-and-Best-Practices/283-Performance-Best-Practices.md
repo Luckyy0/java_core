@@ -109,5 +109,5 @@ Nó bị chê trách vì 90% thời gian chạy của phần mềm chỉ nằm �
 ---
 
 ## 7. References & Cross References
-- **See Also**: [131-ArrayList-vs-LinkedList.md](131-ArrayList-vs-LinkedList.md), [135-String-Pool.md](135-String-Pool.md)
+- **See Also**: [131-ArrayList-vs-LinkedList.md](../05-Collections-Framework/58-ArrayList.md), [135-String-Pool.md](../02-Java-Language/18-Strings.md)
 - **Tools**: JFR, VisualVM, JProfiler (Bài 249, 252).

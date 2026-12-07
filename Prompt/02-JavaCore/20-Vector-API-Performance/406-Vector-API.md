@@ -108,5 +108,5 @@ Project Panama tạo ra Vector API không phải để thay thế Auto-Vectoriza
 ---
 
 ## 6. References & Cross References
-- **See Also**: [405-SIMD.md](405-SIMD.md), [345-JIT-Compiler.md](345-JIT-Compiler.md).
+- **See Also**: [405-SIMD.md](405-SIMD.md), [215-JIT-Compiler.md](../11-JVM-Internals-and-Performance/215-JIT-Compiler.md).
 - **Concept**: Vector API, IntVector, VectorSpecies, Masking, Explicit SIMD.

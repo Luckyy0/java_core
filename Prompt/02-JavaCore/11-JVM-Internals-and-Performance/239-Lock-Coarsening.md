@@ -93,4 +93,4 @@ for (int i = 0; i < 1000; i++) {
 ---
 
 ## 6. References & Cross References
-- **See Also**: [238-Lock-Elimination.md](238-Lock-Elimination.md), [178-Synchronization.md](178-Synchronization.md), [240-Inlining.md](240-Inlining.md)
+- **See Also**: [238-Lock-Elimination.md](238-Lock-Elimination.md), [178-Synchronization.md](../10-Concurrency-Multithreading/178-Synchronization.md), [240-Inlining.md](240-Inlining.md)

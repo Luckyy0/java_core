@@ -135,4 +135,4 @@ Khi client gọi `hamA()`, họ đang gọi thông qua đối tượng proxy, do
 ## 9. References & Cross References
 - **See Also:** [157-InvocationHandler.md](157-InvocationHandler.md).
 - **Prerequisites:** Nắm vững kiến thức về Reflection thông qua [149-Method-API.md](149-Method-API.md).
-- **Official Documentation:** [Dynamic Proxy Classes (Oracle)](https://docs.oracle.com/javase/8/docs/technotes/guides/reflection/proxy.html).
+- **Official Documentation:** [Dynamic Proxy Classes (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Proxy.html).

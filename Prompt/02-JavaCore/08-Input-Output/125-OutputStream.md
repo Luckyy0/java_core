@@ -115,4 +115,4 @@ Trước Java 7, bọc `try-catch` bên trong `finally` là địa ngục. Nếu
 ## 8. References & Cross References
 - **See Also:** [124-InputStream.md](124-InputStream.md), [128-Buffered-Streams.md](128-Buffered-Streams.md).
 - **Prerequisites:** [122-IO-Overview.md](122-IO-Overview.md).
-- **Official Documentation:** [Class OutputStream (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/io/OutputStream.html).
+- **Official Documentation:** [Class OutputStream (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/OutputStream.html).

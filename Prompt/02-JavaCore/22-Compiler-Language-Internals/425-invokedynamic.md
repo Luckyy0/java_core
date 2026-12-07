@@ -90,5 +90,5 @@ Nhờ đó, dù là "Động" (Dynamic), nhưng hiệu năng của INDY nhanh t�
 ---
 
 ## 6. References & Cross References
-- **See Also**: [343-JVM-Architecture.md](343-JVM-Architecture.md), [426-MethodHandles.md](426-MethodHandles.md).
+- **See Also**: [209-JVM-Overview.md](../11-JVM-Internals-and-Performance/209-JVM-Overview.md), [426-MethodHandles.md](426-MethodHandles.md).
 - **Concept**: invokedynamic (INDY), Bootstrap Method (BSM), CallSite, MethodHandle, Dynamic Languages, JVM Byte-code.

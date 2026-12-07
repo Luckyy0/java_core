@@ -3,141 +3,152 @@ Difficulty: Advanced
 Prerequisites:
   - 92-Generics
   - 98-PECS
-Estimated Reading Time: 45 min
+Estimated Reading Time: 40 min
 Estimated Practice Time: 30 min
-Interview Frequency: High
-Production Importance: Extreme (Bộ quy tắc Sống còn khi code Production)
+Interview Frequency: High (Đánh giá tư duy Clean Code & API Design theo Effective Java)
+Production Importance: Extreme (Bộ quy tắc thực chiến khi sử dụng Generics trong Production)
 Java Version:
-  - Java 5+
+  - Java 5+ đến Java 21–25 LTS
 ```
 
-# 104 - Thực Hành Tốt Nhất Về Generics (Best Practices) (Bản Bách Khoa Toàn Thư)
+# 104 - Thực hành tốt nhất về Generics (Best Practices) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Generics là con dao hai lưỡi. Nếu dùng đúng, mã nguồn của bạn sẽ trở thành một pháo đài bất khả xâm phạm. Nếu lạm dụng, code của bạn sẽ biến thành một mớ hỗn độn của các ký hiệu `?`, `T`, `@SuppressWarnings` và những lỗi Runtime khó hiểu.
-Bài học cuối cùng trong Module Generics này sẽ đúc kết lại toàn bộ tinh hoa của cuốn sách **"Effective Java"** (của Joshua Bloch) về Generics. 
-Kết thúc bài này, bạn sẽ trang bị cho mình 6 Nguyên Tắc Vàng (Golden Rules) để tự tin viết mã chuẩn Senior, tối ưu hóa sự an toàn (Type Safety) và sự linh hoạt (Flexibility) cho dự án.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Rule 1: Tuyệt đối không dùng Kiểu Thô (Never use Raw Types)
+Generics giúp mã nguồn Java đạt độ an toàn kiểu cao lúc biên dịch, nhưng nếu sử dụng thiếu kỷ luật (như dùng Raw Type, trộn mảng với Generics, đặt `@SuppressWarnings` quá rộng, hoặc dùng `var` sai cách với `<>`), hệ thống vẫn phát sinh `ClassCastException` khó lường hoặc khiến API cứng nhắc khó mở rộng.
 
-**Luật:** Không bao giờ khai báo biến là `List`, `Set`, `Map` trần trụi.
-**Lý do:** Dùng Raw Type nghĩa là bạn TỪ BỎ hoàn toàn tấm khiên bảo vệ của Trình biên dịch (Compiler). Bạn để ngỏ cửa cho Heap Pollution và `ClassCastException` xâm nhập.
+Bài tổng kết này hệ thống hóa các nguyên tắc cốt lõi từ *Effective Java (Chương 5)* kết hợp với các thực hành hiện đại của Java 10–25 LTS, giúp bạn viết mã an toàn kiểu, sạch và dễ bảo trì.
 
-- ❌ **Sai:** `List names = new ArrayList();`
-- ✅ **Đúng:** `List<String> names = new ArrayList<>();`
-- 💡 **Nếu không biết kiểu:** Dùng `List<?>`. Nó an toàn vì Compiler sẽ khóa quyền `add()`, không cho bạn nhét rác vào.
+---
 
-## 3. Rule 2: Tiêu diệt mọi Cảnh Báo "Unchecked" (Eliminate unchecked warnings)
+## 2. Rule 1: Tuyệt đối không dùng Raw Types trong code mới
 
-**Luật:** Bằng mọi giá phải xóa sạch (fix) các vạch màu vàng mà IDE (Trình biên dịch) quăng ra. Nếu bạn chứng minh được code an toàn 100%, hãy dùng `@SuppressWarnings("unchecked")` ở PHẠM VI NHỎ NHẤT.
-**Lý do:** Mỗi Warning là một quả bom nổ chậm về Heap Pollution. 
+Không khai báo biến hoặc tham số là `List`, `Set`, `Map` không có tham số kiểu. Dùng Raw Type đồng nghĩa với việc từ bỏ hoàn toàn lớp bảo vệ kiểu tĩnh của trình biên dịch và mở cửa cho Heap Pollution.
 
-- ❌ **Sai:** Gắn bừa `@SuppressWarnings("unchecked")` trên Cả Một Class. Nếu có lỗi thật, nó sẽ bị giấu nhẹm đi.
-- ✅ **Đúng:** Chỉ gắn trên đúng 1 Dòng Khai Báo Biến (Local Variable) sau khi đã thêm comment giải thích.
+- **Sai:** `List names = new ArrayList();`
+- **Đúng:** `List<String> names = new ArrayList<>();`
+- **Khi chưa biết kiểu phần tử:** Dùng Unbounded Wildcard `List<?>` (khóa thao tác ghi không an toàn, chỉ cho phép `add(null)`), **không** dùng raw `List`.
+
+---
+
+## 3. Rule 2: Xử lý triệt để cảnh báo `unchecked` và thu hẹp `@SuppressWarnings`
+
+Mỗi cảnh báo `unchecked cast` / `unchecked assignment` là một nguy cơ tiềm ẩn `ClassCastException` lúc runtime.
+1. Luôn tìm cách tái cấu trúc để loại bỏ hoàn toàn cảnh báo trước tiên (ví dụ dùng `List<T>` thay cho `T[]`, dùng Wildcard Capture Helper, hoặc dùng `Class.cast()`).
+2. Chỉ khi bạn chứng minh được tính an toàn kiểu 100%, mới dùng `@SuppressWarnings("unchecked")` tại **phạm vi hẹp nhất có thể** (trên biến cục bộ hoặc method cực ngắn — **tuyệt đối không gắn lên cả class**), kèm chú thích giải thích vì sao đoạn ép kiểu đó an toàn:
+
 ```java
-// Bắt buộc phải ép kiểu vì đây là Generic Array
-@SuppressWarnings("unchecked") 
+@SuppressWarnings("unchecked")
 T[] result = (T[]) Arrays.copyOf(elements, size, a.getClass());
+// An toàn vì mảng mới có đúng runtime class với tham số mảng đầu vào `a` (kiểu T[])
 ```
 
-## 4. Rule 3: Mảng (Arrays) và Generics Không Cùng Chung Đường
+---
 
-**Luật:** Hãy luôn ưu tiên dùng `List<T>` thay vì `T[]`.
-**Lý do:** Mảng mang tính Bất biến (Reified) và Hiệp biến (Covariant). Generics bị Xóa kiểu (Erasured) và Bất biến (Invariant). Chúng sinh ra để chống lại nhau. Tạo mảng Generics luôn dẫn đến các lỗi kỳ cục và Warning không thể kiểm soát.
+## 4. Rule 3: Ưu tiên `List<T>` thay vì mảng `T[]` (Effective Java Item 28)
 
-- ❌ **Sai:** Cố gắng khởi tạo mảng: `T[] array = (T[]) new Object[10];` (Chứa rủi ro Heap Pollution cao).
-- ✅ **Đúng:** Dùng danh sách: `List<T> list = new ArrayList<>();` (An toàn tuyệt đối, hiệu năng gần như tương đương).
+Mảng và Generics tuân theo hai nguyên lý xung đột nhau:
+- **Mảng (Arrays):** Có tính **hiện thực hóa kiểu ở runtime (Reified)** (nhớ kiểu phần tử lúc chạy và ném `ArrayStoreException` nếu gán sai kiểu) và tính **Hiệp biến (Covariant)** (`String[]` là kiểu con của `Object[]`).
+- **Generics:** Bị **Xóa kiểu (Erased)** ở runtime và mang tính **Bất biến (Invariant)** (`List<String>` không phải kiểu con của `List<Object>`).
 
-## 5. Rule 4: Ưu Tiên Generic Methods Thay Vì Generic Classes
+Vì xung đột này, Java cấm khởi tạo `new List<String>[10]` hay `new T[10]`. Việc ép kiểu `(T[]) new Object[10]` cho API công khai dễ gây `ClassCastException` tại điểm gọi. Do đó, hãy ưu tiên `List<T>` thay cho mảng `T[]` trong thiết kế API (với dữ liệu số nguyên thủy hiệu năng cao thì dùng thẳng `int[]` / `double[]` để tránh boxing).
 
-**Luật:** Nếu một Lớp không cần duy trì Trạng Thái Generic (Generic State), đừng dán `<T>` lên Lớp. Hãy dán nó vào từng Phương thức tĩnh.
-**Lý do:** Giúp việc sử dụng dễ dàng hơn (nhờ Type Inference - Tự động suy luận kiểu). Người gọi không cần phải tạo đối tượng `new Utils<String>()` dài dòng.
+---
 
-- ❌ **Sai:** 
-  ```java
-  class Utils<T> { 
-      public T getFirst(List<T> list) { return list.get(0); } 
-  }
-  // Phải gọi: new Utils<String>().getFirst(list);
-  ```
-- ✅ **Đúng:** 
-  ```java
-  class Utils { 
-      public static <T> T getFirst(List<T> list) { return list.get(0); } 
-  }
-  // Gọi mượt mà: Utils.getFirst(list);
-  ```
+## 5. Rule 4: Tránh bẫy suy luận `var` + Diamond `<>` (Java 10+)
 
-## 6. Rule 5: Luôn Dùng PECS Để Tăng Tính Mềm Dẻo Cho API
+Từ Java 10, dùng `var` với toán tử kim cương `<>` sẽ xóa mất thông tin kiểu đích ở vế trái, khiến trình biên dịch suy luận thành `Object`:
+```java
+// Sai (suy luận thành ArrayList<Object>, mất an toàn kiểu!):
+var items = new ArrayList<>();
+items.add("Java");
+items.add(123); // Biên dịch hợp lệ ngoài ý muốn!
 
-**Luật:** Áp dụng chặt chẽ "Producer Extends, Consumer Super" khi viết Thư viện hoặc API dùng chung.
-**Lý do:** Tối đa hóa khả năng Đa hình. Nếu bạn viết `List<T>`, user chỉ có thể truyền ĐÚNG `T`. Nếu viết `List<? extends T>`, user có thể truyền `T` và TẤT CẢ CON CHÁU của `T`.
+// Đúng: luôn khai báo rõ tham số kiểu ở vế phải khi dùng `var`
+var names = new ArrayList<String>();
+```
 
-- ❌ **Sai:** `public void pushAll(Iterable<E> src)` -> Chỉ nhận đúng mảng E.
-- ✅ **Đúng:** `public void pushAll(Iterable<? extends E> src)` -> Nhận mảng E và mảng Lớp Con. Tuyệt vời!
+---
 
-## 7. Rule 6: Typesafe Heterogeneous Container (Túi Đựng Đa Năng An Toàn)
+## 6. Rule 5: Ưu tiên Generic Methods & PECS — Không trả về Bounded Wildcards
 
-**Luật:** Nếu bạn cần một cấu trúc Map có thể chứa nhiều loại giá trị khác nhau (Heterogeneous), nhưng vẫn muốn An Toàn Kiểu (Typesafe), hãy biến KHÓA (Key) thành Generic thay vì Giá Trị (Value).
-**Lý do:** `Map<String, Object>` cho phép nhét mọi thứ vào Value, nhưng khi lấy ra phải Ép Kiểu (Mất an toàn). Mẫu thiết kế dưới đây giải quyết triệt để.
+- **Ưu tiên Generic Methods (Item 30):** Với các hàm tiện ích không giữ trạng thái (stateless), đặt `<T>` lên static method thay vì biến cả class thành generic (xem Bài 94).
+- **Áp dụng PECS cho tham số đầu vào (Item 31):** *Producer Extends (`? extends T`), Consumer Super (`? super T`)* để tối đa hóa khả năng tái sử dụng API (xem Bài 98).
+- **Không dùng bounded wildcard làm kiểu trả về:** Tránh trả về `List<? extends Number>` vì buộc mọi bên gọi phải xử lý wildcard khó chịu — hãy trả về `List<Number>` hoặc `List<T>` cụ thể.
+
+---
+
+## 7. Rule 6: Typesafe Heterogeneous Container & Generic Records / Sealed ADTs
+
+### 7.1. Typesafe Heterogeneous Container (Item 33)
+Khi cần một container lưu nhiều kiểu giá trị khác nhau (như Spring Bean registry hoặc Context attributes) nhưng vẫn giữ an toàn kiểu lúc đọc ra, hãy tham số hóa **Key (`Class<T>`)** thay vì Value:
 
 ```java
-// MẪU THIẾT KẾ KINH ĐIỂN CỦA SPRING BÊN DƯỚI LỚP VỎ
 public class Favorites {
-    // Key là Type Token (Class<?>). Value là Object trần.
-    private Map<Class<?>, Object> favorites = new HashMap<>();
+    private final Map<Class<?>, Object> favorites = new HashMap<>();
 
-    // Cài vào: Khóa <T> đồng bộ với Giá Trị <T>
     public <T> void putFavorite(Class<T> type, T instance) {
-        // Dùng cast để khóa an toàn tuyệt đối
         favorites.put(Objects.requireNonNull(type), type.cast(instance));
     }
 
-    // Lấy ra: Trả về đúng kiểu T mà không cần người dùng tự Ép kiểu
     public <T> T getFavorite(Class<T> type) {
         return type.cast(favorites.get(type));
     }
 }
-
-// CÁCH SỬ DỤNG:
-Favorites f = new Favorites();
-f.putFavorite(String.class, "Java");
-f.putFavorite(Integer.class, 100);
-
-// Không cần ép kiểu!
-String s = f.getFavorite(String.class);
-Integer i = f.getFavorite(Integer.class);
 ```
+*(Lưu ý hạn chế: `Favorites` chỉ dùng được với kiểu reifiable như `String.class`, không phân biệt được `List<String>` và `List<Integer>` trừ khi dùng Super Type Token ở Bài 103).*
+
+### 7.2. Generic Records & Sealed Interfaces (Java 16–21 LTS)
+Thay vì trả về `Map<String, Object>` thiếu kiểm soát kiểu cho kết quả API nội bộ, hãy tận dụng **`record Result<T>(...)`** hoặc **`sealed interface Outcome<T>`** kết hợp Pattern Matching để đạt an toàn kiểu tuyệt đối và biểu đạt rõ ràng hợp đồng dữ liệu.
+
+---
 
 ## 8. Interview Questions
 
-**1. [Kiến Trúc] Trong cuốn Effective Java, Joshua Bloch khuyên "Prefer lists to arrays". Tại sao?**
-- **Mục đích:** Kiểm tra hiểu biết cốt lõi về cấu trúc dữ liệu.
-- **Giải thích / Trả lời:** Mảng (Array) có tính Covariant (Hiệp biến - Mảng String là mảng con của mảng Object) và tính Reified (Kiểm tra kiểu lúc Runtime). Do đó bạn ném số vào mảng chữ, nó sẽ nổ `ArrayStoreException`. Generics có tính Invariant (Bất biến) và tính Erasured (Xóa kiểu lúc Compile-time). Nếu kết hợp mảng với Generics, lỗ hổng Type Erasure sẽ phá vỡ sự bảo vệ của mảng, sinh ra ClassCastException bí ẩn (Heap pollution). Dùng List bắt lỗi lúc Compile an toàn hơn rất nhiều.
+**1. [Architecture] Tại sao Joshua Bloch khuyên "Prefer lists to arrays" (Effective Java Item 28)?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết sâu về xung đột Covariant/Reified của mảng vs Invariant/Erased của Generics.
+- **Giải thích / Trả lời:** Mảng là **Covariant và Reified** (kiểm tra sai kiểu bằng `ArrayStoreException` lúc runtime), còn Generics là **Invariant và Erased** (phát hiện sai kiểu ngay lúc compile). Kết hợp mảng với Generics rất dễ dẫn tới lỗi ép kiểu `ClassCastException` ngầm hoặc phải dùng `@SuppressWarnings("unchecked")`, trong khi `List<T>` kiểm soát lỗi ngay tại thời điểm biên dịch và an toàn hơn hẳn.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời sai rằng "Mảng là bất biến (Invariant)" hoặc chỉ nêu lý do "List tự co giãn kích thước tiện hơn mảng".
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra ngoại lệ hợp lý khi vẫn nên ưu tiên mảng: các bài toán tính toán hiệu năng cực cao trên kiểu nguyên thủy (`double[]`, `int[]`, `byte[]`) để tránh boxing/pointer chasing của `List<Integer>`.
 
-**2. [Code Quality] Đánh giá đoạn code sau: `@SuppressWarnings("unchecked") public void doWork() { ... }` (Hàm có 1000 dòng code).**
-- **Mục đích:** Kỹ năng Clean Code.
-- **Giải thích / Trả lời:** Rất tồi tệ (Anti-pattern). Chú thích `SuppressWarnings` nên được đặt ở phạm vi (scope) hẹp nhất có thể, lý tưởng nhất là trên một biến cục bộ (Local variable). Đặt trên toàn bộ hàm 1000 dòng sẽ che khuất mọi cảnh báo thực sự khác (nếu có) phát sinh sau này, khiến hệ thống chôn vùi những lỗi tiềm ẩn.
+**2. [Code Quality] Đánh giá đoạn code sau trong review PR: `@SuppressWarnings("unchecked") public class OrderService { ... }` (class dài 500 dòng).**
+- **Mục đích của câu hỏi:** Kiểm tra kỷ luật kiểm soát cảnh báo trong codebase lớn.
+- **Giải thích / Trả lời:** Đây là một anti-pattern nghiêm trọng. Đặt `@SuppressWarnings("unchecked")` ở cấp độ class hoặc method lớn sẽ che giấu luôn toàn bộ các cảnh báo mới phát sinh ở những đoạn code khác bên trong class đó, làm lọt lỗi Heap Pollution vào production. Luôn cô lập xuống phạm vi hẹp nhất (thường là một khai báo biến cục bộ) kèm comment giải thích lý do an toàn.
+- **Sai lầm hay gặp (Điểm trừ):** Coi `@SuppressWarnings("unchecked")` chỉ là chú thích trang trí vô hại để IDE bớt gạch vàng.
+- **Điểm cộng (Bonus / How to impress):** Khuyến nghị cấu hình compiler `-Xlint:unchecked -Werror` trong build CI và sử dụng `Class.cast()` / `Collections.checkedList()` để chứng minh an toàn runtime khi tương tác với API thô.
 
-**3. [Thực Chiến] Kỹ thuật "Typesafe Heterogeneous Container" hoạt động dựa trên nguyên lý nào?**
-- **Mục đích:** Design Pattern nâng cao.
-- **Giải thích / Trả lời:** Nó hoạt động bằng cách sử dụng `Class<T>` làm Khóa (Key) của một Map. Bản thân lớp `Class` trong Java cũng được Generic hóa. Nhờ đó, khi ta truyền `String.class` (có kiểu `Class<String>`) vào hàm `put`, tham số `<T>` của hàm sẽ bị khóa thành `String`. Sau đó, ta dùng hàm `Class.cast(Object)` để ép kiểu động một cách an toàn lúc Runtime trước khi trả về cho người dùng.
+**3. [Design Pattern] Pattern Typesafe Heterogeneous Container (`Favorites`) hoạt động dựa trên cơ chế nào và có giới hạn gì?**
+- **Mục đích của câu hỏi:** Hiểu ứng dụng nâng cao của `Class<T>` (Type Token).
+- **Giải thích / Trả lời:** Pattern này tận dụng việc lớp `java.lang.Class<T>` bản thân nó đã được generic hóa (`String.class` có kiểu `Class<String>`). Bằng cách dùng `Class<?>` làm key trong `Map<Class<?>, Object>`, tham số `<T>` trong `putFavorite(Class<T>, T)` gắn kết kiểu giữa key và value lúc biên dịch, còn `type.cast(...)` kiểm tra an toàn runtime khi ghi lẫn khi đọc (kể cả trong trường hợp caller dùng raw `Class`). Giới hạn lớn nhất là nó **không hỗ trợ non-reifiable types** như `List<String>` vs `List<Integer>` vì cả hai đều dùng chung `List.class`.
+- **Sai lầm hay gặp (Điểm trừ):** Quên gọi `type.cast(instance)` trong hàm `putFavorite`, khiến một caller dùng raw type `(Class) Integer.class` có thể chèn nhầm `String` vào key `Integer.class` gây hỏng invariant!
+- **Điểm cộng (Bonus / How to impress):** Nêu cách mở rộng để hỗ trợ cả `List<String>` lẫn `List<Integer>` bằng cách dùng `Type` / **Super Type Token** (`TypeReference<T>` — Bài 103) làm key thay cho `Class<?>`.
 
-**4. [Bẫy] Nếu Raw Types là thảm họa, tại sao Java không cấm luôn nó trong các phiên bản mới (như Java 11, 17)?**
-- **Mục đích:** Hiểu triết lý thiết kế ngôn ngữ.
-- **Giải thích / Trả lời:** Khả năng tương thích ngược (Backward Compatibility) là tôn chỉ số 1 của Java. Trọng trách của JDK là đảm bảo những tập đoàn lớn sở hữu hàng triệu dòng code viết từ năm 1999 (trước khi có Generics) vẫn biên dịch và chạy tốt trên Java 21 mà không cần sửa đổi. Cấm Raw Type sẽ giết chết sự tương thích này. Dev phải tự có ý thức không dùng nó trong dự án mới.
+**4. [Language Design] Nếu Raw Types dễ gây Heap Pollution và lỗi runtime, tại sao Java 21 / Java 25 vẫn không xóa bỏ Raw Types?**
+- **Mục đích của câu hỏi:** Hiểu triết lý tiến hóa của ngôn ngữ Java.
+- **Giải thích / Trả lời:** Để duy trì **tương thích ngược (Backward Compatibility)** với hệ sinh thái mã nguồn Java đã viết trước Java 5 (từ 1995–2004). Hàng loạt thư viện và ứng dụng lâu năm vẫn có thể biên dịch và chạy ổn định trên JVM mới mà không buộc phải viết lại đồng loạt. Tuy nhiên, trong mọi dự án hiện đại, các công cụ linter (Sonar, SpotBugs, IntelliJ) đều đánh dấu Raw Type là lỗi thiết kế cần sửa ngay.
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm lẫn Raw Type với `List<?>` (tưởng `List` và `List<?>` là một).
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới **Migration Compatibility**: ngay cả lớp mới cũng không nhất thiết bị từ chối khi gọi từ một caller cũ truyền Raw `List`, dù người viết mới luôn nên dùng Generics chuẩn.
 
-**5. [Khái Niệm] Varargs (`...`) kết hợp với Generics có thực sự đáng sợ không? Có nên cấm dùng?**
-- **Mục đích:** Đánh giá sự linh hoạt.
-- **Giải thích / Trả lời:** Nó nguy hiểm vì gây Heap Pollution, NHƯNG lại cực kỳ hữu ích (Như hàm `Arrays.asList()`). Không nên cấm, mà hãy tuân thủ luật: Chỉ dùng nó nếu hàm của bạn CHỈ ĐỌC từ mảng varargs, không bao giờ để tham chiếu mảng lọt ra ngoài, và không sửa đổi nội dung mảng. Nếu thỏa mãn, hãy tự tin dán `@SafeVarargs`.
+**5. [Modern Java] Liệt kê 2 bẫy thực tế khi dùng Generics cùng `var` (Java 10+) hoặc `@SafeVarargs`?**
+- **Mục đích của câu hỏi:** Đánh giá kinh nghiệm viết code Java hiện đại sạch lỗi.
+- **Giải thích / Trả lời:** Bẫy 1: `var list = new ArrayList<>();` (hoặc `var opt = Optional.empty();`) suy luận thành `ArrayList<Object>` / `Optional<Object>` do thiếu kiểu đích vế trái -> luôn chỉ định `new ArrayList<String>()` hoặc `Optional.<String>empty()`. Bẫy 2: Gắn `@SafeVarargs` lên hàm vẫn để lộ mảng `T[]` ra ngoài (ví dụ `static <T> T[] toArray(T... a) { return a; }`!) — bản thân hàm trả về mảng varargs này là **không an toàn** và sẽ ném `ClassCastException` khi caller gán vào `String[]` nếu gọi gián tiếp qua một generic method khác trả về `Object[]`!
+- **Sai lầm hay gặp (Điểm trừ):** Tin rằng chỉ cần hàm không trực tiếp gán `a[0] = ...` là gắn `@SafeVarargs` luôn an toàn 100%, kể cả khi `return a;` ra ngoài!
+- **Điểm cộng (Bonus / How to impress):** Lấy ví dụ nổi tiếng từ *Effective Java Item 32*: hàm `static <T> T[] pickTwo(T a, T b, T c) { return toArray(a, b); }` với `toArray(T... args) { return args; }` sẽ trả về runtime `Object[]`, khiến `String[] attrs = pickTwo("Good", "Fast", "Cheap");` nổ `ClassCastException` ngay tại điểm nhận!
+
+---
 
 ## 9. Exercises
 
-- **Refactoring 1:** Mở một dự án cũ của bạn (hoặc tạo file mới). Viết một phương thức trả về `List` (Raw type) chứa 2 String. Viết một hàm khác nhận List đó, add số `10` vào, sau đó in ra. Thấy Compiler Warning nhưng vẫn chạy. Sửa lại mã bằng cách đổi sang `List<String>`, thấy Compiler nổ lỗi đỏ chót, từ đó sửa lỗi tận gốc.
-- **Implementation:** Viết lại toàn bộ Lớp `Favorites` ở Mục 7. Chạy thử nghiệm. Thử cố tình nhét `f.putFavorite(String.class, 123)` và xem Compiler IDE báo lỗi thông minh như thế nào.
-- **Refactoring 2:** Tìm hiểu mã nguồn của phương thức `java.util.Collections.emptyList()`. Quan sát cách Oracle sử dụng `@SuppressWarnings("unchecked")` để ép kiểu một hằng số mảng rỗng `EMPTY_LIST` thành một Generic List. Phân tích tại sao hành động ép kiểu này lại AN TOÀN 100% (Gợi ý: Mảng rỗng thì làm gì có dữ liệu mà sợ ô nhiễm).
+- **Refactoring (Raw Type -> Generics):** Viết một hàm legacy trả về Raw `List` chứa chuỗi và gọi thêm số `10` từ bên ngoài để quan sát `ClassCastException`, sau đó chuyển sang `List<String>` để compiler phát hiện lỗi ngay lúc biên dịch.
+- **Implementation (`Favorites` + Type Safety Check):** Cài đặt lớp `Favorites` ở Mục 7, thử gọi thêm tình huống raw `(Class) Integer.class` với chuỗi `"abc"` khi **có** và **không có** `type.cast(instance)` trong `putFavorite` để thấy tác dụng kiểm tra fail-fast.
+- **Modern Java (`var` & `Effective Java Item 32` Lab):**
+  1. Thử nghiệm `var list = new ArrayList<>();` và sửa bằng `var list = new ArrayList<String>();`.
+  2. Tái hiện lỗi `pickTwo` trả về `T[]` từ varargs (`@SafeVarargs` sai quy tắc) để hiểu lý do tại sao không bao giờ được để mảng varargs lọt ra ngoài hàm.
+
+---
 
 ## 10. References & Cross References
-- **See Also:** [102-Heap-Pollution.md](102-Heap-Pollution.md), [98-PECS.md](98-PECS.md).
-- **Prerequisites:** [Toàn bộ Module Generics].
-- **Official Documentation:** "Effective Java" book by Joshua Bloch (Chapter 5: Generics).
+
+- **See Also:** [102-Heap-Pollution.md](102-Heap-Pollution.md), [98-PECS.md](98-PECS.md), [103-Generic-Reflection.md](103-Generic-Reflection.md).
+- **Prerequisites:** Toàn bộ chuyên đề `06-Generics`.
+- **Official Documentation:** *Effective Java (3rd Edition)* — Joshua Bloch, Chapter 5: Generics (Items 26–33).

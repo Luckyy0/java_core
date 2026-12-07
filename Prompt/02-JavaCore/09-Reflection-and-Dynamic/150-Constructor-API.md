@@ -120,5 +120,5 @@ Do đó, best practice khi làm việc với Reflection hoặc các thư viện 
 
 ## 9. References & Cross References
 - **See Also:** [147-Class-API.md](147-Class-API.md), [149-Method-API.md](149-Method-API.md).
-- **Prerequisites:** OOP [37-Constructors.md](../03-OOP/37-Constructors.md) Hiểu rõ quy luật sinh Default Constructor của Java Compiler.
-- **Official Documentation:** [Constructor API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/Constructor.html).
+- **Prerequisites:** OOP [37-Constructors.md](../03-OOP/34-Constructors.md) Hiểu rõ quy luật sinh Default Constructor của Java Compiler.
+- **Official Documentation:** [Constructor API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Constructor.html).

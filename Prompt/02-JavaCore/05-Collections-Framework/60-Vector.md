@@ -182,6 +182,6 @@ public class VectorAlternative {
 - **Debug:** Viết 2 Thread. Thread 1 chạy vòng lặp lùi từ `size-1` về 0 gọi `vector.get(i)`. Thread 2 chạy vòng lặp gọi `vector.clear()`. Bỏ qua khối khóa bên ngoài để xem lỗi `ArrayIndexOutOfBoundsException` bay vào mặt. Khắc phục bằng cách tự lấy lock `synchronized (vector)`.
 
 ## 13. References & Cross References
-- **See Also:** [58-ArrayList.md](58-ArrayList.md), [192-CopyOnWriteArrayList.md](../10-Concurrency-Multithreading/192-CopyOnWriteArrayList.md).
+- **See Also:** [58-ArrayList.md](58-ArrayList.md), [192-CopyOnWriteArrayList.md](78-CopyOnWriteArrayList.md).
 - **Prerequisites:** [57-List.md](57-List.md).
-- **Official Documentation:** [Vector (Oracle Documentation)](https://docs.oracle.com/javase/8/docs/api/java/util/Vector.html).
+- **Official Documentation:** [Vector (Oracle Documentation)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Vector.html).

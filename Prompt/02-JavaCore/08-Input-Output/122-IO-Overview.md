@@ -100,5 +100,5 @@ Nó được quản lý bởi Bộ Sàng Lọc (**Selector**). Một người so
 
 ## 9. References & Cross References
 - **See Also:** [123-File.md](123-File.md), [134-NIO-Overview.md](134-NIO-Overview.md).
-- **Prerequisites:** [53-Try-With-Resources.md](../04-Exceptions/53-Try-With-Resources.md).
+- **Prerequisites:** [53-Try-With-Resources.md](../04-Exceptions/50-Try-With-Resources.md).
 - **Official Documentation:** [Basic I/O (Oracle Tutorials)](https://docs.oracle.com/javase/tutorial/essential/io/index.html).

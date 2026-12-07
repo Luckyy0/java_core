@@ -1,138 +1,152 @@
-```yaml
-Difficulty: Medium
-Prerequisites:
-  - OOP Interfaces
-  - Java Core Data Types
-Estimated Reading Time: 30 min
-Estimated Practice Time: 30 min
-Interview Frequency: High
-Production Importance: High (Bắt buộc phải nhúng vào Entity để dùng được TreeSet / TreeMap)
-Java Version:
-  - 1.2
-```
+# Comparable (`java.lang.Comparable<T>`)
 
-# 89 - Trật Tự Bản Ngã (Comparable Interface) (Bản Bách Khoa Toàn Thư)
-
-## 1. Purpose & Design Motivation
-Khi thiết kế một Ngôn ngữ lập trình, làm sao để chiếc Máy ảo JVM biết được `String "A"` nhỏ hơn `String "B"`? Làm sao biết `Integer 5` nhỏ hơn `Integer 10`?
-**Động lực thiết kế:** Ngôn ngữ Java không muốn Viết Cứng Mã Trình Dịch (Hardcode) định nghĩa lớn nhỏ cho từng Data Type. Nó đặt ra một Tiêu Chuẩn Giao Tiếp Toàn Cầu: Bất cứ Class nào sinh ra trên cõi đời này, nếu muốn "Tự mình có khả năng phân biệt Lớn/Nhỏ với đồng loại", thì Hãy Cấy Ghép (Implement) cái Lõi `java.lang.Comparable` vào cơ thể.
-Nhờ sự cấy ghép này, các Class cấu trúc dữ liệu như `TreeSet`, `TreeMap`, hay Thuật toán `Collections.sort()` có thể Sắp Xếp Nhắm Mắt (Blind Sorting) bất kỳ Tập hợp Object nào mà chả cần mướn Trọng Tài Ngoài (`Comparator`). Nó gọi là **Natural Ordering (Trật tự Tự nhiên / Bản ngã)**.
-
-## 2. Inheritance Hierarchy & Interfaces
-
-```java
-public interface Comparable<T>
-```
-Lưu ý kỹ: Thằng này nằm ở Package Lõi Tối Thượng `java.lang` (Chung mâm với Object, String). Nó KHÔNG thuộc gói `java.util`. Bởi vì bản chất So sánh là một Năng lực Ngôn ngữ học chứ không phải là Cấu trúc Dữ liệu.
-Đa số class của Oracle (String, Date, Time, File, Integer) đều Cấy ghép cái Lõi này Sẵn trong mã nguồn.
-
-## 3. Internal Data Structure & Memory Analysis
-
-Hoàn toàn Không Có Cấu Trúc Data. Nhưng Sự cấy ghép của nó Ảnh Hưởng Chí Mạng Lên Cấu Trúc Mảng.
-Nếu bạn Khởi Tạo `TreeSet<Student>` nhưng Lớp Student KHÔNG Có Lõi `Comparable`. Bạn Không Bị Báo Lỗi Lúc Gõ Code Compile. NHƯNG Khi Lúc Chạy (Runtime), Chạm Mảng Nó Nổ Bức Văng Exception Chết Ngay.
+> **Mức độ:** Cơ bản đến Trung cấp | **Phiên bản Java:** Java 1.2+ (chuẩn hóa Generics từ Java 5+)
 
 ---
 
-## 4. Comprehensive Initialization Rules (Các cách khởi tạo)
+## 1. Tổng quan và bài toán cốt lõi
 
-Bạn không khởi tạo nó trực tiếp, bạn GẮN nó vào Lớp (Entity) của bạn.
+Một số loại dữ liệu mang sẵn một thứ tự tự nhiên mặc định rõ ràng (Natural Ordering): số nguyên tăng dần, ngày tháng theo trục thời gian, chuỗi theo thứ tự từ điển. Java cung cấp interface `java.lang.Comparable<T>` (nằm trong gói `java.lang` chứ không phải `java.util`) để lớp tự định nghĩa quy tắc so sánh mặc định đó thông qua một phương thức duy nhất:
 
-### 4.1. Cấy Ghép Mã Lõi Vào Class
 ```java
-public class Student implements Comparable<Student> {
-    public int score;
+public interface Comparable<T> {
+    int compareTo(T o);
+}
+```
+
+Khi một lớp cài đặt `Comparable<T>`, nó tự động tương thích mà không cần truyền thêm bộ so sánh ngoài với:
+- `Collections.sort(list)`, `list.sort(null)`, `Arrays.sort(array)`
+- `Stream.sorted()`
+- `TreeSet<T>`, `TreeMap<T, V>`, `ConcurrentSkipListSet<T>`, `PriorityQueue<T>`
+
+---
+
+## 2. Cách cài đặt `compareTo(T o)` chuẩn xác
+
+### 2.1. Quy ước giá trị trả về
+
+Lời gọi `this.compareTo(other)` phải trả về:
+- **Số nguyên âm (`< 0`):** Khi `this` đứng trước (nhỏ hơn) `other`.
+- **`0`:** Khi `this` ngang hàng (bằng nhau về thứ tự) với `other`.
+- **Số nguyên dương (`> 0`):** Khi `this` đứng sau (lớn hơn) `other`.
+- Ném `NullPointerException` nếu `other == null` (khác với `equals(null)` trả về `false`).
+
+### 2.2. Ví dụ chuẩn thực tế: Luôn dùng `*.compare(...)` thay vì phép trừ
+
+```java
+import java.util.Objects;
+
+public final class Version implements Comparable<Version> {
+    private final int major;
+    private final int minor;
+    private final int patch;
+
+    public Version(int major, int minor, int patch) {
+        this.major = major;
+        this.minor = minor;
+        this.patch = patch;
+    }
 
     @Override
-    public int compareTo(Student other) {
-        return Integer.compare(this.score, other.score);
+    public int compareTo(Version other) {
+        Objects.requireNonNull(other, "other version must not be null");
+        // Dùng Integer.compare thay vì (this.major - other.major) để tránh tràn số
+        int majorDiff = Integer.compare(this.major, other.major);
+        if (majorDiff != 0) {
+            return majorDiff;
+        }
+        int minorDiff = Integer.compare(this.minor, other.minor);
+        if (minorDiff != 0) {
+            return minorDiff;
+        }
+        return Integer.compare(this.patch, other.patch);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Version that)) return false;
+        return major == that.major && minor == that.minor && patch == that.patch;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(major, minor, patch);
     }
 }
 ```
 
----
-
-## 5. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
-
-Tuyệt đối tuân thủ Khế Ước Toán Học Nhị Phân Ngược của Hàm Cốt Lõi Duy Nhất.
-
-### 5.1. Hàm Phán Quyết Sinh Tử
-
-#### 🔥 Deep Dive: `int compareTo(T o)`
-- **Signature:** `int compareTo(T o)`
-- **Purpose:** Tự Đặt Mình Lên Bàn Cân Với Kẻ Khác (Thằng `o`).
-- **Return Value:** 
-  - **Số ÂM (< 0):** Mình (`this`) BÉ HƠN Thằng Kia (`o`).
-  - **Số KHÔNG (0):** Mình BẰNG Thằng Kia.
-  - **Số DƯƠNG (> 0):** Mình LỚN HƠN Thằng Kia.
-- **Exceptions:** `NullPointerException` (Nếu thằng kia là Null. Theo nguyên tắc, mọi Object đều Bự Hơn Null, nhưng thường So sánh Null sẽ quăng Đứt Luồng). `ClassCastException` (So sánh Gà với Vịt).
-- **Time Complexity:** O(1) Cho một phép so sánh. (Trừ so String phải lướt từng chữ O(K)).
-- **Execution Flow:** So Sánh Trực Tiếp Các Thuộc Tính Của Class. 
-- **Source Code Analysis:** TUYỆT ĐỐI CẤM SỬ DỤNG PHÉP TRỪ `this.id - o.id`. Lỗi Tràn Số (Integer Overflow) giống hệt với `Comparator`. Hãy Dùng Hàm Lõi Đúc Chân Không `Integer.compare()`.
-- **Java Code Example:**
-  ```java
-  "Apple".compareTo("Banana"); // Trả về số âm, vì A đứng trước B trên Bảng Chữ Cái.
-  ```
+Với số thực dấu phẩy động (`double`, `float`), **tuyệt đối không tự viết phép trừ rồi ép kiểu `(int)`** (vì `0.9 - 0.1` sau ép kiểu bị cắt thành `0` làm mất sự phân biệt, chưa kể giá trị `NaN` và `Infinity`), mà phải dùng `Double.compare(a, b)` hoặc `Float.compare(a, b)`.
 
 ---
 
-## 6. Internal Mechanism Rules (Quy Tắc Khế Ước Bộ Ba Ràng Buộc)
+## 3. Hợp đồng toán học và mối liên hệ với `equals()`
 
-Viết hàm `compareTo()` rất dễ, nhưng nếu vi phạm **Hợp Đồng Toán Học**, Thuật Toán `Timsort` của Java sẽ nổi điên, ném Lỗi Đỏ Rực và Crash Sập Server.
-1. **Phản Xứng (Symmetry):** Nếu A Cãi B là Bằng Nhau (`A.compareTo(B) == 0`), thì B Cãi A Cũng Phải Bằng Nhau (`B.compareTo(A) == 0`). NẾU A bảo A < B. Thì B phải nhận B > A. Chống chỉ định hàm viết ngáo đá phán B < A ngược.
-2. **Bắc Cầu (Transitivity):** NẾU A > B VÀ B > C. THÌ HỆ QUẢ CHẮC CHẮN A > C. Nếu Coder code bậy bạ Phán A < C. Thuật toán Sort chạy Lẩn Quẩn Đâm Đầu Vào Đá.
-3. **Đồng Bộ Dấu (Consistency):** NẾU A == B. THÌ A > C cũng có nghĩa B > C.
+Theo đặc tả Javadoc của `Comparable`, phương thức `compareTo` bắt buộc tuân thủ 3 tính chất của quan hệ thứ tự toàn phần:
+1. **Phản đối xứng (Antisymmetry):** `sgn(x.compareTo(y)) == -sgn(y.compareTo(x))` (và nếu một bên ném ngoại lệ thì bên kia cũng phải ném ngoại lệ).
+2. **Bắc cầu (Transitivity):** Nếu `x.compareTo(y) > 0` và `y.compareTo(z) > 0` thì `x.compareTo(z) > 0`.
+3. **Đồng đẳng (Congruence):** Nếu `x.compareTo(y) == 0` thì với mọi `z`, `sgn(x.compareTo(z)) == sgn(y.compareTo(z))`.
 
-Đặc Biệt Bậc Nhất: **Khế Ước Đồng Cấp Equals**.
-Quy Luật Hàng Đầu Của Coder Cứng: NẾU BẠN OVERRIDE `compareTo()` ĐỂ TRẢ VỀ `0` (Hòa Nhau). THÌ ĐỒNG THỜI HÀM `equals()` CŨNG PHẢI TRẢ VỀ `true`.
-Tại sao? Bởi Vị Thần Chết Gọi Tên Bạn Ở `TreeSet`. HashSet bắt Trùng bằng `equals()`, nhưng TreeSet bắt Trùng bằng `compareTo()==0`. Nếu Hai Hàm Này Mâu Thuẫn Chỏi Nhau, Dữ liệu nhét vào 2 Lõi Set Sẽ Không Tương Thích Nhau ➔ Lỗi Bug Mịt Mù Khó Sửa Nhất.
+### Khuyến nghị quan trọng: Nhất quán với `equals()` (*Consistent with equals*)
 
----
+Hợp đồng của `Comparable` **rất khuyến nghị** (dù không bắt buộc về mặt trình biên dịch):
 
-## 7. Performance Analysis Rules
+`(x.compareTo(y) == 0) == (x.equals(y))`
 
-| Mức Độ Cấu Trúc | Cách So Sánh Tốc Độ CPU Khuyên Dùng |
-|-----------------|-------------------------------------|
-| Kiểu Nguyên Thủy Số Học (int, long)| `Integer.compare(this, o)` (Không dùng Trừ Ngang). **Rất Nhanh.** |
-| Kiểu Số Thực Phân Nguyên (double) | `Double.compare(this, o)` (Chống Lỗi Âm Vô Cực -0.0). |
-| Kiểu Chuỗi Chữ (String) | `this.name.compareTo(o.name)` (Rất Chậm Vì Phải Quét Hết Chữ Cái) |
-
----
-
-## 8. Version Evolution Rules
-- **JDK 1.2:** Bắt Đầu Kỷ Nguyên Generic Đóng Khuôn Đối Tượng `java.lang.Comparable`. Thổi Hồn Cho Lớp `Arrays.sort()`.
+**Tại sao điều này quan trọng?**
+Các tập hợp dựa trên bảng băm (`HashSet`, `HashMap`) dùng `equals()` để kiểm tra trùng lặp, còn các tập hợp sắp xếp (`TreeSet`, `TreeMap`) lại dùng `compareTo() == 0`!
+- **Ví dụ kinh điển ngay trong JDK (`java.math.BigDecimal`):**
+  - `new BigDecimal("1.0").equals(new BigDecimal("1.00"))` trả về **`false`** (vì khác nhau ở `scale` là 1 so với 2).
+  - `new BigDecimal("1.0").compareTo(new BigDecimal("1.00"))` trả về **`0`** (cùng giá trị số học 1).
+  - Hệ quả: Nếu thêm cả `"1.0"` và `"1.00"` vào `HashSet`, kích thước là **2**; nhưng nếu thêm vào `TreeSet`, phần tử thứ hai bị coi là trùng nên kích thước chỉ là **1**!
 
 ---
 
-## 9. Interview Questions
+## 4. Câu hỏi phỏng vấn (Interview Questions)
 
-**1. [Deep] Trình bày sự khác biệt giữa hai đối thủ `Comparable` (Bộ So Sánh Bản Ngã) và `Comparator` (Trọng Tài Ngoại Vi)? Tại sao Java lại cần tận 2 Giao diện?**
-- **Mục đích của câu hỏi:** OOP Design Pattern Strategy.
-- **Giải thích / Trả lời:** `Comparable` Cấy Lõi Vô Máu Thịt của Object. Quyết định Vận Mệnh Mặc Định 1 Đường Duy Nhất Của Thực Thể Đó (Natural Ordering). Khuyết Điểm Lớn Nhất là Nó Bắt Đóng Chết Mã Nguồn Lớp Gốc (Bắt sửa Code Class).
-`Comparator` Là Lính Đánh Thuê Bên Ngoài (Strategy Pattern). Bạn Xây 1 Lớp Khác, Không Đụng 1 cọng Lông Class Gốc. Ưu Điểm Tuyệt Đỉnh Là Có Thể Chế Ra 100 Bộ Luật Sắp Xếp Khác Nhau Dùng Theo Ngữ Cảnh Bất Kỳ Mà Không Thay Đổi Bản Chất Data. Java cần Cả 2 Để Phục Vụ Logic Cốt Lõi Và Logic Ứng Dụng Động Dẻo.
+### Câu hỏi 1: Phân biệt `Comparable` và `Comparator`? Khi nào nên cài đặt `Comparable` trên một lớp?
+- **Mục đích của câu hỏi:** Đánh giá khả năng phân định trách nhiệm giữa hành vi nội tại của đối tượng và chiến lược sắp xếp bên ngoài.
+- **Giải thích / Trả lời:** `Comparable<T>` nằm trong `java.lang`, được chính lớp `T` triển khai để mô tả **thứ tự tự nhiên duy nhất, hiển nhiên** của đối tượng (ví dụ `Money` theo mệnh giá, `Version` theo số phiên bản, `LocalDate` theo ngày). `Comparator<T>` nằm trong `java.util`, tách rời khỏi lớp `T` để phục vụ nhiều cách sắp xếp khác nhau tùy màn hình/nghiệp vụ hoặc cho lớp thư viện ngoài không thể chỉnh sửa mã nguồn. Không nên gán `Comparable` cho một đối tượng mà khái niệm "lớn hơn/nhỏ hơn tự nhiên" không rõ ràng (ví dụ lớp `User`: theo `id`, theo `name`, hay theo `createdAt`?).
+- **Sai lầm hay gặp (Điểm trừ):** Cố ép mọi entity nghiệp vụ như `User` hay `Order` implements `Comparable` theo một trường tùy tiện, khiến người đọc code khác dễ hiểu nhầm khi dùng trong `TreeSet` hoặc `sorted()`.
+- **Điểm cộng:** Chỉ rõ `Comparator` luôn thắng thế khi truyền tường minh vào `Collections.sort(list, comparator)` hoặc `new TreeMap<>(comparator)`, ngay cả khi lớp phần tử đã implements `Comparable`.
 
-**2. [System Design] Bạn code hệ thống Hẹn Hò Tinder Đẩy Học Sinh Giỏi Lên Đầu. Bạn Cắm `Comparable` Vô Bụng Học Sinh, Code: `return o.score - this.score` (Đổi Ngược Dấu Để Lên Top). Đi Code Review bị Senior Chửi Thấy Mặt. Lỗi Sai Bắt Nguồn Từ Đâu?**
-- **Mục đích của câu hỏi:** Tràn Số Lõi.
-- **Giải thích / Trả lời:** Trừ Ngu Nghếch Văng Lỗi Tràn Dấu Integer Overflow. Nếu Số Âm Phép Trừ Khủng Sẽ Chạm Mức Lùi Vô Hình Thành Số Dương! (VD 2 Tỷ Bị Trừ Gấp -2 Tỷ Ra Âm Thành Lộn Số). Để Phục Vụ Nhu Cầu Lật Lọng Từ To Tới Nhỏ. CODE CHUẨN: Dùng hàm An Toàn Mặc Định Trọng Tài: `return Integer.compare(o.score, this.score);` (Đảo Dấu Bến Kẻ). Đừng Sáng Tạo Toán Cấp 1!
+### Câu hỏi 2: Vì sao viết `return this.id - other.id;` trong `compareTo` là thói quen nguy hiểm?
+- **Mục đích của câu hỏi:** Kiểm tra sự cẩn trọng đối với biên giá trị số nguyên (`Integer.MIN_VALUE`, `Integer.MAX_VALUE`) và `long`/`double`.
+- **Giải thích / Trả lời:** Phép trừ hai số nguyên có dấu trong Java có thể tràn số (integer overflow). Nếu `this.id = -2_000_000_000` và `other.id = 2_000_000_000`, biểu thức `this.id - other.id` tràn khỏi giới hạn 32-bit `[-2^31, 2^31 - 1]` và cho ra kết quả **dương**, kết luận sai rằng số âm lớn hơn số dương và phá vỡ tính bắc cầu của Timsort. Với `long` thì thậm chí còn không ép thẳng về `int` an toàn được. Giải pháp chuẩn là luôn dùng `Integer.compare(this.id, other.id)` hoặc `Long.compare(...)`.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ chỉ số âm ít gặp trong ID tự tăng dương nên dùng phép trừ cho gọn — vẫn sai nếu ID bằng `0` trừ số âm, hoặc khi dùng làm `Comparator` cho chênh lệch thời gian/nhiệt độ/số dư.
+- **Điểm cộng:** Giải thích luôn bẫy tương tự với `double`: `(int) (0.9 - 0.1)` bị làm tròn về `0`, làm `compareTo` tưởng hai số khác nhau là bằng nhau!
 
-**3. [Troubleshooting] 1 Coder Tạo Tập `TreeSet<Item>` Đẩy Vào. Nhưng Chạy Ứng Dụng Thì Nổ Băng 1 Dòng Exception Đỏ Máu `java.lang.ClassCastException: Item cannot be cast to java.lang.Comparable`. Dù Anh Ta Chả Viết Bất Kỳ Hàm So Sánh Nào Lên Object Lẫn Lên TreeSet Cả. Tại Sao Lại Phán Lỗi Đúc Khuôn Cast?**
-- **Mục đích của câu hỏi:** Cơ Chế Blind Cast Ẩn Của Cây Đỏ Đen.
-- **Giải thích / Trả lời:** Lõi của `TreeSet` Lúc Bạn Ném Đồ Vào (`add(e)`), Nó Bắt Buộc Phải Chạy Dò Đỉnh Cây Từ Gốc Root Rẽ Trái Hay Phải. Lúc Dò Nó Trơ Trẽn Bốc Ép (Cast Ngầm): `((Comparable<? super K>)k).compareTo(t.key)`. Lệnh Cast Này Dùng Lực Mạnh Ép Bạn Phải Có Lõi Sẵn, Nếu Bạn Không Cấy Lõi Comparable ➔ Sập Nổ Máy Ép, Quăng Lỗi Exception Bể Mặt! Khắc Phục Bằng Cách Gắn Lõi Vô Lớp Tự Sinh.
+### Câu hỏi 3: Điều gì xảy ra nếu đưa một đối tượng KHÔNG triển khai `Comparable` vào `new TreeSet<>()` hoặc gọi `Collections.sort(list)`?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về kiểm tra kiểu tĩnh (compile-time) so với kiểm tra lúc chạy (runtime) của các cấu trúc cây trong Java.
+- **Giải thích / Trả lời:**
+  - `Collections.sort(List<T> list)` có ràng buộc generic `<T extends Comparable<? super T>>` ngay ở chữ ký phương thức, nên trình biên dịch sẽ **báo lỗi biên dịch (compile-time error)** ngay lập tức nếu `T` không triển khai `Comparable`.
+  - Ngược lại, `new TreeSet<MyObj>()` (constructor không tham số) **vẫn biên dịch thành công** vì lý do tương thích ngược từ trước Java 5 khi cho phép truyền `Comparator` hoặc các phần tử cùng tự triển khai `Comparable`. Tuy nhiên, ngay khi gọi `treeSet.add(new MyObj())` lúc chạy (thậm chí ngay phần tử đầu tiên trong các bản JDK hiện đại để fail-fast), JVM ép kiểu sang `Comparable` và ném **`ClassCastException`** tại runtime.
+- **Sai lầm hay gặp (Điểm trừ):** Đoán cả `TreeSet` lẫn `Collections.sort` đều báo lỗi biên dịch giống nhau, hoặc tưởng `TreeSet` chỉ báo lỗi từ phần tử thứ 2 trở đi (thực tế `TreeMap.put` kiểm tra ngay phần tử đầu tiên khi root còn `null` bằng `Comparable<? super K> k = (Comparable<? super K>) key; k.compareTo(key);`).
+- **Điểm cộng:** Nắm được chi tiết `TreeMap`/`TreeSet` ép kiểu tự so sánh ngay ở phần tử đầu tiên để phát hiện lỗi sớm thay vì đợi đến phần tử thứ hai.
 
-**4. [Basic] Hàm `compareTo()` của Class Enum Phán Lên Lớn Nhỏ Dựa Trọng Số Nào? Mã ASCII Chữ Cái Hay Gì Khác?**
-- **Mục đích của câu hỏi:** Lõi Enum Hierarchy.
-- **Giải thích / Trả lời:** Dựa Theo Thứ Tự Khai Báo Đầu Từ Trên Trực Chuyển Đuôi Bằng Bộ Chỉ Mục `ordinal()`. Ai Bị Khai Báo Viết Dòng Trước Cấp, Thằng Đó Nhỏ Hơn. MONDAY Nhỏ Hơn TUESDAY Khác Xa ASCII. Mọi Enum Được Lắp Sẵn `Comparable` Tận Cổ Họng Lúc Máy Ảo Gen Code.
+### Câu hỏi 4: Thứ tự tự nhiên (`Comparable`) mặc định của một `enum` trong Java hoạt động như thế nào?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức sâu về `java.lang.Enum` và rủi ro bảo trì khi sắp xếp bằng `enum`.
+- **Giải thích / Trả lời:** Lớp cha trừu tượng `java.lang.Enum<E>` triển khai `Comparable<E>` với phương thức `compareTo` được đánh dấu **`final`** (không thể override!), hoạt động bằng cách so sánh trực tiếp giá trị **`ordinal()`** — tức thứ tự hằng số được khai báo trong mã nguồn `enum` (`return this.ordinal - other.ordinal;`, an toàn vì `ordinal >= 0`).
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng có thể override `compareTo()` ngay trong `enum`, hoặc tưởng `enum` được sắp xếp mặc định theo tên chữ cái (`name()`).
+- **Điểm cộng:** Nếu cần sắp xếp `enum` theo một trường nghiệp vụ (như mức độ ưu tiên hoặc tên hiển thị), ta không sửa được `compareTo()` nên phải viết `Comparator` (ví dụ `Comparator.comparing(Priority::name)`).
 
-**5. [System Design] Có Khuyến Cáo Sửa Đổi Khế Ước Bằng Nhau Giữa CompareTo Bị Lệch So Với Cân Bằng Của Equals Không?**
-- **Mục đích của câu hỏi:** Tách Biệt Lọc Trùng.
-- **Giải thích / Trả lời:** KHÔNG. Oracle khuyên Chữ Đỏ Cực Kì Khắt Khe. (strongly recommended, but not strictly required). Đã `x.compareTo(y) == 0` Thì Cắn Lưỡi Đảm Bảo Cho Tôi `x.equals(y) == true`. Bằng Lệnh Khác Đi, Cái Máng Lợn Của Mảng Dọn Băm HashMap Hoạt Động Điên Cuồng Khác Bọn Sắp Xếp Dây Chuyền Hủy Hoại Data Xếp Loại Logic Toán Ứng Dụng.
+### Câu hỏi 5: Vì sao hợp đồng `Comparable` khuyên `compareTo == 0` nên nhất quán với `equals()`, và hậu quả cụ thể nếu vi phạm trên `TreeSet`/`TreeMap` là gì?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về sự khác biệt hợp đồng giữa `Set`/`Map` chuẩn và `SortedSet`/`SortedMap`.
+- **Giải thích / Trả lời:** Đặc tả tổng quát của `Set` và `Map` phát biểu rằng hai khóa/phần tử bằng nhau được xác định qua `equals()`. Nhưng `TreeSet` và `TreeMap` dùng `compareTo()` để duy trì cây tìm kiếm nhị phân và phát hiện trùng lặp. Nếu `a.compareTo(b) == 0` mà `a.equals(b) == false` (như trường hợp `BigDecimal("1.0")` vs `"1.00"`), tập hợp sẽ hành xử trái ngược nhau giữa `HashSet` (giữ 2 phần tử) và `TreeSet` (giữ 1 phần tử), dễ gây lỗi logic khó đoán khi lập trình viên đổi hiện thực từ `HashSet` sang `TreeSet` qua cùng interface `Set`.
+- **Sai lầm hay gặp (Điểm trừ):** Cho rằng `TreeSet` cũng gọi `equals()` sau khi so sánh `compareTo()`.
+- **Điểm cộng:** Biết trường hợp ngoại lệ có chủ đích ngay trong JDK chuẩn là `BigDecimal`, và cách khắc phục khi cần giữ độ chính xác hiển thị mà vẫn so giá trị hoặc khi cần tie-breaker.
 
-## 10. Exercises
+---
 
-- **Basic:** Tạo `Employee` (Age). Lắp lõi `implements Comparable<Employee>`. Ép Huyết Hàm Cân Code Phân Tích Tuổi Tuổi Thơ Bằng `Integer.compare()`.
-- **Implementation:** Viết Hệ Thống Trọng Lực Kép (Sort Lồng Nhiều Tầng Xích). Trưởng Phòng Hơn Nông Dân, Cùng Cấp Bậc Thì Kèn Nhau Chấm Lương Tỷ Giá. Ở Hàm Cân Chỉ Cần Lắp Vòng Trả Trọng Trí: `int rs = Cấp.compare(); if (rs == 0) return Lương.compare(); return rs;` Lưới Sort Tuyệt Phẩm Xuyên Dọc Đáy Hàng.
-- **Refactoring:** Chửi Đồng Nghiệp Đạp Thẳng Mặt Đem Object Nhúng Lỗi Tè Le Tràn Phép `return a.id - b.id;`. Ép Nó Gõ `Double.compare` Chuẩn Cắn Sắt.
+## 5. Bài tập thực hành (Exercises)
 
-## 11. References & Cross References
-- **See Also:** [88-Comparator.md](88-Comparator.md), [69-TreeSet.md](69-TreeSet.md).
-- **Prerequisites:** [48-Equals-HashCode.md](48-Equals-HashCode.md).
-- **Official Documentation:** [Comparable Javadoc](https://docs.oracle.com/javase/8/docs/api/java/lang/Comparable.html).
+1. **Cài đặt `Comparable` an toàn cho `Employee`:** Tạo lớp `Employee(String department, int level, String name)` triển khai `Comparable<Employee>` sao cho sắp xếp theo `department` tăng dần, cùng phòng ban thì `level` giảm dần, cùng `level` thì `name` tăng dần; đồng thời cài đặt `equals()` và `hashCode()` nhất quán hoàn toàn với `compareTo()`.
+2. **Thí nghiệm `BigDecimal` trong `HashSet` vs `TreeSet`:** Tạo hai đối tượng `BigDecimal("2.5")` và `BigDecimal("2.50")`, thêm vào một `HashSet` và một `TreeSet`, sau đó in kích thước của cả hai để quan sát trực tiếp sự không nhất quán giữa `equals` và `compareTo`.
+3. **Thử nghiệm `TreeSet` với lớp không có `Comparable`:** Thử tạo một `TreeSet<Object>` rồi thêm một đối tượng bình thường (không implements `Comparable`) ngay ở phần tử đầu tiên để quan sát `ClassCastException`, sau đó sửa lại bằng cách truyền `Comparator` vào constructor của `TreeSet`.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Interface Comparable<T>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Comparable.html)
+- Xem thêm: [equals() và hashCode()](../03-OOP/45-Equals-HashCode.md), [Comparator](88-Comparator.md), [TreeSet](69-TreeSet.md), [TreeMap](73-TreeMap.md)

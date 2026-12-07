@@ -107,4 +107,4 @@ Nguyên lý của JVM:
 ## 7. References & Cross References
 - **See Also:** [187-CyclicBarrier.md](187-CyclicBarrier.md), [188-Phaser.md](188-Phaser.md).
 - **Prerequisites:** [Memory Allocation] (Quản lý bộ nhớ và Garbage Collection).
-- **Official Documentation:** [Exchanger API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/Exchanger.html).
+- **Official Documentation:** [Exchanger API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Exchanger.html).

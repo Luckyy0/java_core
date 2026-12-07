@@ -93,6 +93,6 @@ Các lớp Atomic gọi trực tiếp đến các chỉ thị phần cứng củ
 - **Implementation:** Tự thiết kế một lớp `RateLimiterLockFree` sử dụng `AtomicInteger counter = new AtomicInteger(5)`. Viết phương thức `boolean tryAcquire()`. YÊU CẦU: KHÔNG sử dụng từ khóa `synchronized` hay lớp `Lock`. Sử dụng vòng lặp `while` kết hợp với phương thức `compareAndSet` để kiểm tra, nếu `counter > 0` thì giảm đi 1 và trả về `true`, nếu bằng 0 thì trả về `false`. (Đây là cách tự triển khai vòng lặp Spin-Lock với CAS, một kỹ thuật sẽ được học ở bài 191).
 
 ## 8. References & Cross References
-- **See Also:** [191-CAS-Algorithm.md](191-CAS-Algorithm.md), [193-LongAdder.md](193-LongAdder.md).
+- **See Also:** [191-CAS-Algorithm.md](192-CAS.md), [193-LongAdder.md](191-LongAdder.md).
 - **Prerequisites:** [180-volatile.md](180-volatile.md).
-- **Official Documentation:** [java.util.concurrent.atomic API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/atomic/package-summary.html).
+- **Official Documentation:** [java.util.concurrent.atomic API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/atomic/package-summary.html).

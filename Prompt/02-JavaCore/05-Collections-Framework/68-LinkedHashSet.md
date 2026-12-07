@@ -200,4 +200,4 @@ Khi bạn gọi `new LinkedHashSet()`, nó sẽ ngầm tiêm cái cờ `dummy = 
 ## 11. References & Cross References
 - **See Also:** [67-HashSet.md](67-HashSet.md), [59-LinkedList.md](59-LinkedList.md).
 - **Prerequisites:** [72-LinkedHashMap.md](72-LinkedHashMap.md).
-- **Official Documentation:** [LinkedHashSet Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/LinkedHashSet.html).
+- **Official Documentation:** [LinkedHashSet Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashSet.html).

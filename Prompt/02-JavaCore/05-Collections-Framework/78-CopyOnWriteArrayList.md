@@ -217,5 +217,5 @@ Nhưng Luồng A vẫn còn giữ Chìa khóa vào Mảng Cũ. Vòng lặp của
 
 ## 11. References & Cross References
 - **See Also:** [75-ConcurrentHashMap.md](75-ConcurrentHashMap.md), [79-CopyOnWriteArraySet.md](79-CopyOnWriteArraySet.md).
-- **Prerequisites:** [55-ArrayList.md](55-ArrayList.md), [180-volatile.md](180-volatile.md).
-- **Official Documentation:** [CopyOnWriteArrayList Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/CopyOnWriteArrayList.html).
+- **Prerequisites:** [55-ArrayList.md](58-ArrayList.md), [180-volatile.md](../10-Concurrency-Multithreading/180-volatile.md).
+- **Official Documentation:** [CopyOnWriteArrayList Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CopyOnWriteArrayList.html).

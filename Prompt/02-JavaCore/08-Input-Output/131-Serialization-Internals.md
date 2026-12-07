@@ -124,5 +124,5 @@ Hãy luôn cài đặt Filter (Bộ Lọc) chỉ cho phép những Lớp (Classe
 
 ## 9. References & Cross References
 - **See Also:** [130-Object-Serialization.md](130-Object-Serialization.md), [146-Reflection.md](../09-Reflection-and-Dynamic/146-Reflection.md).
-- **Prerequisites:** [263-Singleton-Pattern.md](../12-Advanced-and-Design/263-Singleton-Pattern.md), [130-Object-Serialization.md](130-Object-Serialization.md).
-- **Official Documentation:** [Customizing Serialization (Oracle)](https://docs.oracle.com/javase/8/docs/platform/serialization/spec/serial-arch.html).
+- **Prerequisites:** [263-Singleton-Pattern.md](../12-Advanced-Java-Design-and-Best-Practices/263-Singleton-Pattern.md), [130-Object-Serialization.md](130-Object-Serialization.md).
+- **Official Documentation:** [Customizing Serialization (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/serial-arch.html).

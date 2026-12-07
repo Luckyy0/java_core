@@ -255,4 +255,4 @@ Từ MAT trace, xác định được: "Object X (1M instances) bị giữ bởi
 ## 7. References & Cross References
 - **See Also**: [234-OutOfMemoryError.md](234-OutOfMemoryError.md), [243-JVM-Diagnostics.md](243-JVM-Diagnostics.md), [249-JFR.md](249-JFR.md)
 - **Tools**: Eclipse MAT, JProfiler, YourKit, VisualVM
-- **Related**: [199-ThreadLocal.md](199-ThreadLocal.md)
+- **Related**: [199-ThreadLocal.md](../10-Concurrency-Multithreading/199-ThreadLocal.md)

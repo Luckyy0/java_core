@@ -113,4 +113,4 @@ Tức là nếu trong classpath có 100 class triển khai được khai báo, k
 ## 9. References & Cross References
 - **See Also:** [161-Modules-and-Reflection.md](161-Modules-and-Reflection.md) Tìm hiểu về Java 9 Module System giúp giải quyết vấn đề khởi tạo sớm (Eager Instantiation) của ServiceLoader.
 - **Prerequisites:** [147-Class-API.md](147-Class-API.md) Nạp class động qua tên lớp.
-- **Official Documentation:** [ServiceLoader (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/ServiceLoader.html).
+- **Official Documentation:** [ServiceLoader (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ServiceLoader.html).

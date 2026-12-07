@@ -130,4 +130,4 @@ Kỹ thuật này giúp phá vỡ các chu kỳ chờ đợi vòng tròn gây ra
 ## 9. References & Cross References
 - **See Also:** [178-Synchronization.md](178-Synchronization.md), [182-ReadWriteLock.md](182-ReadWriteLock.md).
 - **Prerequisites:** [Exception Handling] (Cơ chế Try-Finally).
-- **Official Documentation:** [ReentrantLock (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/locks/ReentrantLock.html).
+- **Official Documentation:** [ReentrantLock (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/ReentrantLock.html).

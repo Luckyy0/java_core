@@ -112,5 +112,5 @@ Tomcat triển khai một `WebappClassLoader` riêng cho mỗi ứng dụng web 
 
 ## 9. References & Cross References
 - **See Also:** [158-Bytecode-Manipulation-Introduction.md](158-Bytecode-Manipulation-Introduction.md).
-- **Prerequisites:** [09-ClassLoader.md](../01-Java-Foundation/09-ClassLoader.md).
-- **Official Documentation:** [ClassLoader (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/ClassLoader.html).
+- **Prerequisites:** [09-ClassLoader.md](../01-Java-Foundation/06-ClassLoader.md).
+- **Official Documentation:** [ClassLoader (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ClassLoader.html).

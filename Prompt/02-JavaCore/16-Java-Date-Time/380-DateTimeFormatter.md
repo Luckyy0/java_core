@@ -110,5 +110,5 @@ Trong trường hợp KHÔNG THỂ THAY THẾ, để chống lại lỗi mất a
 ---
 
 ## 6. References & Cross References
-- **See Also**: [372-java.time-Overview.md](372-java.time-Overview.md), [199-ThreadLocal.md](199-ThreadLocal.md).
+- **See Also**: [372-java.time-Overview.md](372-java.time-Overview.md), [199-ThreadLocal.md](../10-Concurrency-Multithreading/199-ThreadLocal.md).
 - **Concept**: DateTimeFormatter, SimpleDateFormat Thread Safety, ISO-8601, Pattern matching.

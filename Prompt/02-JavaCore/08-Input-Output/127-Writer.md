@@ -105,4 +105,4 @@ Bạn có biết lệnh `System.out.println()` mà bạn gõ mòn bàn phím t�
 ## 9. References & Cross References
 - **See Also:** [126-Reader.md](126-Reader.md), [128-Buffered-Streams.md](128-Buffered-Streams.md).
 - **Prerequisites:** [125-OutputStream.md](125-OutputStream.md).
-- **Official Documentation:** [Class Writer (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/io/Writer.html).
+- **Official Documentation:** [Class Writer (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Writer.html).

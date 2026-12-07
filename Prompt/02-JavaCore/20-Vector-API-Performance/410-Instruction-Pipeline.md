@@ -114,5 +114,5 @@ Khi JIT tự động nội tuyến (Inline) hàm `tinhTong` vào hàm cha, nó b
 ---
 
 ## 7. References & Cross References
-- **See Also**: [409-Branch-Prediction.md](409-Branch-Prediction.md), [345-JIT-Compiler.md](345-JIT-Compiler.md).
+- **See Also**: [409-Branch-Prediction.md](409-Branch-Prediction.md), [215-JIT-Compiler.md](../11-JVM-Internals-and-Performance/215-JIT-Compiler.md).
 - **Concept**: Instruction Pipeline, Pipeline Flush, Data Hazard, Loop Unrolling, Inlining.

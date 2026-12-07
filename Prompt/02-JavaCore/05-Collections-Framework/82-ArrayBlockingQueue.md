@@ -192,5 +192,5 @@ Nếu Thằng Bơm Hàng đang cặm cụi bỏ 1 quả táo vào rổ, nó ôm 
 
 ## 11. References & Cross References
 - **See Also:** [81-BlockingQueue.md](81-BlockingQueue.md), [83-LinkedBlockingQueue.md](83-LinkedBlockingQueue.md).
-- **Prerequisites:** [64-ArrayDeque.md](64-ArrayDeque.md), [150-ReentrantLock.md](150-ReentrantLock.md).
-- **Official Documentation:** [ArrayBlockingQueue Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ArrayBlockingQueue.html).
+- **Prerequisites:** [64-ArrayDeque.md](64-ArrayDeque.md), [150-ReentrantLock.md](../10-Concurrency-Multithreading/181-ReentrantLock.md).
+- **Official Documentation:** [ArrayBlockingQueue Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ArrayBlockingQueue.html).

@@ -276,4 +276,4 @@ Sự "Trùng lặp" (Bằng nhau) trong thế giới của Cây Nhị Phân đư
 ## 11. References & Cross References
 - **See Also:** [71-HashMap.md](71-HashMap.md), [69-TreeSet.md](69-TreeSet.md).
 - **Prerequisites:** [88-Comparator.md](88-Comparator.md), [89-Comparable.md](89-Comparable.md).
-- **Official Documentation:** [TreeMap Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/TreeMap.html).
+- **Official Documentation:** [TreeMap Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/TreeMap.html).

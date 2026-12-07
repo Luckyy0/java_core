@@ -1,172 +1,174 @@
 ```yaml
 Difficulty: Advanced
 Prerequisites:
-  - 39-Polymorphism
+  - 36-Polymorphism
   - 96-Type-Erasure
-Estimated Reading Time: 40 min
-Estimated Practice Time: 20 min
-Interview Frequency: Medium (Đòi hỏi hiểu biết rất sâu về JVM)
-Production Importance: Medium (Developer hiếm khi tự tay viết nó, nhưng cần hiểu để đọc StackTrace)
+Estimated Reading Time: 35 min
+Estimated Practice Time: 25 min
+Interview Frequency: Medium (Kiểm tra hiểu biết sâu về JVM bytecode & Type Erasure)
+Production Importance: Medium (Quan trọng khi đọc StackTrace, Reflection và phân tích bytecode)
 Java Version:
-  - Java 5
+  - Java 5+
 ```
 
-# 101 - Cầu Nối Bí Mật (Bridge Methods) (Bản Bách Khoa Toàn Thư)
+# 101 - Phương thức cầu nối (Bridge Methods) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Khi học về bài Type Erasure (Xóa Kiểu), bạn biết rằng mọi tham số `<T>` đều biến thành `Object`. Vậy nếu Lớp Cha có hàm `set(Object)`, Lớp Con lại ghi đè (Override) bằng hàm `set(Integer)`, thì theo luật của Java, đây KHÔNG PHẢI LÀ GHI ĐÈ, mà là NẠP CHỒNG (Overloading) vì chữ ký (Signature) khác nhau.
-Nếu việc ghi đè bị phá vỡ, toàn bộ tính Đa hình (Polymorphism) của Java sẽ sụp đổ.
-Để cứu rỗi sai lầm này, Compiler Java đã phải dùng một "Thủ đoạn bẩn" đằng sau lưng chúng ta: **Tự động sinh ra các Phương Thức Cầu Nối (Bridge Methods)**.
-Kết thúc bài này, bạn sẽ tận mắt chứng kiến những mã nguồn ẩn (Synthetic code) trong file `.class`, hiểu được tại sao đôi khi StackTrace báo lỗi trên một dòng code mà bạn "Thề là mình không hề viết", và thấu hiểu tận cùng sự vá víu của Java Generics.
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of the Problem (Lỗ Hổng Sinh Tử)
+Khi học về Type Erasure (Bài 96), bạn biết rằng tham số kiểu `<T>` bị xóa về `Object` (hoặc cận trên). Điều này dẫn đến một vấn đề kỹ thuật thú vị: nếu interface cha `Node<T>` sau khi erase có phương thức `setData(Object data)`, còn lớp con `IntegerNode implements Node<Integer>` ghi đè bằng `setData(Integer data)`, thì trong bytecode hai chữ ký này **khác nhau hoàn toàn** (Overload chứ không phải Override!).
 
-Hãy xem xét kịch bản sau:
+Để bảo toàn tính đa hình (Polymorphism) mà vẫn giữ nguyên Type Erasure, trình biên dịch `javac` tự động sinh ra **Bridge Methods (Phương thức cầu nối)** gắn cờ `ACC_BRIDGE` và `ACC_SYNTHETIC`. Kết thúc bài học này, bạn sẽ hiểu cách `javac` tạo Bridge Method, cách kiểm tra bằng `javap -c -p`, cách phát hiện qua Reflection (`isBridge()`), và trường hợp Bridge Method sinh ra do Covariant Return Types.
 
+---
+
+## 2. Vấn đề đứt gãy Đa hình do Type Erasure
+
+Xét đoạn mã Java chuẩn sau:
 ```java
-// 1. GIAO DIỆN TỔNG QUÁT
 public interface Node<T> {
     void setData(T data);
 }
 
-// 2. LỚP CON KẾ THỪA
 public class IntegerNode implements Node<Integer> {
     @Override
-    public void setData(Integer data) { // Ghi đè hàm của Cha
-        System.out.println(data);
+    public void setData(Integer data) {
+        System.out.println("Set integer: " + data);
     }
 }
 ```
 
-Bây giờ, hãy nhìn dưới lăng kính của Type Erasure (Sau khi Compiler dịch):
-
+Nếu chỉ áp dụng Type Erasure thuần túy lên từng kiểu:
 ```java
-// BYTECODE CỦA GIAO DIỆN (T bị xóa thành Object)
+// Interface sau Erasure:
 public interface Node {
     void setData(Object data);
 }
 
-// BYTECODE CỦA LỚP CON
+// Lớp con nếu không có Bridge Method:
 public class IntegerNode implements Node {
-    public void setData(Integer data) {
-        System.out.println(data);
-    }
+    public void setData(Integer data) { ... } // Tham số là Integer, KHÔNG KHỚP Object!
 }
 ```
+Trong JVM, chữ ký hàm phân biệt dựa trên kiểu tham số. Nếu thiếu hàm `setData(Object)`, lớp `IntegerNode` không thực sự triển khai hợp đồng của `Node`, dẫn tới gãy hoàn toàn cơ chế gọi đa hình qua interface `Node`.
 
-**🔥 VẤN ĐỀ CHÍ MẠNG LỘ DIỆN:**
-Giao diện `Node` yêu cầu một hàm `setData(Object)`. Nhưng lớp `IntegerNode` lại cung cấp một hàm `setData(Integer)`.
-Theo quy tắc OOP, hai hàm này khác tham số, nên Lớp Con **ĐÃ THẤT BẠI TRONG VIỆC GHI ĐÈ (OVERRIDE)**. Nó chỉ là Nạp chồng (Overload). 
-Nếu không Ghi đè được, Lớp Con sẽ bị báo lỗi Compile vì "Thiếu phương thức của Interface". Tính Đa hình sụp đổ!
+---
 
-## 3. Core Concept (Cách Compiler Trám Lỗ Hổng)
+## 3. Cơ chế giải quyết của Compiler: Synthetic Bridge Method
 
-Để sửa chữa, Trình biên dịch (Compiler) sẽ LÉN LÚT tạo ra một phương thức bổ sung (Synthetic Method) bên trong class `IntegerNode` mà không báo cho bạn biết.
-Phương thức này được gọi là **Bridge Method**.
+Để giữ cho tính đa hình hoạt động chính xác, `javac` âm thầm chèn thêm một **Bridge Method** vào `IntegerNode.class`:
 
-Bytecode THỰC TẾ của `IntegerNode` sẽ trông như thế này:
 ```java
+// Biểu diễn bytecode thực tế của IntegerNode:
 public class IntegerNode implements Node {
-    
-    // 1. Hàm gốc của bạn (Giữ nguyên)
+
+    // 1. Phương thức gốc bạn viết
     public void setData(Integer data) {
-        System.out.println(data);
+        System.out.println("Set integer: " + data);
     }
 
-    // 2. HÀM CẦU NỐI (Compiler lén lút sinh thêm ra)
-    // - Dùng để Đóng giả (Ghi đè) hàm của Interface.
-    // - Có cờ (Flag) là ACC_SYNTHETIC và ACC_BRIDGE.
+    // 2. Bridge Method do javac tự sinh (mang cờ ACC_BRIDGE và ACC_SYNTHETIC)
     public /* bridge synthetic */ void setData(Object data) {
-        // Bên trong, nó tự ép kiểu và BẮC CẦU gọi lại hàm gốc của bạn!
+        // Ép kiểu tại runtime và bắc cầu gọi sang hàm gốc của lớp con
         this.setData((Integer) data);
     }
 }
 ```
 
-Nhờ có cây cầu này:
-1. `IntegerNode` đã hoàn thành nghĩa vụ Ghi đè (vì đã có hàm `setData(Object)`). Đa hình được cứu.
-2. Ai gọi hàm của Interface (truyền Object vào), sẽ đi qua cây Cầu, bị Ép kiểu, và rót vào đúng hàm `Integer(data)`.
+### Kiểm tra thực tế bằng `javap -c -p IntegerNode.class`
+Khi chạy công cụ `javap -v` hoặc `javap -c -p`, bạn sẽ thấy 2 phương thức cùng tên `setData`:
+- `public void setData(java.lang.Integer);`
+- `public void setData(java.lang.Object);` có flags: **`ACC_PUBLIC, ACC_BRIDGE, ACC_SYNTHETIC`**, bên trong chứa chỉ thị `checkcast java/lang/Integer` rồi `invokevirtual setData:(Ljava/lang/Integer;)V`.
 
-## 4. Execution Flow (Minh Họa Đa Hình)
+---
 
-Điều gì xảy ra khi bạn gọi Đa Hình?
+## 4. Execution Flow & Bẫy trong StackTrace
 
+Xét tình huống trộn Raw Type với đa hình:
 ```java
-Node<Integer> n = new IntegerNode();
-Node rawNode = n; // Cố tình gán kiểu thô (Raw Type)
+Node<Integer> node = new IntegerNode();
+Node rawNode = node; // Gán qua Raw type (cảnh báo unchecked)
 
-rawNode.setData("Hello"); // Dùng biến Raw truyền Chuỗi String vào!
+rawNode.setData("Hello"); // Gọi setData(Object) thông qua đa hình
 ```
+**Luồng thực thi tại runtime:**
+1. Lời gọi `rawNode.setData("Hello")` gọi tới `Node.setData(Object)` trên đối tượng `IntegerNode`.
+2. JVM điều phối động (dynamic dispatch) vào Bridge Method `IntegerNode.setData(Object)`.
+3. Bên trong Bridge Method, lệnh `(Integer) data` thực thi trên chuỗi `"Hello"` và lập tức ném **`ClassCastException`**.
+4. StackTrace lúc này có thể hiển thị lời gọi đi qua chính `IntegerNode.setData(IntegerNode.java:1)` — đó là lý do đôi khi bạn thấy StackTrace trỏ tới dòng số 1 của class dù dòng 1 là khai báo `package`/`class`.
 
-**Dòng chảy thực thi (Runtime):**
-1. Lệnh gọi nhảy vào hàm `setData(Object data)` của biến `rawNode`.
-2. Theo tính Đa hình, nó trỏ tới hàm Bridge `setData(Object data)` bên trong `IntegerNode`.
-3. Hàm Bridge thực hiện lệnh: `this.setData((Integer) data);` -> Ép chữ "Hello" thành Integer.
-4. 💥 **BÙM! `ClassCastException` nổ ngay lập tức bên trong Bridge Method**. Sự an toàn được bảo vệ tuyệt đối (Dù lỗi quăng ra hơi bất ngờ).
+---
 
-## 5. Time & Space Complexity
-- **Time Complexity:** Có một độ trễ siêu nhỏ (gần như 0) vì mỗi lệnh gọi Đa hình phải nhảy thêm 1 nhịp qua Bridge Method (Method Delegation). JIT Compiler của Java thường Inlining (Gộp hàm) để triệt tiêu luôn độ trễ này.
-- **Space Complexity:** Dung lượng file `.class` phình to một chút xíu vì mỗi khi bạn Override Generic Method, một hàm Bridge lại được sinh ra.
+## 5. Bridge Methods cho Covariant Return Types
 
-## 6. Lỗi Bí Ẩn Trong StackTrace
+Bridge Method không chỉ sinh ra vì Generics, mà còn xuất hiện từ Java 5 cho **Covariant Return Types** (lớp con ghi đè với kiểu trả về hẹp hơn lớp cha):
 
-Nếu chương trình của bạn văng Exception, và bạn đọc Log (StackTrace) thấy dòng chữ:
-`at IntegerNode.setData(IntegerNode.java:1) (Bridge method)`
-Dù bạn mở source code ra và thề thốt rằng dòng số 1 chả có hàm nào như vậy, thì hãy nhớ đến bài học này. Đó là hàm vô hình do Compiler sinh ra để bảo vệ Generics.
-
-## 7. Bridge Methods & Covariant Return Types
-
-Cầu nối không chỉ sinh ra vì Tham Số, nó còn sinh ra vì **Kiểu Trả Về (Return Type)**.
-Từ Java 5, Java cho phép Lớp Con được quyền thu hẹp Kiểu trả về (Covariant Return Type).
 ```java
-class CloneableObj {
-    public Object clone() { return new Object(); }
+class BaseFactory {
+    public Object create() { return new Object(); }
 }
 
-class User extends CloneableObj {
+class UserFactory extends BaseFactory {
     @Override
-    public User clone() { return new User(); } // Kiểu trả về thu hẹp thành User
+    public User create() { return new User(); } // Kiểu trả về thu hẹp từ Object -> User
 }
 ```
-Tại Bytecode, JVM không chấp nhận hàm Ghi đè có kiểu trả về khác nhau. Thế là Compiler lại phải đẻ ra 1 Bridge Method trả về `Object` và bắc cầu gọi hàm trả về `User`.
 
-## 8. Thread Safety
-Hoàn toàn không liên quan. Bridge Methods chỉ là thủ thuật vá víu cú pháp (Syntax workaround).
+Trong Java source code, bạn không được phép viết 2 hàm cùng tên, cùng tham số nhưng khác mỗi kiểu trả về. Tuy nhiên, **JVM bytecode phân biệt method descriptor bao gồm cả Return Type** (`()Ljava/lang/Object;` khác với `()LUser;`). Nhờ đặc điểm này của JVM, `javac` có thể đặt cả hàm `User create()` và bridge method `Object create()` (gọi lại `User create()`) song song bên trong `UserFactory.class`!
 
-## 9. Interview Questions
+---
 
-**1. [Kiến Trúc] Bridge Method trong Java là gì? Tại sao phải sinh ra nó?**
-- **Mục đích:** Hiểu sâu sắc về Type Erasure.
-- **Giải thích / Trả lời:** Bridge Method là các phương thức ẩn (Synthetic) do Compiler tự động sinh ra trong Lớp con. Mục đích của nó là để BẢO TOÀN TÍNH ĐA HÌNH (Polymorphism) khi bị Type Erasure phá vỡ. Khi Lớp Cha bị Xóa Kiểu biến thành `Object`, Lớp Con xác định kiểu cụ thể sẽ không khớp chữ ký (Signature) với Cha. Bridge Method sinh ra hàm `Object` để ghi đè thành công Lớp Cha, bên trong nó tự ép kiểu và gọi lại hàm cụ thể của Lớp Con.
+## 6. Time, Space & Thread Safety
 
-**2. [Mã Nguồn] Làm sao để biết một Method có phải là Bridge Method hay không lúc Runtime?**
-- **Mục đích:** Kỹ năng Reflection.
-- **Giải thích / Trả lời:** Trong lớp `java.lang.reflect.Method`, có một hàm tên là `isBridge()`. Bạn gọi `method.isBridge()` sẽ trả về `true` nếu đó là hàm bắc cầu. Ngoài ra, nó cũng thường mang cờ `isSynthetic()` (Hàm do máy sinh, không phải con người gõ).
+- **Time Complexity:** Tốn thêm 1 bước chuyển tiếp lời gọi hàm ảo cực nhỏ khi gọi qua kiểu cha/interface erased; JIT Compiler (C2) dễ dàng **inline** trực tiếp Bridge Method trong hot path nên chi phí gần như bằng 0.
+- **Space Complexity:** Mỗi phương thức ghi đè generic/covariant phát sinh thêm một entry phương thức nhỏ trong `.class`.
+- **Thread Safety:** Không liên quan tới đồng bộ đa luồng.
 
-**3. [Gotcha] Đoạn code sau có bị Lỗi Compile không: (1) Cùng tên hàm, (2) Cùng tham số, (3) KHÁC KIỂU TRẢ VỀ?**
-```java
-public void test(String a) {}
-public int test(String a) { return 1; }
-```
-- **Mục đích:** Phân biệt luật Java Language và luật JVM.
-- **Giải thích / Trả lời:** Trong code Java (.java), ĐÂY LÀ LỖI COMPILE! Java cấm Nạp chồng (Overload) dựa trên kiểu trả về. 
-NHƯNG, dưới tầng Máy ảo JVM (.class), ĐIỀU NÀY LÀ HỢP LỆ! JVM phân biệt các hàm dựa trên MỌI THỨ (Cả Tên, Tham số lẫn Kiểu trả về). Chính nhờ kẽ hở này của JVM, Trình biên dịch mới có thể tạo ra các Bridge Methods nằm song song với hàm gốc mà không bị báo lỗi.
+---
 
-**4. [Bẫy] Nếu Type Erasure chỉ gây phiền toái và bắt Compiler đẻ ra cả đống Bridge Method rác, tại sao Java không từ bỏ Type Erasure đi cho rồi?**
-- **Mục đích:** Thấu hiểu sự đánh đổi của Kiến trúc hệ thống.
-- **Giải thích / Trả lời:** Từ bỏ Type Erasure đồng nghĩa với việc Java phải thay đổi cấu trúc Máy ảo (JVM) để JVM có thể hiểu được Generics (Reified Generics). Nếu làm vậy, hàng chục ngàn thư viện Java 1.4 cũ (không có Generics) sẽ không thể nào chạy được trên JVM mới. Triết lý sống còn của Java là "Write once, run anywhere" (Tương thích ngược 100%). Họ chấp nhận code của Compiler xấu đi một chút, để bảo vệ hệ sinh thái vĩ đại đã tồn tại trước đó.
+## 7. Interview Questions
 
-**5. [Thực Chiến] Khi tôi Inspect mã nguồn của thư viện Spring bằng công cụ Decompiler, tôi thấy có 2 hàm y hệt nhau cùng tên `save` trong class `UserRepository`. Có phải thư viện bị lỗi không?**
-- **Mục đích:** Ứng dụng thực tiễn của Bridge Method.
-- **Giải thích / Trả lời:** Không hề. Đó là do công cụ Decompiler dịch thẳng từ file `.class` (Bytecode) sang mã Java. Hàm thứ nhất là hàm `save(User)` do con người viết, hàm thứ hai là `save(Object)` (Bridge Method) do Compiler sinh ra để khớp với Generic Interface `CrudRepository`.
+**1. [Internal] Bridge Method là gì và tại sao trình biên dịch `javac` bắt buộc phải sinh ra nó?**
+- **Mục đích của câu hỏi:** Kiểm tra sự hiểu biết gắn kết giữa Type Erasure và Polymorphism trong JVM.
+- **Giải thích / Trả lời:** Bridge Method là phương thức ẩn (`ACC_BRIDGE`, `ACC_SYNTHETIC`) do trình biên dịch tự sinh trong lớp con khi lớp con ghi đè một phương thức generic của lớp cha/interface (với kiểu tham số cụ thể hơn) hoặc ghi đè với Covariant Return Type. Mục đích là để bảo toàn tính đa hình (dynamic dispatch) ở tầng JVM sau khi Type Erasure đã chuyển chữ ký hàm ở lớp cha thành `Object` hoặc bound.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ rằng Bridge Method được viết thủ công bởi lập trình viên hoặc được JVM tạo động lúc chạy (thực tế là `javac` tạo sẵn lúc compile vào file `.class`).
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới tác dụng phụ của Bridge Method trong ví dụ Raw Type: nhờ lệnh `checkcast` bên trong Bridge Method mà dữ liệu sai kiểu bị chặn ngay khi gọi qua raw reference thay vì lọt sâu vào logic bên trong lớp con.
 
-## 10. Exercises
+**2. [Reflection] Khi quét `clazz.getDeclaredMethods()` bằng Reflection, tại sao thỉnh thoảng ta thấy 2 phương thức trùng tên cùng tồn tại và làm sao lọc bỏ Bridge Method?**
+- **Mục đích của câu hỏi:** Xử lý sự cố thực tế khi viết framework, AOP, hoặc Reflection scanner.
+- **Giải thích / Trả lời:** Vì `getDeclaredMethods()` trả về toàn bộ phương thức trong file `.class`, bao gồm cả các Bridge Method và Synthetic Method do compiler sinh ra (ví dụ vừa thấy `setData(Integer)` vừa thấy `setData(Object)`). Để nhận biết và bỏ qua chúng, gọi `method.isBridge()` (hoặc `method.isSynthetic()`).
+- **Sai lầm hay gặp (Điểm trừ):** Viết thư viện validation hoặc Spring controller scanner qua Reflection nhưng quên lọc `!method.isBridge()`, dẫn tới xử lý/gắn route trùng lặp hoặc gắn nhầm kiểu `Object` lên metadata.
+- **Điểm cộng (Bonus / How to impress):** Nêu tên lớp tiện ích **`BridgeMethodResolver`** nổi tiếng trong Spring Framework — được tạo ra chuyên để giải mã ngược từ một Bridge Method về đúng phương thức gốc nhằm đọc chính xác annotations (`@Transactional`, `@GetMapping`) khai báo trên hàm gốc!
 
-- **Basic:** Tạo class `Box<T>` có hàm `void set(T val)`. Lớp con `StringBox extends Box<String>` ghi đè hàm `set(String val)`. Biên dịch file này ra `.class`.
-- **Implementation (Hacker):** Mở cửa sổ Terminal/Command Prompt. Dùng công cụ `javap` của JDK để tháo tung file Bytecode ở bài tập trên bằng lệnh: `javap -c -p StringBox.class`. Căng mắt ra tìm hàm `setData(java.lang.Object)`. Hãy chụp lại và ăn mừng vì bạn vừa tìm ra bí mật của Java.
-- **Debug:** Trong `StringBox`, cố tình tạo một hàm mới tên là `void set(Object val)`. Lúc này Compiler sẽ văng lỗi `Name clash`. Bạn vừa tự tay xây một cái cầu, và nó đâm sầm vào cái cầu mà Compiler dự định xây! Giải thích hiện tượng.
+**3. [JVM vs Java] Tại sao trong mã nguồn `.java` không được viết hai hàm cùng tên, cùng tham số và chỉ khác kiểu trả về, nhưng bên trong file `.class` lại tồn tại song song `User create()` và `Object create()`?**
+- **Mục đích của câu hỏi:** Phân biệt quy tắc của Java Language Specification (JLS) và JVM Specification (JVMS).
+- **Giải thích / Trả lời:** Theo luật ngôn ngữ Java (JLS), chữ ký phương thức (method signature) chỉ tính tên và danh sách kiểu tham số — không tính kiểu trả về — để tránh nhập nhằng khi người gọi bỏ qua kết quả trả về (`factory.create();`). Tuy nhiên, ở tầng JVM bytecode (JVMS), nhận diện phương thức (method descriptor) bao gồm cả **kiểu trả về** (`()LUser;` và `()Ljava/lang/Object;`). Chính nhờ sự khác biệt này, `javac` có thể phát hành cả hai phương thức vào cùng một file `.class` cho Bridge Methods và Covariant Return Types mà JVM verifier vẫn chấp nhận hợp lệ.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời sai rằng "trình biên dịch đổi tên hàm bridge thành một tên khác như `create$bridge`" (tên hàm vẫn giữ nguyên y hệt, chỉ khác descriptor!).
+- **Điểm cộng (Bonus / How to impress):** Khuyến khích dùng `javap -c -p` kiểm chứng hai descriptor hoàn toàn giống tên `setData` hoặc `create`.
 
-## 11. References & Cross References
-- **See Also:** [96-Type-Erasure.md](96-Type-Erasure.md).
-- **Prerequisites:** [39-Polymorphism.md](../03-OOP/39-Polymorphism.md), [96-Type-Erasure.md](96-Type-Erasure.md).
-- **Official Documentation:** [Bridge Methods (Oracle)](https://docs.oracle.com/javase/tutorial/java/generics/bridgeMethods.html).
+**4. [Language Design] Tại sao Java chấp nhận sinh thêm Bridge Methods và giữ Type Erasure thay vì bỏ Type Erasure hoàn toàn?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về đánh đổi kiến trúc và tương thích nhị phân ngược.
+- **Giải thích / Trả lời:** Bỏ Type Erasure đòi hỏi thay đổi định dạng JVM để hỗ trợ Reified Generics, có nguy cơ phá vỡ **tương thích nhị phân ngược (Binary Backward Compatibility)** — khiến hàng triệu dòng bytecode/thư viện Java 1.4 cũ không tương tác mượt mà được với các collection và interface mới ở Java 5+. (Lưu ý: tách biệt rạch ròi khái niệm *Binary Backward Compatibility* với *Write Once, Run Anywhere* — tức tính đa nền tảng OS/CPU của bytecode!). Java chấp nhận sự phức tạp bổ sung ở `javac` (như Bridge Methods) để bảo vệ hệ sinh thái bytecode và giữ Metaspace gọn nhẹ.
+- **Sai lầm hay gặp (Điểm trừ):** Nhầm lẫn *Binary Backward Compatibility* (tương thích qua các phiên bản JDK) với *Write Once, Run Anywhere* (tính đa nền tảng).
+- **Điểm cộng (Bonus / How to impress):** Đề cập tới việc JVM hiện đại xử lý Bridge Methods rất hiệu quả nhờ JIT inlining, nên cái giá runtime gần như bằng 0.
+
+**5. [Debug] Vì sao StackTrace khi xảy ra `ClassCastException` đôi khi báo lỗi tại dòng số 1 của class (nơi chỉ có khai báo `public class ...`)?**
+- **Mục đích của câu hỏi:** Kỹ năng đọc hiểu và truy vết lỗi trong production logs.
+- **Giải thích / Trả lời:** Các phương thức tổng hợp do trình biên dịch sinh ra (`ACC_BRIDGE`, `ACC_SYNTHETIC`) không tương ứng với một dòng code cụ thể nào trong tệp `.java` gốc, nên bảng ánh xạ số dòng (`LineNumberTable`) thường gán nó về dòng khai báo lớp (dòng 1) hoặc vị trí gần nhất. Khi lời gọi qua Raw Type đi xuyên qua Bridge Method và thất bại ở lệnh `checkcast`, StackTrace sẽ hiển thị đúng dòng giả định này.
+- **Sai lầm hay gặp (Điểm trừ):** Hoang mang cho rằng file `.class` bị lệch bản build với mã nguồn khi thấy stack trace báo dòng số 1 không có code.
+- **Điểm cộng (Bonus / How to impress):** Nêu cách dùng `javap -l -c -p` để kiểm tra bảng `LineNumberTable` và xác nhận ngoại lệ phát sinh ngay trong Bridge Method.
+
+---
+
+## 8. Exercises
+
+- **Basic:** Tạo `interface Box<T> { void put(T t); }` và `class StringBox implements Box<String>`. Biên dịch rồi dùng `javap -c -p StringBox` để quan sát cả hai hàm `put(String)` và bridge method `put(Object)` với cờ `ACC_BRIDGE, ACC_SYNTHETIC`.
+- **Implementation (Reflection Filter):** Dùng Reflection duyệt qua `StringBox.class.getDeclaredMethods()`, in ra tên hàm, tham số, kết quả `m.isBridge()`, và `m.isSynthetic()`.
+- **Debug (`Raw Type` Exception):** Tạo `Box<String> b = new StringBox(); Box raw = b; raw.put(Integer.valueOf(42));` để quan sát StackTrace ném `ClassCastException` từ chính Bridge Method.
+
+---
+
+## 9. References & Cross References
+
+- **See Also:** [96-Type-Erasure.md](96-Type-Erasure.md), [103-Generic-Reflection.md](103-Generic-Reflection.md), [95-Generic-Interfaces.md](95-Generic-Interfaces.md).
+- **Prerequisites:** [36-Polymorphism.md](../03-OOP/36-Polymorphism.md), [96-Type-Erasure.md](96-Type-Erasure.md).
+- **Official Documentation:** [Effects of Type Erasure and Bridge Methods (Oracle)](https://docs.oracle.com/javase/tutorial/java/generics/bridgeMethods.html)

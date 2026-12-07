@@ -127,4 +127,4 @@ Tuy nhiên, sự linh hoạt của Phaser đi kèm với chi phí (overhead) v�
 ## 8. References & Cross References
 - **See Also:** [186-CountDownLatch.md](186-CountDownLatch.md), [187-CyclicBarrier.md](187-CyclicBarrier.md).
 - **Prerequisites:** Bài 80 - Đồng bộ hóa (J.U.C Synchronizers).
-- **Official Documentation:** [Phaser API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/Phaser.html).
+- **Official Documentation:** [Phaser API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Phaser.html).

@@ -99,5 +99,5 @@ Phải dùng Tool (Ví dụ Datadog, JFR) đo đạc xem hàm nào tốn 90% th�
 ---
 
 ## 6. References & Cross References
-- **See Also**: [345-JIT-Compiler.md](345-JIT-Compiler.md), [138-StringBuilder-Buffer.md](138-StringBuilder-Buffer.md).
+- **See Also**: [215-JIT-Compiler.md](../11-JVM-Internals-and-Performance/215-JIT-Compiler.md), [138-StringBuilder-Buffer.md](../02-Java-Language/18-Strings.md).
 - **Concept**: Optimization Pyramid, Premature Optimization, Profiling, JMH, Escape Analysis.

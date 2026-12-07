@@ -113,4 +113,4 @@ Trong quá trình đọc 1 bài nhạc, nó vô tình đọc trúng 1 Byte mang 
 ## 8. References & Cross References
 - **See Also:** [125-OutputStream.md](125-OutputStream.md), [128-Buffered-Streams.md](128-Buffered-Streams.md).
 - **Prerequisites:** [122-IO-Overview.md](122-IO-Overview.md).
-- **Official Documentation:** [Class InputStream (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/io/InputStream.html).
+- **Official Documentation:** [Class InputStream (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/InputStream.html).

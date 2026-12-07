@@ -5,132 +5,160 @@ Prerequisites:
   - 129-Data-Streams
 Estimated Reading Time: 30 min
 Estimated Practice Time: 25 min
-Interview Frequency: Medium (Câu hỏi phân biệt với Serializable cực kỳ phổ biến)
-Production Importance: Medium (Dùng khi cần Ép xung Hiệu năng Cực hạn của Tốc độ Đọc/Ghi Hệ thống)
+Interview Frequency: Medium (Câu hỏi phân biệt với Serializable rất phổ biến)
+Production Importance: Medium (Hữu ích khi cần kiểm soát hoàn toàn định dạng nhị phân và giảm metadata)
 Java Version:
-  - Java 1.1
+  - Java 1.1+
 ```
 
-# 133 - Tự Quản Lý Tuần Tự Hóa (Externalizable) (Bản Bách Khoa Toàn Thư)
+# 133 - Tự quản lý tuần tự hóa (`java.io.Externalizable`)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Bạn đã biết ở Bài 131, cỗ máy `Serializable` của Java hoạt động rất thong thả nhưng lười biếng. Nó dùng Khám Phá Mã Nguồn (Reflection) để tự mò mẫm Tên Biến, Kiểu dữ liệu, rồi đóng gói vào một File Phình To gấp 3 lần bình thường (Chứa Metadata Tên Lớp, Tên Biến...). Tốc độ Rùa bò!
-Nếu bạn làm Hệ thống Giao dịch Chứng khoán (High-Frequency Trading), một nano-giây cũng làm nên lịch sử, việc để Java "Tự mò" là không thể chấp nhận được.
-Bạn cần Giành Lấy Quyền Kiểm Soát 100%! Bạn tự mình viết code ném từng cái ID, từng cái Name vào File. Không cho Java nhét thêm rác, File sinh ra sẽ Nhỏ Nhất và Nhanh Nhất!
-Đó là lý do Giao diện **`java.io.Externalizable`** ra đời.
-Kết thúc bài học, bạn sẽ phân tích được Cơ chế Đóng-Mở tùy chỉnh hoàn toàn này, và nắm rõ Cái Bẫy Constructor Rỗng chết người khi Khôi phục Dữ liệu.
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. Anatomy of Externalizable (Kẻ Hủy Diệt Reflection)
+Cơ chế mặc định của `Serializable` dựa vào Reflection để tự động phân tích cấu trúc lớp và ghi kèm rất nhiều siêu dữ liệu (tên lớp, mô tả từng trường, phân cấp kế thừa), khiến kích thước dữ liệu phình to và tốc độ tuần tự hóa bị chậm đáng kể trong các hệ thống nhạy cảm về độ trễ hoặc băng thông.
 
-Giao diện `Externalizable` là con kế thừa (extends) của `Serializable`.
-Nhưng nó KHÔNG PHẢI LÀ Giao Diện Đánh Dấu (Marker Interface). Nó **Bắt Buộc** bạn phải viết code (Override) 2 hàm sau:
+Giao diện `java.io.Externalizable` trao lại **toàn quyền kiểm soát luồng byte nhị phân** cho lập trình viên. Sau bài học này, bạn sẽ nắm được:
+- Hợp đồng `writeExternal` và `readExternal` cùng lợi ích giảm kích thước payload.
+- Yêu cầu bắt buộc về `public` no-arg constructor khi khôi phục đối tượng `Externalizable`.
+- Ảnh hưởng thực tế lên từ khóa `transient`, `serialVersionUID`, và thứ tự đọc/ghi nhị phân.
+
+---
+
+## 2. Cấu trúc của giao diện `Externalizable`
+
+`Externalizable` kế thừa từ `Serializable`, nhưng không phải là Marker Interface mà bắt buộc lớp triển khai phải ghi đè 2 phương thức sau:
 
 ```java
 public interface Externalizable extends Serializable {
-    // Ép bạn tự định nghĩa cách Ghi File
     void writeExternal(ObjectOutput out) throws IOException;
-    
-    // Ép bạn tự định nghĩa cách Đọc File
     void readExternal(ObjectInput in) throws IOException, ClassNotFoundException;
 }
 ```
 
-## 3. Triển Khai Thực Tế (Fast & Furious)
+Khi `ObjectOutputStream` gặp đối tượng `Externalizable`, nó không tự dùng Reflection quét trường nữa mà chỉ ghi thông tin định danh lớp, rồi ủy quyền hoàn toàn việc tuần tự hóa các trường cho `writeExternal(...)`.
 
-Dưới đây là cách bạn Kiểm soát Cỗ máy. Máy ảo Java sẽ Dừng Hoàn Toàn Thuật toán Reflection Chậm chạp của nó lại, và Giao Phó Sinh Sát Của Object cho 2 cái Hàm này của bạn.
+---
+
+## 3. Triển khai thực tế
 
 ```java
-import java.io.*;
+import java.io.Externalizable;
+import java.io.IOException;
+import java.io.ObjectInput;
+import java.io.ObjectOutput;
 
 public class FastUser implements Externalizable {
+    private static final long serialVersionUID = 1L;
+
     private int id;
     private String name;
-    // ... CÓ THỂ CÓ HÀNG TRĂM BIẾN KHÁC 
+    private String internalCacheNote; // Không muốn ghi xuống đĩa
 
-    // BẮT BUỘC: Lớp Externalizable PHẢI CÓ Hàm Khởi Tạo Rỗng PUBLIC
-    public FastUser() {}
+    // BẮT BUỘC phải là PUBLIC no-arg constructor!
+    public FastUser() {
+    }
 
-    public FastUser(int id, String name) {
+    public FastUser(int id, String name, String internalCacheNote) {
         this.id = id;
         this.name = name;
+        this.internalCacheNote = internalCacheNote;
     }
 
     @Override
     public void writeExternal(ObjectOutput out) throws IOException {
-        // TÔI TỰ QUYẾT ĐỊNH GHI GÌ! (Giống hệt DataOutputStream)
-        out.writeInt(id); 
-        out.writeUTF(name);
-        // Hàng trăm biến khác tôi KHÔNG thèm ghi. Tôi vứt!
+        // Tự chọn trường và thứ tự ghi nhị phân tối giản
+        out.writeInt(id);
+        out.writeUTF(name != null ? name : "");
+        // Bỏ qua hoàn toàn internalCacheNote
     }
 
     @Override
-    public void readExternal(ObjectInput in) throws IOException, ClassNotFoundException {
-        // TÔI TỰ ĐỌC VÀ LẮP RÁP (BẮT BUỘC PHẢI ĐÚNG THỨ TỰ LÚC GHI)
+    public void readExternal(ObjectInput in) throws IOException {
+        // BẮT BUỘC đọc đúng chính xác thứ tự đã ghi ở writeExternal
         this.id = in.readInt();
         this.name = in.readUTF();
     }
 }
 ```
 
-Nhờ đoạn code trên:
-- File sinh ra CHỈ CHỨA đúng 4 Byte của `id` và Cục chữ của `name`. Nó Không Bị Nhét Tên Biến, Không Bị Nhét Siêu dữ liệu (Metadata) cồng kềnh.
-- Việc đọc là Bắn thẳng (Direct Casting) bằng C/C++ Native, không dùng Reflection mò đường. Tốc độ Nhanh Cực Cấp.
+**Lợi ích đạt được:**
+- Dữ liệu trường không bị bọc kèm mô tả tên trường như `Serializable` mặc định, giúp dung lượng tệp/gói tin giảm mạnh.
+- Không tốn chi phí Reflection duyệt cây phân cấp các trường tại runtime.
 
-## 4. Bẫy Tử Thần: Constructor Rỗng PUBLIC
+---
 
-Luật Khôi Phục (Deserialize) của 2 Giao diện có sự Khác Biệt Chí Mạng!
+## 4. Quy tắc `public` no-arg constructor và số phận của `transient`
 
-- **`Serializable` (Bài 130):** Máy ảo dùng Ma thuật JVM vớt Object lên RAM, BỎ QUA HOÀN TOÀN TẤT CẢ CÁC HÀM CONSTRUCTOR của Lớp đó (Nó bốc dữ liệu nhét thẳng vào Biến).
-- **`Externalizable` (Hiện tại):** Ma thuật đó bị TẮT! Máy ảo bắt buộc phải khởi tạo Object giống hệt con người: Nó **Sẽ gọi hàm Constructor Rỗng (No-arg Constructor)** của Lớp đó để tạo 1 cái Xác Trống Rỗng. Sau khi tạo xác xong, nó mới móc Hàm `readExternal()` vào cái Xác đó để Đổ Dữ Liệu vô.
-👉 Hậu quả: Nếu Lớp `Externalizable` của bạn KHÔNG CÓ Constructor Rỗng (Hoặc bị Khóa bằng `private`), Máy ảo không đẻ được cái Xác. Lỗi **`InvalidClassException: no valid constructor`** sẽ Bắn Ra Lập Tức phá nát Ứng dụng.
+### 4.1. Khác biệt vòng đời khôi phục đối tượng
 
-## 5. Số Phận Của Biến `transient`
+- **Với `Serializable`:** `ObjectInputStream` cấp phát bộ nhớ cấp thấp mà **không gọi** constructor của chính lớp `Serializable` (chỉ gọi no-arg constructor của lớp cha đầu tiên không `Serializable`).
+- **Với `Externalizable`:** `ObjectInputStream` **bắt buộc gọi constructor không tham số có tầm nhìn `public`** của chính lớp đó để tạo một thực thể nền hợp lệ trước, sau đó mới gọi `readExternal(in)` trên thực thể vừa tạo để nạp dữ liệu vào các trường. Nếu lớp thiếu constructor này (hoặc đặt là `private`/`protected`), JVM lập tức ném **`InvalidClassException: no valid constructor`**.
 
-Nếu bạn dùng `Externalizable`, từ khóa `transient` trở thành VÔ DỤNG (Bị phớt lờ hoàn toàn).
-Tại sao? Vì bạn đang Tự Làm Chủ Hàm `writeExternal()`. Bạn muốn biến nào Không Bị Ghi Xuống thì bạn... Đừng Viết Lệnh `out.write(biến_đó)` vào trong hàm! Bạn đã nắm quyền Sinh Sát, việc gì phải nhờ hệ thống bỏ qua giùm?
+### 4.2. Từ khóa `transient` không còn tác dụng tự động
 
-## 6. Bảng So Sánh Quyết Định (The Ultimate Showdown)
+Khi triển khai `Externalizable`, mọi quyết định trường nào được ghi và trường nào bị bỏ qua nằm hoàn toàn trong code của `writeExternal()`. Từ khóa `transient` bị cơ chế mặc định bỏ qua (trừ khi lập trình viên tự kiểm tra thủ công, vốn không cần thiết vì chỉ cần không ghi trường đó trong `writeExternal`).
 
-| Tính chất | `Serializable` | `Externalizable` |
+---
+
+## 5. So sánh `Serializable` và `Externalizable`
+
+| Tiêu chí | `Serializable` | `Externalizable` |
 | :--- | :--- | :--- |
-| **Cách hiện thực** | Cắm cờ (Marker). JVM Tự động làm mọi thứ. | Bắt buộc code Override 2 hàm `writeExternal`, `readExternal`. |
-| **Performance (Tốc độ)** | Chậm Rùa Bò (Do Reflection và Phân tích Metadata). | Siêu Nhanh (Gọi trực tiếp API, luồng nhị phân thuần túy). |
-| **Space (Kích thước File)** | Khổng lồ (Chứa phả hệ Lớp, Tên biến, Chữ ký). | Bé Hạt Tiêu (Chỉ có Data thô). |
-| **Constructor Rule** | Lúc Hồi Sinh KHÔNG GỌI Constructor của chính nó. | BẮT BUỘC gọi Constructor Rỗng Public lúc Hồi Sinh. |
-| **Từ khóa `transient`** | Nhận diện và Xóa sổ biến khỏi quá trình Ghi. | Vô dụng / Không quan tâm. Lập trình viên tự quyết bằng Code. |
-| **Mức độ kiểm soát** | Kém (Phải xài mẹo `private writeObject`). | Tuyệt đối 100%. |
+| **Bản chất giao diện** | Marker Interface (trống) | Interface gồm 2 phương thức `writeExternal` / `readExternal` |
+| **Trách nhiệm thực thi** | JVM tự xử lý qua Reflection (hoặc `writeObject`/`readObject` tùy chỉnh) | Lập trình viên tự viết toàn bộ logic đọc/ghi |
+| **Kích thước dữ liệu** | Lớn (chứa mô tả đầy đủ các trường & phả hệ) | Gọn nhẹ (chỉ lưu định danh lớp + dữ liệu thô tự chọn) |
+| **Tốc độ tuần tự hóa** | Chậm hơn do Reflection và xử lý metadata | Nhanh hơn rõ rệt khi ghi nhị phân trực tiếp |
+| **Yêu cầu Constructor** | Không cần no-arg constructor trên lớp `Serializable` | Bắt buộc có **`public` no-arg constructor** |
+| **Từ khóa `transient`** | Tự động bỏ qua trường `transient` | Không có tác dụng; tự loại trừ trong `writeExternal` |
+| **Kế thừa lớp cha** | Tự động tuần tự hóa trường của lớp cha nếu cha cũng `Serializable` | Lớp con phải tự gọi `super.writeExternal` / `super.readExternal` nếu cần lưu phần của cha |
 
-## 7. Interview Questions
+---
 
-**1. [Khái Niệm] Đâu là sự khác biệt lớn nhất giữa Giao diện Serializable và Externalizable trong Java?**
-- **Mục đích:** Sàng lọc kiến thức Kiến Trúc cốt lõi.
-- **Giải thích / Trả lời:** `Serializable` là một Giao diện Rỗng (Marker Interface), khi dùng nó, JVM sẽ gánh vác toàn bộ trách nhiệm đóng gói dữ liệu bằng thuật toán Nội bộ (Reflection). File sẽ rất to và chạy chậm do dính nhiều Metadata. `Externalizable` bắt buộc Lập trình viên phải TỰ TAY THIẾT KẾ CÁCH ĐÓNG GÓI qua 2 hàm `writeExternal` và `readExternal`. Nó bỏ qua Reflection, giúp file cực nhẹ và tốc độ giải mã cực nhanh. Phù hợp cho Ứng dụng Băng thông Mạng hẹp.
+## 6. Câu hỏi phỏng vấn (Interview Questions)
 
-**2. [Mã Nguồn] Tại sao lớp implement Externalizable lại bắt buộc phải khai báo Public No-arg Constructor, trong khi Serializable thì không?**
-- **Mục đích:** Kiểm tra luồng thực thi (Execution Flow) vòng đời đối tượng.
-- **Giải thích / Trả lời:** Khi Java hồi sinh một Object `Serializable`, nó dùng chức năng Đúc Vùng Nhớ ẩn sâu của C++ (Unsafe allocation) để kéo Object lên mà Bỏ Qua hoàn toàn Khối khởi tạo. Nó tự đắp Data trực tiếp vào vùng nhớ. 
-Nhưng khi hồi sinh Object `Externalizable`, do bạn là người Mắm Quyền ghi data, Java phải Gọi Constructor Rỗng (Bắt buộc phải Public) để sinh ra một cái "Vỏ Rỗng" theo đúng tiêu chuẩn OOP. Sau khi có Vỏ Rỗng, Java mới Giao Cái Vỏ đó lại cho hàm `readExternal()` của bạn để bạn tự múc Data từ Đĩa cứng rót ngược lại vào cái Vỏ. Nếu không có constructor rỗng, Java không nặn được cái Vỏ!
+### Câu hỏi 1: Sự khác biệt cốt lõi nhất giữa `Serializable` và `Externalizable` là gì?
+- **Mục đích của câu hỏi:** Đánh giá khả năng nắm vững hai cơ chế tuần tự hóa chuẩn trong `java.io`.
+- **Giải thích / Trả lời:** `Serializable` là Marker Interface trao toàn quyền cho JVM tự động duyệt đối tượng bằng Reflection, đổi lại dữ liệu nhiều metadata và chậm hơn. `Externalizable` kế thừa `Serializable` nhưng bắt buộc lập trình viên tự cài đặt `writeExternal` và `readExternal`, giúp loại bỏ metadata thừa của từng trường, kiểm soát thứ tự/nén dữ liệu, và cải thiện tốc độ đáng kể trong các hệ thống cần thông lượng cao (hoặc khi dùng với custom protocol như Kryo/Protobuf trước khi thay hẳn Java Serialization).
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `Externalizable` không hề kế thừa `Serializable` hoặc dùng chung được mà không cần giữ thứ tự trường.
+- **Điểm cộng:** Chỉ ra rằng ngay cả trong ứng dụng hiện đại, với bài toán hiệu năng cực cao giữa các tiến trình, ta thường ưu tiên Protobuf, Avro, FlatBuffers hoặc Kryo thay vì duy trì binary compatibility bằng tay với `Externalizable`.
 
-**3. [Bẫy Thực Chiến] Trong hàm `writeExternal`, tôi dùng `out.writeUTF(name)` trước rồi mới `out.writeInt(id)`. Nhưng trong hàm `readExternal`, tôi lại gọi `in.readInt()` rồi mới `readUTF()`. Trình biên dịch có báo Lỗi Mảng Dữ Liệu Lệch cho tôi biết trước không?**
-- **Mục đích:** Kỹ năng xử lý Khối Nhị Phân thô.
-- **Giải thích / Trả lời:** HOÀN TOÀN KHÔNG. Trình Biên Dịch (Compiler) không thông minh đến mức biết bạn đang viết gì ở Runtime. File nhị phân sinh ra là một Cục Dính Liền. Nếu bạn Đọc Sai Thứ Tự lúc Ghi, ở lúc Runtime (Khi App Đang Chạy), hàm `readInt` sẽ nuốt nhầm 4 Ký tự đầu tiên của Tên `name` rồi Dịch Ngược lại thành Số Int (Ra một con số Khủng khiếp sai lệch hoàn toàn). Khủng hoảng Data Corruption nổ ra mà không văng Exception. Lập trình viên phải chịu 100% trách nhiệm đảm bảo Cấu Trúc FIFO (Vào trước Ra trước).
+### Câu hỏi 2: Vì sao `Externalizable` bắt buộc lớp triển khai phải có `public` no-arg constructor, còn `Serializable` thì không?
+- **Mục đích của câu hỏi:** Kiểm tra hiểu biết về luồng khôi phục thực thể bên trong `ObjectInputStream`.
+- **Giải thích / Trả lời:** Với `Serializable`, `ObjectInputStream` tạo thực thể trực tiếp bằng cơ chế cấp phát nội bộ của JVM rồi điền giá trị vào từng trường qua Reflection, bỏ qua constructor của các lớp `Serializable`. Ngược lại, với `Externalizable`, vì lập trình viên tự viết phương thức thành viên `readExternal()` trên đối tượng, `ObjectInputStream` phải khởi tạo sẵn một đối tượng sống bằng cách gọi **`public` no-arg constructor** thông qua Reflection trước, rồi mới gọi `obj.readExternal(in)` để người dùng tự đổ dữ liệu vào. Thiếu constructor này hoặc để phạm vi `protected`/`private` sẽ gây `InvalidClassException`.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời sai phạm vi truy cập cho phép (cho rằng `protected` hay `package-private` cũng đủ như trường hợp lớp cha của `Serializable` — thực tế với `Externalizable`, `ObjectInputStream` yêu cầu **bắt buộc `public`**!).
+- **Điểm cộng:** Lưu ý thêm với lớp kế thừa một lớp cha cũng `Externalizable`: trong `writeExternal`/`readExternal` của lớp con phải chủ động gọi `super.writeExternal(out)` và `super.readExternal(in)`, nếu không các trường lớp cha sẽ bị mất!
 
-**4. [Thiết Kế] Nếu tôi dùng `Serializable`, nhưng tôi định nghĩa thêm 2 hàm Ma thuật `private writeObject()` và `private readObject()` (Như Bài 131) để Tự điều khiển. Vậy nó CÓ ĐẠT ĐƯỢC tốc độ NHANH NHƯ `Externalizable` không?**
-- **Mục đích:** Tư duy hệ thống sâu sắc (Deep System Tuning).
-- **Giải thích / Trả lời:** KHÔNG BAO GIỜ. Kể cả khi bạn dùng Hàm Ma thuật trên `Serializable`, Máy Ảo Java VẪN PHẢI GHI BỘ METADATA CỦA CLASS (Tên class, Tên biến, Type, ID Phiên Bản) xuống File đĩa cứng để phục vụ cho thuật toán Rà soát Phả Hệ. Tốc độ Ghi Vẫn Chậm (Overhead Cấu trúc).
-Với `Externalizable`, Mọi thứ thừa thãi đều Bị Chặt Đứt. Nó chỉ lưu Tên Class 1 lần duy nhất, còn lại là DATA THÔ CHAY 100%. Đó là cấp độ Ép Xung Hiệu Năng cao nhất của Luồng Ghi Đĩa Java truyền thống.
+### Câu hỏi 3: Điều gì xảy ra nếu trong `writeExternal` ghi `out.writeUTF(name)` trước `out.writeInt(id)`, nhưng trong `readExternal` lại gọi `in.readInt()` trước `in.readUTF()`?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức thực hành khi thao tác với luồng nhị phân thô (`ObjectOutput` / `ObjectInput`).
+- **Giải thích / Trả lời:** Trình biên dịch không thể kiểm tra lỗi này lúc compile. Tại runtime, luồng byte chỉ là một chuỗi nhị phân liên tiếp không tự mô tả tên trường: `in.readInt()` sẽ đọc nhầm 4 byte đầu tiên (bao gồm 2 byte độ dài UTF-8 của `writeUTF` và 2 byte ký tự đầu của `name`), chuyển đổi thành một con số nguyên sai lệch hoàn toàn; sau đó `in.readUTF()` đọc phần byte còn lại dẫn tới sai dữ liệu âm thầm (silent data corruption) hoặc `UTFDataFormatException` / `EOFException`. Lập trình viên phải bảo đảm thứ tự đọc khớp 100% với thứ tự ghi.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `ObjectInput` tự đối chiếu theo tên biến hoặc kiểu dữ liệu như JSON/XML.
+- **Điểm cộng:** Đề xuất cách đánh số phiên bản schema đầu luồng (`out.writeByte(VERSION)`) ngay trong `writeExternal` để có thể nâng cấp tương thích ngược an toàn khi lớp thay đổi trường trong tương lai.
 
-## 8. Exercises
+### Câu hỏi 4: Một lớp `Serializable` có cài đặt `private void writeObject` và `private void readObject` tùy chỉnh có đạt được kích thước và tốc độ tương đương `Externalizable` không?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết sâu về chi phí khung metadata của `ObjectOutputStream`.
+- **Giải thích / Trả lời:** Rất gần nhưng vẫn có khác biệt nhỏ về khởi tạo và mô tả lớp. Khi dùng `writeObject`/`readObject` trên `Serializable`, JVM vẫn ghi đầy đủ bản mô tả lớp (`ObjectStreamClass` gồm tên các trường non-transient trừ khi dùng `defaultWriteObject` cẩn thận, hoặc ít nhất mô tả cấu trúc class) nếu lớp có các trường mặc định, trừ phi đánh dấu hết trường là `transient` và tự ghi hoàn toàn. Tuy vậy với `Serializable`, bạn tránh được ràng buộc phải phơi bày `public` no-arg constructor (giữ được các `final` field hoặc validation tốt hơn khi tự kiểm soát trong `readObject`), trong khi `Externalizable` ép buộc các trường có thể gán lại trong `readExternal` (không thể gán cho biến `final`!).
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `Externalizable` vẫn gán được trực tiếp vào trường `private final` trong `readExternal()` (không thể, vì `readExternal` là phương thức bình thường được gọi *sau* constructor!).
+- **Điểm cộng:** Chỉ rõ đánh đổi then chốt giữa `final`/bất biến và `Externalizable`: các trường được khôi phục trong `readExternal` không thể khai báo `final`.
 
-- **Performance Race (Cuộc Đua Tốc Độ):**
-  - Tạo Class `SlowData implements Serializable` chứa 2 biến `long id` và `String data = "Hello World"`.
-  - Tạo Class `FastData implements Externalizable` y hệt như trên, override 2 hàm để ghi `id` và `data`.
-  - Viết vòng lặp For Ghi (Serialize) 100,000 cái `SlowData` ra file `slow.ser`. Đo thời gian (System.currentTimeMillis).
-  - Viết vòng lặp Ghi 100,000 cái `FastData` ra file `fast.ser`. Đo thời gian.
-  - So sánh Thời gian Ghi và Kích thước Dung Lượng của 2 file trên ổ đĩa cứng. Bạn sẽ kinh hãi trước độ nặng nề của Serializable (File `slow.ser` to hơn rất nhiều lần).
-- **Constructor Crash:** Thử đổi Constructor của `FastData` từ `public` sang `private`. Gọi hàm Khôi Phục (Deserialize). Tận hưởng Lỗi `InvalidClassException`. Nhận bài học nhớ đời.
+### Câu hỏi 5: Nếu giữ `Externalizable` trong ứng dụng cần nhận dữ liệu qua mạng từ nguồn bên ngoài, cần phòng vệ rủi ro gì?
+- **Mục đích của câu hỏi:** Kiểm tra nhận thức bảo mật Deserialization (không chỉ dừng ở tốc độ).
+- **Giải thích / Trả lời:** Trước khi `readExternal` kịp chạy, attacker vẫn có thể gửi tên một lớp nguy hiểm khác có sẵn trên classpath để gây tấn công gadget chain ngay trong quá trình giải mã cấu trúc đối tượng, hoặc gửi độ dài mảng/chuỗi khổng lồ khiến `readExternal` cấp phát bộ nhớ gây OutOfMemoryError (DoS). Vì vậy luôn phải áp dụng `ObjectInputFilter` (Java 9+/17+) để whitelist lớp được phép giải mã và kiểm tra biên kích thước (`in.readInt()` giới hạn độ dài tối đa trước khi cấp phát mảng) trong `readExternal`.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ dùng `Externalizable` tự viết code thì hoàn toàn miễn nhiễm với lỗ hổng Java Deserialization.
+- **Điểm cộng:** Biết khuyến nghị chuẩn trong kiến trúc microservice hiện đại: chỉ dùng Java Serialization/Externalizable ở lớp hạ tầng nội bộ tin cậy cao hoặc thay bằng định dạng an toàn không thực thi mã tùy ý (JSON, Protobuf).
 
-## 9. References & Cross References
-- **See Also:** [131-Serialization-Internals.md](131-Serialization-Internals.md), [129-Data-Streams.md](129-Data-Streams.md).
-- **Prerequisites:** [132-Serializable.md](132-Serializable.md).
-- **Official Documentation:** [Externalizable Interface (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/io/Externalizable.html).
+---
+
+## 7. Bài tập thực hành (Exercises)
+
+1. **So sánh kích thước và thời gian (`Serializable` vs `Externalizable`):**
+   - Tạo lớp `SlowData implements Serializable` và `FastData implements Externalizable` cùng có `long id` và `String payload`.
+   - Ghi 100.000 thực thể của mỗi loại ra tệp `slow.ser` và `fast.ser` (sử dụng `System.nanoTime()` với một lượt warm-up ngắn trước khi đo để giảm nhiễu JIT). So sánh dung lượng tệp trên đĩa và thời gian thực thi.
+2. **Thử nghiệm bẫy `public` no-arg constructor:** Đổi constructor `FastData()` từ `public` sang `protected` hoặc xóa bỏ nó, sau đó chạy bước đọc `ObjectInputStream.readObject()` để quan sát `InvalidClassException`.
+3. **Thử nghiệm kế thừa `Externalizable`:** Tạo `BaseEntity implements Externalizable` và `OrderEntity extends BaseEntity`, cố ý quên gọi `super.writeExternal(out)` để quan sát dữ liệu lớp cha bị mất, sau đó bổ sung đầy đủ để khắc phục.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Interface Externalizable](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Externalizable.html)
+- Xem thêm: [Serializable](132-Serializable.md), [Serialization Internals](131-Serialization-Internals.md), [Data Streams](129-Data-Streams.md)

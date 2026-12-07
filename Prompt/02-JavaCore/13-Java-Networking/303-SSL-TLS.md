@@ -90,5 +90,5 @@ Trong ví dụ mục 3, ta dùng RSA để mã hóa `Pre-Master Secret`. Nhượ
 ---
 
 ## 6. References & Cross References
-- **See Also**: [281-Cryptography-Basics.md](281-Cryptography-Basics.md) (AES và RSA), [302-HTTPS.md](302-HTTPS.md)
+- **See Also**: [281-Cryptography-Basics.md](../12-Advanced-Java-Design-and-Best-Practices/281-Cryptography-Basics.md) (AES và RSA), [302-HTTPS.md](302-HTTPS.md)
 - **Concept**: Ephemeral Diffie-Hellman, TLS 1.3, 1-RTT.

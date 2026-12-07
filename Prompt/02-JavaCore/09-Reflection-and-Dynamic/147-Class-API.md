@@ -34,7 +34,7 @@ Class<?> voidClass = void.class;
 ### Cách 2: Gọi từ một đối tượng (Runtime Polymorphism)
 Dùng khi bạn đang có một đối tượng, nhưng đối tượng này được khai báo dưới dạng lớp cha hoặc interface, nên bạn cần biết lớp thực sự của nó lúc runtime.
 ```java
-Number n = new Integer(5); 
+Number n = 5; // Autoboxing thành Integer.valueOf(5); constructor new Integer(...) đã bị deprecate từ Java 9
 // n khai báo là Number. Nhưng kiểu thực sự của nó là Integer.
 Class<?> clazz = n.getClass(); 
 System.out.println(clazz.getName()); // In ra: java.lang.Integer
@@ -123,5 +123,5 @@ Việc gọi qua `Constructor.newInstance()` sẽ bọc bất kỳ ngoại lệ 
 
 ## 8. References & Cross References
 - **See Also:** [146-Reflection.md](146-Reflection.md), [150-Constructor-API.md](150-Constructor-API.md).
-- **Prerequisites:** [09-ClassLoader.md](../01-Java-Foundation/09-ClassLoader.md) (Tải lớp động).
-- **Official Documentation:** [Class (Oracle API Docs)](https://docs.oracle.com/javase/8/docs/api/java/lang/Class.html).
+- **Prerequisites:** [09-ClassLoader.md](../01-Java-Foundation/06-ClassLoader.md) (Tải lớp động).
+- **Official Documentation:** [Class (Oracle API Docs)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Class.html).

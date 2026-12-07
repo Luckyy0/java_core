@@ -194,4 +194,4 @@ Mã chuẩn sửa lỗi: Phải ép `Capacity` cứng bằng `new ArrayBlockingQ
 ## 10. References & Cross References
 - **See Also:** [82-ArrayBlockingQueue.md](82-ArrayBlockingQueue.md), [83-LinkedBlockingQueue.md](83-LinkedBlockingQueue.md).
 - **Prerequisites:** [80-ConcurrentLinkedQueue.md](80-ConcurrentLinkedQueue.md), [62-Queue.md](62-Queue.md).
-- **Official Documentation:** [BlockingQueue Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/BlockingQueue.html).
+- **Official Documentation:** [BlockingQueue Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/BlockingQueue.html).

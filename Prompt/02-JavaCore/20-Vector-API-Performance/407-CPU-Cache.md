@@ -91,5 +91,5 @@ Sự khác biệt đến từ **Locality of Reference (Tính cục bộ của d�
 ---
 
 ## 6. References & Cross References
-- **See Also**: [408-Cache-Line.md](408-Cache-Line.md), [135-Array-vs-List.md](135-Array-vs-List.md).
+- **See Also**: [408-Cache-Line.md](408-Cache-Line.md), [135-Array-vs-List.md](../02-Java-Language/17-Arrays.md).
 - **Concept**: CPU Cache, L1/L2/L3, Memory Latency, Cache Hit, Cache Miss, Locality of Reference.

@@ -131,5 +131,5 @@ BẮT BUỘC phải dùng lớp `java.math.BigDecimal` cho mọi tính toán li�
 ---
 
 ## 7. References & Cross References
-- **See Also**: [104-Exception-Handling-Best-Practices.md](104-Exception-Handling-Best-Practices.md), [277-Clean-Code.md](277-Clean-Code.md)
+- **See Also**: [104-Exception-Handling-Best-Practices.md](../04-Exceptions/48-Exceptions.md), [277-Clean-Code.md](277-Clean-Code.md)
 - **Concept**: NPE, Memory Leaks.

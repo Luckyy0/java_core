@@ -145,5 +145,5 @@ Nếu mỗi lần gọi API bạn lại tạo một `HttpClient` mới, bạn s�
 ---
 
 ## 6. References & Cross References
-- **See Also**: [300-HttpURLConnection.md](300-HttpURLConnection.md), [171-CompletableFuture.md](171-CompletableFuture.md) (Thực hành Async).
+- **See Also**: [300-HttpURLConnection.md](300-HttpURLConnection.md), [171-CompletableFuture.md](../10-Concurrency-Multithreading/171-CompletableFuture.md) (Thực hành Async).
 - **Concept**: HTTP/2 Multiplexing, Non-Blocking I/O.

@@ -137,4 +137,4 @@ Nếu không xử lý cẩn thận, nó có thể dẫn đến lỗi. Cách xử
 ## 9. References & Cross References
 - **See Also:** [156-Dynamic-Proxy.md](156-Dynamic-Proxy.md).
 - **Prerequisites:** OOP [149-Method-API.md](149-Method-API.md) (Xử lý hàm và ngoại lệ thông qua Reflection).
-- **Official Documentation:** [InvocationHandler (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/InvocationHandler.html).
+- **Official Documentation:** [InvocationHandler (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/InvocationHandler.html).

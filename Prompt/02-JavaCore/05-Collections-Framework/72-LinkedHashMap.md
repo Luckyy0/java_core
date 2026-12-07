@@ -204,4 +204,4 @@ Bắt buộc phải bọc bằng `Collections.synchronizedMap(new LinkedHashMap(
 ## 11. References & Cross References
 - **See Also:** [71-HashMap.md](71-HashMap.md), [68-LinkedHashSet.md](68-LinkedHashSet.md).
 - **Prerequisites:** [71-HashMap.md](71-HashMap.md).
-- **Official Documentation:** [LinkedHashMap Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/LinkedHashMap.html).
+- **Official Documentation:** [LinkedHashMap Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashMap.html).

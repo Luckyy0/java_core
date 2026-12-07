@@ -123,4 +123,4 @@ Thay vào đó, tác giả Doug Lea đã sử dụng cơ chế **`CAS (Compare-A
 ## 9. References & Cross References
 - **See Also:** [172-Executor.md](172-Executor.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md).
 - **Prerequisites:** [168-Callable.md](168-Callable.md), [169-Future.md](169-Future.md).
-- **Official Documentation:** [FutureTask Javadoc (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/FutureTask.html).
+- **Official Documentation:** [FutureTask Javadoc (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/FutureTask.html).

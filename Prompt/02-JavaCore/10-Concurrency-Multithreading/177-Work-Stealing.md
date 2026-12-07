@@ -91,4 +91,4 @@ Dữ liệu của nhiệm vụ vừa được đẩy vào hàng đợi có xác 
 ## 9. Tham khảo (References & Cross References)
 - **See Also:** [176-ForkJoinPool.md](176-ForkJoinPool.md).
 - **Prerequisites:** [81-BlockingQueue.md](../05-Collections-Framework/81-BlockingQueue.md).
-- **Official Documentation:** [ForkJoinPool API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ForkJoinPool.html).
+- **Official Documentation:** [ForkJoinPool API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ForkJoinPool.html).

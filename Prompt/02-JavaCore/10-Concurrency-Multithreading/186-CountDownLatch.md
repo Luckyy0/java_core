@@ -124,4 +124,4 @@ Và nó CŨNG KHÔNG HỀ CUNG CẤP phương thức reset để đặt lại gi
 ## 9. References & Cross References
 - **See Also:** [181-ReentrantLock.md](181-ReentrantLock.md), [187-CyclicBarrier.md](187-CyclicBarrier.md).
 - **Prerequisites:** [Tư duy lập trình đa luồng và đồng bộ hóa].
-- **Official Documentation:** [CountDownLatch API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/CountDownLatch.html).
+- **Official Documentation:** [CountDownLatch API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CountDownLatch.html).

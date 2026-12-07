@@ -94,5 +94,5 @@ Tại sao người ta nói: **"Tránh dùng Parallel Stream cho LinkedList"**?
 
 ## 8. References & Cross References
 - **See Also:** [113-Stream-API.md](113-Stream-API.md), [119-Parallel-Streams.md](119-Parallel-Streams.md).
-- **Prerequisites:** [41-Iterable-and-Iterator.md](../03-OOP/41-Iterable-and-Iterator.md).
-- **Official Documentation:** [Interface Spliterator (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/Spliterator.html).
+- **Prerequisites:** [41-Iterable-and-Iterator.md](../05-Collections-Framework/55-Iterable.md).
+- **Official Documentation:** [Interface Spliterator (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Spliterator.html).

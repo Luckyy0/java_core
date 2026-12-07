@@ -110,5 +110,5 @@ Sự tách biệt này cho phép cấu hình ứng dụng thay đổi linh hoạ
 
 ## 8. References & Cross References
 - **See Also:** [173-ExecutorService.md](173-ExecutorService.md), [175-ThreadPoolExecutor.md](175-ThreadPoolExecutor.md).
-- **Prerequisites:** [166-Creating-Threads.md](166-Creating-Threads.md), [254-Java-Design-Principles.md](../12-Advanced-Java-Design/254-Java-Design-Principles.md) (SOLID / Command Pattern).
-- **Official Documentation:** [Executor Interface (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/Executor.html).
+- **Prerequisites:** [166-Creating-Threads.md](166-Creating-Threads.md), [254-Java-Design-Principles.md](../12-Advanced-Java-Design-and-Best-Practices/254-Java-Design-Principles.md) (SOLID / Command Pattern).
+- **Official Documentation:** [Executor Interface (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Executor.html).

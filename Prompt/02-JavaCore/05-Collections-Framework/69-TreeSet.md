@@ -196,4 +196,4 @@ Khi bạn ném nhân viên A (20 tuổi) và nhân viên B (20 tuổi) vào Tree
 ## 11. References & Cross References
 - **See Also:** [73-TreeMap.md](73-TreeMap.md), [65-PriorityQueue.md](65-PriorityQueue.md).
 - **Prerequisites:** [66-Set.md](66-Set.md).
-- **Official Documentation:** [TreeSet Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/TreeSet.html).
+- **Official Documentation:** [TreeSet Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/TreeSet.html).

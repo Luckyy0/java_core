@@ -166,4 +166,4 @@ class ChiecGioHang {
 ## 9. References & Cross References
 - **See Also:** [181-ReentrantLock.md](181-ReentrantLock.md).
 - **Prerequisites:** [81-BlockingQueue.md](../05-Collections-Framework/81-BlockingQueue.md).
-- **Official Documentation:** [Condition Interface (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/locks/Condition.html).
+- **Official Documentation:** [Condition Interface (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/Condition.html).

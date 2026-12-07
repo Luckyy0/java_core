@@ -105,4 +105,4 @@ Khi trình biên dịch quét mã nguồn, nó tạo ra một cây cú pháp tr�
 ## 9. References & Cross References
 - **See Also:** [154-Meta-Annotations.md](154-Meta-Annotations.md).
 - **Prerequisites:** Hiểu rõ vòng đời của ứng dụng và sự khác biệt giữa thời điểm biên dịch (Compile-time) và thời điểm chạy (Runtime) trong hệ sinh thái Java.
-- **Official Documentation:** [Annotation Processing Tool (Oracle)](https://docs.oracle.com/javase/8/docs/api/javax/annotation/processing/Processor.html).
+- **Official Documentation:** [Annotation Processing Tool (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.compiler/javax/annotation/processing/Processor.html).

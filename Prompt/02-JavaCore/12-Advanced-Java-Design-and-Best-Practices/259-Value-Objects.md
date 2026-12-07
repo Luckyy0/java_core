@@ -147,5 +147,5 @@ Bây giờ, chỉ cần class `Money` chịu trách nhiệm duy nhất (SRP) v�
 ---
 
 ## 7. References & Cross References
-- **See Also**: [257-Immutability.md](257-Immutability.md), [107-Equals-and-HashCode.md](107-Equals-and-HashCode.md)
+- **See Also**: [257-Immutability.md](257-Immutability.md), [107-Equals-and-HashCode.md](../03-OOP/45-Equals-HashCode.md)
 - **Concept**: Domain-Driven Design (DDD) by Eric Evans, Primitive Obsession Code Smell.

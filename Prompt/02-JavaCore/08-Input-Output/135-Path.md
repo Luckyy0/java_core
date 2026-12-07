@@ -5,127 +5,173 @@ Prerequisites:
   - 123-File
 Estimated Reading Time: 25 min
 Estimated Practice Time: 20 min
-Interview Frequency: Low (Thường kiểm tra sự am hiểu API hiện đại)
-Production Importance: High (Mọi dự án Java 8+ đều dùng Path thay cho File)
+Interview Frequency: Low đến Medium (Thường kiểm tra API hiện đại & lỗ hổng Path Traversal)
+Production Importance: High (Chuẩn mực biểu diễn đường dẫn trên Java 7+)
 Java Version:
-  - Java 7 (NIO.2)
-  - Java 11 (Cập nhật hàm tĩnh)
+  - Java 7 (NIO.2 - Paths.get)
+  - Java 11+ (Path.of trực tiếp trên interface)
 ```
 
-# 135 - Đường Dẫn Hiện Đại (java.nio.file.Path) (Bản Bách Khoa Toàn Thư)
+# 135 - Đường dẫn hiện đại (`java.nio.file.Path`)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Ở Bài 123, chúng ta đã chỉ trích lớp `java.io.File` vì thiết kế cổ đại của nó (Nuốt exception, trộn lẫn thao tác Ổ đĩa vật lý với Thao tác Chuỗi ký tự, Lẫn lộn Symlink).
-Để chuộc lỗi, Java 7 (Gói cập nhật NIO.2) tung ra một Cặp Bài Trùng để phế truất Lớp File:
-- Lớp **`Path`**: CHỈ LÀM DUY NHẤT một việc là Xử Lý Chuỗi Ký Tự Đường Dẫn (Nối đường dẫn, Lấy thư mục cha). Tuyệt đối không đụng vào Ổ cứng vật lý.
-- Lớp **`Files`** (Bài 136): CHỈ LÀM DUY NHẤT một việc là Ra Lệnh Cho Ổ Cứng (Copy, Xóa, Tạo).
-Sự Bóc tách Trách nhiệm (Single Responsibility) này tạo nên Kiến trúc Hoàn hảo.
-Kết thúc bài học, bạn sẽ biết cách sử dụng Lớp `Path` để chơi đùa với các cấu trúc thư mục lắt léo chứa đầy dấu `/.././` một cách mượt mà và đa nền tảng nhất.
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. Khởi Tạo Path (Vứt bỏ lệnh `new`)
+Lớp `java.io.File` cũ gộp chung hai trách nhiệm không liên quan: xử lý chuỗi đường dẫn và thực thi lời gọi hệ thống xuống đĩa cứng (xóa, tạo thư mục, kiểm tra quyền). Từ Java 7 (NIO.2), Java tách rạch ròi hai vai trò này theo nguyên lý trách nhiệm đơn lẻ (SRP):
+- **`java.nio.file.Path`:** Chỉ đại diện cho đường dẫn logic trên bộ nhớ (bất biến - immutable), phục vụ phân tích, ghép nối, và chuẩn hóa đường dẫn hoàn toàn **không chạm vào hệ thống tệp vật lý** (trừ các hàm như `toRealPath()`).
+- **`java.nio.file.Files`:** Lớp tiện ích chuyên đảm nhận toàn bộ thao tác I/O thực tế trên ổ đĩa.
 
-`Path` là một Interface, nên bạn không thể gọi `new Path()`. Bạn phải dùng một Lớp Tiện ích (Factory) để đẻ ra nó.
+Sau bài học này, bạn sẽ nắm chắc cách khởi tạo `Path` chuẩn từ Java 11+, các phép biến đổi đường dẫn (`normalize`, `resolve`, `relativize`), và kỹ thuật phòng chống **lỗ hổng Path Traversal** khi xử lý đường dẫn do người dùng cung cấp.
 
-**Trước Java 11 (Dùng lớp `Paths` - Có chữ s):**
+---
+
+## 2. Khởi tạo `Path` (Java 7 vs Java 11+)
+
+`Path` là một `interface` (không thể dùng `new Path(...)`), đối tượng thực tế được tạo qua factory method tùy thuộc hệ điều hành (`UnixPath` hoặc `WindowsPath`):
+
 ```java
-// Tạo đường dẫn từ Chuỗi
-Path p1 = Paths.get("C:/Project/JavaCore/Main.java");
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
-// Ghép nhiều thành phần (Tự động chèn dấu Xuyệt / chuẩn xác)
-Path p2 = Paths.get("C:", "Project", "JavaCore", "Main.java"); 
+// Java 7 – 10: Qua lớp tiện ích Paths
+Path p1 = Paths.get("projects", "java-core", "Main.java");
+
+// Java 11+: Khuyến nghị gọi trực tiếp Path.of(...) gọn và nhất quán với List.of/Map.of
+Path p2 = Path.of("projects/java-core/Main.java");
+Path p3 = Path.of("projects", "java-core", "Main.java"); // Tự chèn dấu phân cách chuẩn theo OS
 ```
 
-**Từ Java 11 trở lên (Dùng trực tiếp hàm tĩnh của Giao diện):**
+*(Lưu ý: Lệnh `Path.of(...)` chỉ tạo đối tượng chuỗi đường dẫn trên RAM, **không** kiểm tra tệp có thực sự tồn tại trên đĩa cứng hay không.)*
+
+---
+
+## 3. Các phép toán phân tích và chuẩn hóa đường dẫn
+
+Mỗi đối tượng `Path` là **bất biến (immutable)**: mọi phép biến đổi đều trả về một thực thể `Path` mới.
+
+### 3.1. Trích xuất thành phần đường dẫn
+
 ```java
-// Oracle khuyên dùng cách này cho Code Sạch hơn
-Path p3 = Path.of("C:/Project/JavaCore/Main.java");
+Path path = Path.of("/opt/app/config/application.yml");
+
+Path fileName = path.getFileName(); // application.yml
+Path parent   = path.getParent();   // /opt/app/config
+Path root     = path.getRoot();     // / (hoặc C:\ trên Windows; trả về null nếu là đường dẫn tương đối)
+int count     = path.getNameCount();// 4 (opt, app, config, application.yml - không tính root)
 ```
 
-*(Lưu ý: Giống `java.io.File`, các lệnh trên KHÔNG HỀ kiểm tra xem File có thật trên đĩa hay không, nó chỉ cấp phát bộ nhớ RAM lưu Chuỗi).*
+### 3.2. Chuẩn hóa đường dẫn (`normalize`)
 
-## 3. Các Phép Thuật Cắt Ghép Đường Dẫn
+Loại bỏ các đoạn thừa như `.` (thư mục hiện tại) và xử lý `..` (lùi lên thư mục cha) ngay trên chuỗi đường dẫn:
 
-`Path` sở hữu sức mạnh xử lý Chuỗi Toán học Đỉnh cao mà lớp `File` cũ không có.
-
-### 3.1. Phân Tích Thông Tin Cơ Bản
-Cho `Path p = Path.of("C:/JavaCore/src/Main.java")`:
-- `p.getFileName()`: Trả về tên `Main.java`.
-- `p.getParent()`: Trả về `C:/JavaCore/src`.
-- `p.getRoot()`: Trả về `C:/`.
-- `p.getNameCount()`: Trả về số lượng Nút (Node) = 3 (gồm JavaCore, src, Main.java). Đếm Không tính Thư mục Root.
-
-### 3.2. Chuẩn Hóa Lỗ Hổng (`normalize`)
-Bạn có một đường dẫn mù mắt do User nhập vào chứa toán tử lùi `..` (Lùi về cha) và toán tử hiện tại `.` (Đứng im):
-`Path p = Path.of("C:/JavaCore/./bin/../src/Main.java");`
-Lớp `File` cũ bó tay. Lớp `Path` giải quyết trong 1 nốt nhạc:
 ```java
-Path cleanPath = p.normalize();
-// Kết quả ảo diệu: C:/JavaCore/src/Main.java
+Path messy = Path.of("/opt/app/./logs/../config/app.properties");
+Path clean = messy.normalize();
+// Kết quả: /opt/app/config/app.properties
 ```
-Nó đã tự triệt tiêu cái `./` vô nghĩa, và tự dùng cái `../` để chém chết thư mục `bin` liền trước nó.
 
-### 3.3. Nối Đường Dẫn (`resolve`)
-Bạn có Địa chỉ Nhà (Thư mục gốc). Và bạn có Tên Đứa Con (Đường dẫn Tương đối). Bạn muốn gọi Đứa con về nhà.
+### 3.3. Nối đường dẫn (`resolve`) và đường dẫn anh em (`resolveSibling`)
+
 ```java
-Path home = Path.of("C:/JavaCore");
-Path child = Path.of("src/Main.java");
+Path baseDir = Path.of("/var/data");
+Path subFile = baseDir.resolve("reports/2026.csv");       // /var/data/reports/2026.csv
+Path sibling = subFile.resolveSibling("2026-summary.csv");// /var/data/reports/2026-summary.csv
 
-Path full = home.resolve(child);
-// Kết quả: C:/JavaCore/src/Main.java (Nó tự chèn thêm dấu / cực chuẩn)
+// LƯU Ý QUAN TRỌNG: Nếu tham số truyền vào resolve() là đường dẫn TUYỆT ĐỐI,
+// resolve() sẽ TRẢ VỀ CHÍNH ĐƯỜNG DẪN TUYỆT ĐỐI ĐÓ và bỏ qua baseDir!
+Path surprise = baseDir.resolve("/etc/passwd"); // Kết quả là: /etc/passwd !
 ```
-*(Nếu đứa con lại là một Tên Hỗn Lá mang Đường dẫn Tuyệt đối `C:/Virus.exe`, hàm resolve sẽ lập tức TRẢ VỀ Đứa con và Bỏ Rơi thằng Cha. Đây là tính năng chống Bug cực thông minh).*
 
-### 3.4. Khoảng Cách Giữa Hai Thế Giới (`relativize`)
-Chức năng này để tính Tọa Độ (Đường Đi) từ Điểm A sang Điểm B.
+### 3.4. Tính đường dẫn tương đối giữa hai vị trí (`relativize`)
+
 ```java
-Path A = Path.of("C:/JavaCore/src");
-Path B = Path.of("C:/JavaCore/test");
+Path from = Path.of("/opt/app/src");
+Path to   = Path.of("/opt/app/test/UnitTest.java");
 
-Path duongDi = A.relativize(B);
-// Kết quả: ../test 
-// Giải nghĩa: Từ Thư mục A, muốn qua Thư mục B thì: Lùi lại 1 bước ra Cha (../) rồi Đi vào thư mục test.
+Path relative = from.relativize(to); // ../test/UnitTest.java
 ```
 
-## 4. Cây Cầu Nối Về Kỷ Nguyên Cổ Đại
+*(Lưu ý: Cả hai `Path` truyền vào `relativize()` phải cùng loại — cả hai đều tương đối hoặc cả hai đều tuyệt đối — nếu không sẽ ném `IllegalArgumentException`.)*
 
-Nếu trong Dự án Cũ (Legacy) của bạn có một cái Hàm Khốn Nạn BẮT BUỘC phải truyền vào Kiểu `java.io.File`. Bạn làm sao?
-Giao tiếp giữa Mới và Cũ cực kỳ dễ dàng:
-- Đổi từ Path Mới sang File Cũ: `path.toFile()`
-- Đổi từ File Cũ sang Path Mới: `file.toPath()`
+---
 
-## 5. Time & Space Complexity
-- Mọi hàm của `Path` đều là thao tác cắt ghép Chuỗi Ký Tự (`String`).
-- Cấu trúc ngầm định của nó là một Mảng các Chuỗi nhỏ.
-- **Time Complexity:** Các thuật toán Nhảy `..` hay Chèn `/` tốn `O(N)` vòng lặp chữ với CPU tốc độ Nano-giây. HOÀN TOÀN KHÔNG CHẠM VÀO ĐĨA CỨNG (No System Call).
-- **Space Complexity:** `O(1)` Tốn thêm vài Byte RAM tạo Object mới, vì mọi thao tác trên Path đều sinh ra một Đối Tượng `Path` mới (Tính Bất Biến - Immutable).
+## 4. Cảnh báo bảo mật thực chiến: Phòng chống Path Traversal
 
-## 6. Interview Questions
+Đây là lỗ hổng bảo mật rất phổ biến (OWASP Top 10) khi ghép trực tiếp tên tệp người dùng upload/tải về vào thư mục lưu trữ của máy chủ:
 
-**1. [Kiến Trúc] Lớp `Path` của NIO.2 và Lớp `File` của Java cũ khác nhau ở Điểm Cốt Lõi nào về mặt Trách Nhiệm Thiết Kế (Responsibility)?**
-- **Mục đích:** Đánh giá độ nhạy cảm với Clean Code & SOLID.
-- **Giải thích / Trả lời:** Điểm cốt lõi là sự vi phạm Nguyên Tắc Trách Nhiệm Đơn Lẻ (Single Responsibility Principle) của Lớp `File` cũ. Lớp `File` vừa ôm đồm xử lý Chuỗi ký tự (Như đổi tên, cắt tên), vừa ôm đồm thao tác Phím Lệnh Hệ Điều Hành (Gọi xóa đĩa, Mở I/O Disk). Điều này làm nó rất mập mạp và hay sinh lỗi lấp liếm.
-`Path` Mới chia cắt triệt để: `Path` chỉ đại diện Tọa Độ trên RAM (Thao tác toán học chuỗi siêu nhanh). Những lệnh Nguy Hiểm Đụng Chạm Đĩa Cứng bị Đẩy Hết Sang Một Lớp Tiện Ích Tách Biệt là `java.nio.file.Files`. 
+```java
+Path uploadRoot = Path.of("/var/app/uploads").toAbsolutePath().normalize();
 
-**2. [Mã Nguồn] Đường dẫn Tương Đối (Relative) và Tuyệt Đối (Absolute) là gì? Nếu tôi dùng `Path.of("config.json").toAbsolutePath()` thì JVM lấy gốc ở đâu để ghép vào?**
-- **Mục đích:** Kỹ năng Debug Môi trường Triển khai.
-- **Giải thích / Trả lời:** 
-  - Tuyệt đối là đường dẫn Đủ Căn Cước (Khởi đầu bằng Ổ đĩa `C:/` hoặc Root Linux `/`). Nó dẫn đến đúng 1 File duy nhất trên HĐH.
-  - Tương đối là đường dẫn Thiếu cội nguồn (Bắt đầu bằng tên thư mục chữ thường). Nó chỉ có ý nghĩa khi ĐƯỢC CHÈN vào một Thư Mục Cha nào đó.
-  - Khi gọi `.toAbsolutePath()`, Máy ảo Java sẽ Tự Động lấy Gốc là THƯ MỤC LÀM VIỆC HIỆN TẠI (Current Working Directory). Nó chính là Nơi (Đường dẫn) MÀ BẠN GÕ LỆNH `java -jar` để bật App của bạn lên. 
+// Kịch bản tấn công: userInput = "../../etc/passwd" hoặc "/etc/passwd"
+public Path safeResolve(String userInput) {
+    Path resolved = uploadRoot.resolve(userInput).normalize();
+    if (!resolved.startsWith(uploadRoot)) {
+        throw new SecurityException("Phát hiện đường dẫn thoát khỏi thư mục gốc cho phép: " + userInput);
+    }
+    return resolved;
+}
+```
 
-**3. [Thực Chiến] Tôi viết 1 hàm Xóa File. Tôi truyền vào `Path.of("C:/Virus.exe")` và gọi hàm `path.normalize()`. Vậy là con Virus có biến mất trên Ổ cứng không?**
-- **Mục đích:** Nhấn mạnh tính chất Offline của Path.
-- **Giải thích / Trả lời:** KHÔNG CÓ BẤT CỨ ĐIỀU GÌ XẢY RA TRÊN Ổ CỨNG. `normalize()` chỉ là hành động Chỉnh Sửa Phông Chữ (Bỏ bớt dấu / lố bịch) ngay trên RAM máy tính. Lớp `Path` bị vô hiệu hóa mọi quyền năng Giao tiếp Ổ cứng. Muốn Hủy Diệt con Virus kia, bạn phải bắt lớp Sát Thủ là `Files.delete(path)` chạy!
+Nhờ kết hợp `resolve(...)`, `.normalize()` và kiểm tra `resolved.startsWith(uploadRoot)`, mọi mưu đồ chèn `../` hoặc truyền đường dẫn tuyệt đối `/etc/passwd` đều bị chặn đứng trước khi chạm vào `Files`. *(Lưu ý không dùng `String.startsWith` thay thế, vì `/var/app/uploads-secret` khớp chuỗi tiền tố `/var/app/uploads` nhưng `Path.startsWith` kiểm tra theo từng segment thư mục nên an toàn hoàn toàn!)*
 
-## 7. Exercises
+---
 
-- **String Parsing Race:**
-  - Định nghĩa 1 biến String rối rắm `String uri = "/home/admin/../guest/./downloads/../music/song.mp3";`
-  - Nếu bằng mắt thường, hãy tính xem đường dẫn cuối cùng thực chất File bài hát nằm ở Thư mục nào? (Gợi ý: Lùi về guest, rồi lùi ra rễ, rồi chui vào music).
-  - Dùng `Path.of(uri).normalize()` để xem Máy Ảo Java suy luận Tọa Độ cuối cùng có Trùng với Suy luận bằng tay của bạn Không!
-- **Bridge Builder:** Hãy tạo đối tượng `java.io.File` đại diện cho "test.txt". Ép nó thành `Path` (Dùng hàm `.toPath()`). In `AbsolutePath` của nó ra. Xem HĐH gán thư mục Gốc nào cho Project của bạn.
+## 5. Chuyển đổi qua lại với `java.io.File` (Legacy Compatibility)
 
-## 8. References & Cross References
-- **See Also:** [136-Files.md](136-Files.md), [123-File.md](123-File.md).
-- **Prerequisites:** [134-NIO-Overview.md](134-NIO-Overview.md).
-- **Official Documentation:** [Path Operations (Oracle Tutorials)](https://docs.oracle.com/javase/tutorial/essential/io/pathOps.html).
+Khi tích hợp các thư viện cũ vẫn nhận `java.io.File`:
+- `Path -> File`: `path.toFile()` (chỉ hoạt động với `Path` thuộc hệ thống tệp mặc định; nếu là `Path` trong `ZipFileSystem` ảo sẽ ném `UnsupportedOperationException`).
+- `File -> Path`: `file.toPath()`.
+
+---
+
+## 6. Câu hỏi phỏng vấn (Interview Questions)
+
+### Câu hỏi 1: `java.nio.file.Path` khắc phục điểm yếu thiết kế nào của `java.io.File`?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về Single Responsibility Principle (SRP) và thiết kế API NIO.2.
+- **Giải thích / Trả lời:** `java.io.File` ôm đồm cả xử lý đường dẫn lẫn lời gọi I/O xuống đĩa (với nhiều hàm trả `boolean` không rõ lý do lỗi và phụ thuộc hành vi từng HĐH). `Path` áp dụng SRP khi tách riêng làm kiểu biểu diễn tọa độ bất biến trên bộ nhớ, cung cấp đầy đủ phép toán đường dẫn chuẩn đa nền tảng (`normalize`, `resolve`, `relativize`), còn toàn bộ I/O vật lý chuyển sang lớp `Files` với ngoại lệ tường minh. Hơn nữa `Path` là interface nên hỗ trợ hệ thống tệp ảo (như đọc bên trong file `.zip`/`.jar` hoặc hệ thống tệp in-memory `Jimfs` khi viết unit test!).
+- **Sai lầm hay gặp (Điểm trừ):** Chỉ nói "`Path` là bản mới của `File`" mà không chỉ rõ sự tách biệt trách nhiệm giữa `Path` và `Files`, cũng như lợi ích hệ thống tệp ảo (`FileSystem`).
+- **Điểm cộng:** Nêu được khả năng dùng `Jimfs` hoặc `FileSystems.newFileSystem` (đọc nội dung bên trong file `.zip` như một cây thư mục bình thường qua `Path` và `Files`).
+
+### Câu hỏi 2: Sự khác biệt giữa `path.normalize()`, `path.toAbsolutePath()`, và `path.toRealPath()` là gì?
+- **Mục đích của câu hỏi:** Phân biệt thao tác thuần túy trên chuỗi RAM với thao tác có truy cập hệ thống tệp vật lý.
+- **Giải thích / Trả lời:**
+  - `normalize()`: Thuần túy xử lý chuỗi trên RAM, loại bỏ `.` và thu gọn `..`; **không** đụng ổ đĩa, không biết tệp có tồn tại hay không và không giải quyết symbolic link.
+  - `toAbsolutePath()`: Ghép thêm thư mục làm việc hiện tại (`user.dir`) nếu đường dẫn ban đầu là tương đối; cũng không kiểm tra tệp có thật trên đĩa và giữ nguyên các đoạn `./..` nếu chưa gọi `normalize()`.
+  - `toRealPath()`: **Chạm tới hệ thống tệp vật lý** — chuẩn hóa đường dẫn tuyệt đối, giải quyết mọi symbolic link về đường dẫn thật cuối cùng trên đĩa, và ném `IOException` (`NoSuchFileException`) nếu tệp không tồn tại.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `normalize()` tự động xác minh tệp tồn tại hoặc tự giải quyết symbolic link trên Linux.
+- **Điểm cộng:** Chỉ ra một lỗ hổng kinh điển: `normalize()` thuần túy trên chuỗi có thể nhầm nếu một segment trước `..` là symbolic link! Khi kiểm tra bảo mật trên hệ thống cho phép symlink, `toRealPath()` (cho đường dẫn đã tồn tại) kết hợp `startsWith` cho kết quả đáng tin cậy nhất.
+
+### Câu hỏi 3: Điều gì xảy ra nếu gọi `Path.of("/data/uploads").resolve("/etc/shadow")`? Vì sao `Path.startsWith` an toàn hơn `String.startsWith` khi kiểm tra Path Traversal?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức xử lý đường dẫn đầu vào không tin cậy trong bảo mật ứng dụng.
+- **Giải thích / Trả lời:** Theo hợp đồng của `resolve(other)`, nếu `other` là đường dẫn tuyệt đối (`isAbsolute() == true`), kết quả trả về là chính `other` (`/etc/shadow`) chứ không ghép nối sau `/data/uploads`. Để chống Path Traversal, phải gọi `baseDir.resolve(userInput).normalize()` rồi kiểm tra `resolved.startsWith(baseDir)`. Dùng `Path.startsWith(Path)` tốt hơn `String.startsWith(String)` vì `Path.startsWith` so khớp theo **từng thành phần tên thư mục nguyên vẹn**; nhờ vậy đường dẫn `/data/uploads_backup/a.txt` sẽ trả về `false` đối với gốc `/data/uploads`, trong khi `String.startsWith("/data/uploads")` lại lọt lưới trả về `true`!
+- **Sai lầm hay gặp (Điểm trừ):** Dùng `String.replace("../", "")` làm bộ lọc (dễ bị qua mặt bởi chuỗi lồng nhau như `....//` hoặc URL-encoded) hoặc dùng `String.startsWith` thiếu dấu `/` cuối.
+- **Điểm cộng:** Phân tích gọn bẫy tiền tố tên thư mục trùng nhau (`/uploads` vs `/uploads_private`).
+
+### Câu hỏi 4: Tại sao `Paths.get(...)` được bổ sung thêm `Path.of(...)` từ Java 11?
+- **Mục đích của câu hỏi:** Kiểm tra sự cập nhật ngôn ngữ Java qua các bản LTS.
+- **Giải thích / Trả lời:** Từ Java 8+, interface được phép chứa `static` method. Khi NIO.2 ra mắt ở Java 7, Java chưa hỗ trợ static method trong interface nên buộc phải tạo lớp tiện ích phụ `Paths` chứa `Paths.get(...)` (tương tự cặp `Collection` – `Collections`). Sang Java 11, Oracle thêm `Path.of(...)` trực tiếp vào interface `Path` để đồng bộ với quy ước factory method hiện đại (`List.of`, `Set.of`, `Map.of`) và cho phép dần không cần import thêm lớp `Paths` nữa (`Paths.get` giờ chỉ gọi ủy quyền lại cho `Path.of`).
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `Path.of()` và `Paths.get()` khác nhau về thuật toán phân tích đường dẫn.
+- **Điểm cộng:** Nhớ đúng lý do lịch sử là **Java 8 cho phép static method trong interface**, mở đường cho `Path.of` ở Java 11.
+
+### Câu hỏi 5: Nếu gọi `Path.of("config.json").getParent()` thì kết quả là gì?
+- **Mục đích của câu hỏi:** Kiểm tra bẫy `NullPointerException` phổ biến khi xử lý đường dẫn tương đối đơn cấp.
+- **Giải thích / Trả lời:** Kết quả trả về là **`null`** chứ không phải thư mục hiện tại `"."`! Vì đường dẫn chỉ có một thành phần tên (`getNameCount() == 1`) và không có gốc/thư mục cha nào trong chuỗi biểu diễn. Nếu code sau đó viết ngay `Files.createDirectories(path.getParent())` mà không kiểm tra `parent != null` (hoặc không gọi `.toAbsolutePath()` trước), chương trình sẽ ném `NullPointerException`.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `getParent()` tự trả về thư mục làm việc hiện tại hoặc `Path.of(".")`.
+- **Điểm cộng:** Nêu ngay thói quen an toàn: luôn chuyển `.toAbsolutePath()` hoặc kiểm tra `if (parent != null) Files.createDirectories(parent)` trước khi thao tác tạo thư mục cha.
+
+---
+
+## 7. Bài tập thực hành (Exercises)
+
+1. **Thực hành `normalize`, `resolve`, `relativize`:**
+   - Cho `String raw = "/home/dev/../admin/./reports/../logs/app.log"`. Hãy tự tính bằng tay đường dẫn chuẩn hóa rồi đối chiếu với `Path.of(raw).normalize()`.
+   - Tính đường dẫn tương đối từ `/var/www/app/public` tới `/var/www/app/config/db.yml` bằng `relativize`.
+2. **Xây dựng bộ lọc bảo vệ tải tệp an toàn:** Viết phương thức `Path resolveUserFile(Path rootDir, String requestedFile)` kiểm tra chống lại cả đầu vào chứa `../`, đầu vào tuyệt đối `/etc/passwd`, và thư mục gần giống tên như `../rootDir_secret/key.txt`.
+3. **Thử nghiệm `getParent()`:** Chạy thử `Path.of("notes.txt").getParent()` so với `Path.of("notes.txt").toAbsolutePath().getParent()` để ghi nhớ cách phòng tránh `NullPointerException`.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Interface Path](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html)
+- [Oracle Java Tutorials: Path Operations](https://docs.oracle.com/javase/tutorial/essential/io/pathOps.html)
+- Xem thêm: [Files](136-Files.md), [File (Legacy)](123-File.md), [NIO Overview](134-NIO-Overview.md)

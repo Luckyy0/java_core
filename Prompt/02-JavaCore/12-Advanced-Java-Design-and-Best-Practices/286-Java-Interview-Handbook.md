@@ -100,5 +100,5 @@ Chúc bạn may mắn trên con đường chinh phục vị trí Kĩ sư phần 
 ---
 
 ## 7. References & Cross References
-- **See Also**: [18-Java-Core-Curriculum.md](18-Java-Core-Curriculum.md)
+- **See Also**: [18-Java-Core-Curriculum.md](../../01-Authoring/18-Java-Core-Curriculum.md)
 - **Books**: "Cracking the Coding Interview" (Gayle Laakmann McDowell), "Designing Data-Intensive Applications" (Martin Kleppmann).

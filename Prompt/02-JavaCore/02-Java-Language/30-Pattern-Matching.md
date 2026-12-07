@@ -50,6 +50,31 @@ String formatter(Object obj) {
 }
 ```
 
+**3. Record Patterns — Giải cấu trúc Record (Java 21 — JEP 440):**
+Khi kết hợp với `record`, Pattern Matching cho phép **giải cấu trúc (deconstruct)** trực tiếp các thành phần bên trong Record (kể cả lồng nhau nhiều cấp):
+```java
+record Point(int x, int y) {}
+record Line(Point start, Point end) {}
+
+void printLine(Object obj) {
+    if (obj instanceof Line(Point(int x1, int y1), Point(int x2, int y2))) {
+        System.out.printf("Đoạn thẳng từ (%d,%d) đến (%d,%d)%n", x1, y1, x2, y2);
+    }
+}
+```
+
+**4. Unnamed Patterns & Variables `_` (Java 22 — JEP 456):**
+Khi giải cấu trúc một Record nhưng không cần dùng tới một số thành phần, bạn có thể thay bằng dấu gạch dưới `_` (biến ẩn danh) để code sạch hơn và tránh cảnh báo biến thừa:
+```java
+if (obj instanceof Line(Point(int x1, _), _)) {
+    System.out.println("Hoành độ điểm đầu: " + x1);
+}
+```
+
+**5. Pattern Matching với Generics & Primitive Types (Java 21–25):**
+- **Với Generics:** Theo JLS, bạn có thể dùng tham số generic cụ thể trong `instanceof` hoặc Record Pattern nếu kiểu tĩnh (static type) đảm bảo tính tương thích an toàn mà không cần ép kiểu bất hợp pháp — ví dụ `record Box<T>(T value) {}` và với biến `Box<String> b` có thể viết `if (b instanceof Box<String>(var s))`. Ngược lại, nếu biến gốc chỉ là `Object`, bạn phải dùng wildcard `if (obj instanceof Box<?>(var val))`.
+- **Primitive Types in Patterns (JEP 455/488/507 — Preview ở JDK 23–25):** Mở rộng `instanceof` và `switch` hỗ trợ kiểu nguyên thủy (ví dụ `case int i when i > 0 -> ...`, tự kiểm tra chuyển đổi không mất mát dữ liệu khi khớp `long`/`double` sang `int`).
+
 ## 5. Internal Mechanism
 
 **Cơ chế Flow Scoping (Tính toán phạm vi dòng chảy)**
@@ -98,7 +123,7 @@ Vì Java biết chắc chắn rằng trên đời này không có bất kỳ lo�
 
 ## 9. Performance Consideration
 
-Pattern Matching hoàn toàn không mang đến "công cụ ma thuật" nào làm chậm hệ thống. Dưới nắp capo (Bytecode), Compiler vẫn chèn các lệnh `checkcast` y hệt như khi bạn tự tay ép kiểu ở Java cũ. Thậm chí đối với Switch Pattern, JVM (từ Java 21) còn tối ưu hóa nó bằng các tập lệnh tìm kiếm kiểu (Type Lookup) thông minh, giúp nó chạy nhanh hơn việc dùng hàng chục câu lệnh `if (instanceof)` lồng nhau.
+Pattern Matching hoàn toàn không mang đến cơ chế nặng nề làm chậm hệ thống. Dưới nắp capo (Bytecode), Compiler vẫn chèn các lệnh `checkcast` y hệt như khi bạn tự tay ép kiểu ở Java cũ. Thậm chí đối với Switch Pattern, JVM (từ Java 21) còn tối ưu hóa nó bằng các bảng tra cứu kiểu (Type Lookup / `invokedynamic` bootstrap), giúp nó chạy nhanh hơn việc dùng hàng chục câu lệnh `if (instanceof)` lồng nhau.
 
 ## 10. Best Practices
 

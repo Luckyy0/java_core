@@ -211,4 +211,4 @@ public class ListCreationDemo {
 ## 13. References & Cross References
 - **See Also:** [58-ArrayList.md](58-ArrayList.md), [59-LinkedList.md](59-LinkedList.md), [201-Concurrent-Collections.md](../10-Concurrency-Multithreading/201-Concurrent-Collections.md).
 - **Prerequisites:** [56-Collection.md](56-Collection.md).
-- **Official Documentation:** [Interface List (Oracle Documentation)](https://docs.oracle.com/javase/8/docs/api/java/util/List.html).
+- **Official Documentation:** [Interface List (Oracle Documentation)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html).

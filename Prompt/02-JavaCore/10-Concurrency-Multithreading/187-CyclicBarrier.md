@@ -92,4 +92,4 @@ Cơ chế hủy dây chuyền cũng lập tức được kích hoạt: các thre
 ## 9. References & Cross References
 - **See Also:** [186-CountDownLatch.md](186-CountDownLatch.md).
 - **Prerequisites:** Tư duy lập trình Map-Reduce và xử lý theo đợt (Batch Processing).
-- **Official Documentation:** [CyclicBarrier API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/CyclicBarrier.html).
+- **Official Documentation:** [CyclicBarrier API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CyclicBarrier.html).

@@ -1,171 +1,140 @@
-```yaml
-Difficulty: Advanced
-Prerequisites:
-  - HashMap
-  - System.identityHashCode
-  - Reference Equality (==) vs Object Equality (equals)
-Estimated Reading Time: 30 min
-Estimated Practice Time: 30 min
-Interview Frequency: Low
-Production Importance: Medium (Chuyên trị các bộ Serialize/Deserialize, Deep Copy Graph)
-Java Version:
-  - 1.4
+# IdentityHashMap (`java.util.IdentityHashMap<K, V>`)
+
+> **Mức độ:** Nâng cao | **Phiên bản Java:** Java 1.4+ (hiện đại hóa qua Java 8–21)
+
+---
+
+## 1. Tổng quan và bài toán cốt lõi
+
+Thông thường, một `Map` xác định hai khóa `k1` và `k2` là trùng nhau khi `Objects.equals(k1, k2)` trả về `true`. Tuy nhiên, trong một số bài toán hạ tầng đặc thù, hai đối tượng có nội dung trường giống hệt nhau nhưng nằm ở **hai địa chỉ tham chiếu khác nhau** vẫn phải được coi là hai thực thể tách biệt:
+- **Theo dõi đồ thị đối tượng (Object Graph Traversal / Serialization / Deep Copy):** Khi duyệt một cấu trúc có tham chiếu vòng (`A -> B -> A`), ta cần biết chính xác *thực thể tại địa chỉ bộ nhớ này* đã từng đi qua hay chưa bằng phép so sánh tham chiếu `k1 == k2`, chứ không dùng `equals()` (vốn có thể trả về `true` cho hai thực thể riêng biệt có dữ liệu giống nhau, hoặc bị viết sai/tốn kém chi phí đệ quy sâu).
+- **Quản lý Proxy hoặc Metadata gắn theo từng instance:** Ánh xạ trạng thái vòng đời riêng của từng đối tượng được tạo ra bởi framework (ORM, DI container, reflection cache).
+
+**Cảnh báo hợp đồng:** `IdentityHashMap` cài đặt interface `Map<K, V>` nhưng **cố ý vi phạm hợp đồng tổng quát của `Map`**, bởi đặc tả `Map` yêu cầu dùng `equals()` để so sánh khóa, trong khi `IdentityHashMap` luôn dùng toán tử `==`.
+
+---
+
+## 2. Kiến trúc nội tại: Mảng phẳng và Linear Probing
+
+Khác với `HashMap` sử dụng mảng `Node<K, V>[] table` (mỗi entry bọc trong một object `Node` và giải quyết đụng độ bằng danh sách liên kết hoặc cây đỏ-đen), `IdentityHashMap` lưu trữ trực tiếp key và value xen kẽ trong **một mảng phẳng `Object[] table`**:
+
+```text
+table[]:  [  key0  |  val0  |  key1  |  val1  |  null  |  null  |  key2  |  val2  ]
+index:        0        1        2        3        4        5        6        7
 ```
 
-# 85 - Bảng Băm Bản Thể (IdentityHashMap) (Bản Bách Khoa Toàn Thư)
+1. **Không tạo wrapper `Node<K, V>`:** Giúp giảm mạnh chi phí bộ nhớ (một object `Node` bình thường tốn thêm object header + con trỏ `next`/`hash`) và tăng **CPU cache locality** vì key và value nằm ngay cạnh nhau trong một mảng liên tiếp.
+2. **Hàm băm danh tính (`System.identityHashCode(k)`):** Bỏ qua hoàn toàn phương thức `k.hashCode()` mà lớp đối tượng có thể đã override; thay vào đó luôn lấy mã băm danh tính từ JVM.
+3. **Thăm dò tuyến tính (Linear Probing):** Nếu ô mục tiêu `table[i]` đã bị chiếm bởi khóa khác, thuật toán dịch sang `table[i + 2]` (tăng bước nhảy 2 vì một cặp chiếm 2 ô, xoay vòng theo chiều dài mảng) cho đến khi tìm thấy khóa `==` hoặc gặp ô trống `null`.
+4. **Hằng số canh gác `NULL_KEY`:** `IdentityHashMap` cho phép khóa `null` (và giá trị `null`). Để phân biệt ô chứa khóa `null` với ô mảng thực sự trống chưa dùng, nó thay thế khóa `null` nội bộ bằng một đối tượng sentinel `static final Object NULL_KEY = new Object()`.
 
-## 1. Purpose & Design Motivation
-Mọi lớp Map trong Java (`HashMap`, `TreeMap`) đều tuân theo Khế ước Bất Diệt: Hai Key được coi là Trùng Lặp nếu chúng `equals()` nhau (Giống nhau về Mặt Ngữ Nghĩa).
-Ví dụ: `new String("A")` và `new String("A")` là 2 Object khác biệt trên RAM, nhưng Ngữ Nghĩa giống nhau (Bằng Chữ A). `HashMap` sẽ chộp lấy chúng và đè lên nhau (Ghi đè).
-**Động lực thiết kế:** Đôi khi, hệ thống CẦN ĐẾM XÁC THỰC THỂ (Reference). Hệ thống đách cần biết 2 thằng này có cùng tên hay cùng tuổi. Nó chỉ cần biết: "Mày có phải là Đúng Cái Thằng Mà Tao Đang Cầm Tham Chiếu Vật Lý Không?". (So sánh bằng toán tử `==`).
-Lịch sử JDK 1.4 sinh ra `java.util.IdentityHashMap` - Một Kẻ Lạc Loài phá vỡ Khế ước của toàn bộ Hệ Sinh Thái Map. Nó tuyên bố: **Hai Key là Trùng Lặp KHI VÀ CHỈ KHI K1 == K2 (Chỉ chung về 1 ô nhớ duy nhất trên RAM).**
+---
 
-## 2. Inheritance Hierarchy & Interfaces
+## 3. Khởi tạo và thao tác API
+
+### 3.1. Khởi tạo với `expectedMaxSize`
+
+Khác với `HashMap` nhận trực tiếp `initialCapacity`, tham số constructor của `IdentityHashMap` là `expectedMaxSize`:
 
 ```java
-public class IdentityHashMap<K,V> extends AbstractMap<K,V>
-    implements Map<K,V>, java.io.Serializable, Cloneable
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+// 1. Mặc định expectedMaxSize = 21 -> cấp phát mảng 64 phần tử (32 cặp key-value)
+Map<Object, String> identityMap = new IdentityHashMap<>();
+
+// 2. Truyền số lượng phần tử tối đa dự kiến; hệ số tải hiệu quả tối đa ~ 2/3 (resize khi vượt)
+Map<Object, Object> visited = new IdentityHashMap<>(100);
 ```
-Chú ý Cực Lớn: Tài liệu Oracle (Javadoc) Ghi Đỏ Chót: *"This class is not a general-purpose Map implementation! While this class implements the Map interface, it intentionally violates Map's general contract..."*
-Dịch: Nó vi phạm khế ước của Map. Không được dùng bừa bãi!
 
-## 3. Internal Data Structure & Memory Analysis
-
-Kiến trúc của nó Không hề giống `HashMap`! Nó vứt bỏ Linked List (Dây xích) và Cây Đỏ Đen.
-Thay vào đó, nó xài Cấu trúc **Mảng Tuyến Tính Tuyệt Đối (Linear Probing Flat Array)** cực kỳ Tối Cổ.
+### 3.2. Khác biệt hành vi rõ rệt so với `HashMap`
 
 ```java
-// LÕI VẬT LÝ: MỘT MẢNG OBJECT PHẲNG DUY NHẤT
-transient Object[] table; // Độ dài luôn là lũy thừa của 2
+Map<String, String> map = new IdentityHashMap<>();
+
+String s1 = new String("java");
+String s2 = new String("java");
+
+map.put(s1, "Value 1");
+map.put(s2, "Value 2");
+
+System.out.println(map.size()); // 2 (vì s1 != s2 dù s1.equals(s2) == true)
+System.out.println(map.get(new String("java"))); // null (tham chiếu mới hoàn toàn)
+System.out.println(map.get(s1)); // "Value 1"
+
+// Cẩn thận với String literal vì String Pool dùng chung tham chiếu!
+String lit1 = "java";
+String lit2 = "java";
+map.put(lit1, "Literal A");
+map.put(lit2, "Literal B"); // Ghi đè vì lit1 == lit2
 ```
 
-**Memory Layout:**
-Nếu bạn nhét cặp `(Key, Value)`. `HashMap` bọc nó thành 1 cục Node Object ➔ Tốn Khá Nhiều RAM cho Object Header.
-`IdentityHashMap` Vứt Luôn Object Node. Nó ném trần trụi thẳng xuống cái Mảng `table`.
-- Ở vị trí Mảng chẵn `[i]`: Nó thả cái **Key**.
-- Ở vị trí Mảng lẻ kề bên `[i+1]`: Nó thả cái **Value**.
-👉 Nhờ thiết kế Mảng Phẳng này, Cache Hit của CPU khi duyệt mảng nhanh Đỉnh Cấp Vũ Trụ. Không bao giờ phải trỏ Con trỏ nhảy lộn xộn trên Heap.
+**Lưu ý thêm với `containsValue(Object v)`:** Tương tự kiểm tra key, `IdentityHashMap.containsValue(v)` cũng so sánh giá trị bằng `v1 == v2` thay vì `equals()`, khác hẳn hành vi chuẩn của `HashMap`.
 
 ---
 
-## 4. Comprehensive Initialization Rules (Các cách khởi tạo)
+## 4. So sánh `IdentityHashMap` vs `HashMap`
 
-### 4.1. Khởi tạo Kích thước Mặc định
-- **`new IdentityHashMap<>()`**
-  - *Java Code Example:* `Map<Node, String> graph = new IdentityHashMap<>();`
-  - Default expected max size là 21.
-
-### 4.2. Khởi tạo Trù Định Size
-- **`new IdentityHashMap<>(int expectedMaxSize)`**
-  - Khác với HashMap (Truyền Capacity). Thằng này bạn truyền số lượng Bạn Mong Đợi. Mảng bên trong nó sẽ tự tính toán Nhân 2 số đó lên, chia cho Load Factor (Vì nó đút cả Key lẫn Value chung 1 Mảng).
-
----
-
-## 5. Exhaustive Method Coverage (Phân tích Chuyên Sâu Từng Hàm)
-
-Tuyệt đối tuân thủ Deep Dive. Bí quyết nằm ở Hashing và Linear Probing.
-
-### 5.1. Nhóm Hàm Cơ Bản (Phá Vỡ Khế Ước)
-
-#### 🔥 Deep Dive: `V put(K key, V value)`
-- **Signature:** `public V put(K key, V value)`
-- **Purpose:** Chèn dữ liệu Bản Thể (Reference).
-- **Parameters:** `key` (Cho phép null).
-- **Return Value:** Value Cũ nếu đè, `null` nếu mới.
-- **Exceptions:** Không.
-- **Time Complexity:** **O(1)** (Tuyệt Đỉnh Nhanh).
-- **Space Complexity:** O(1).
-- **Memory Impact:** 0 Garbage. Hoàn toàn không đẻ Node Rác. Bơm trực tiếp vào mảng.
-- **Thread Safety:** KHÔNG.
-- **Execution Flow:** 
-  1. Không xài hàm `key.hashCode()`. Thay vào đó, gọi Lõi Phần Cứng HĐH: **`System.identityHashCode(key)`**. Thuật toán Băm này trả ra Tọa độ Dấu Vân Tay Vật Lý của Ô Nhớ đó.
-  2. Map vào Tọa độ Mảng (Giả sử index = 4).
-  3. Kiểm tra xem ô 4 có ai chưa? Nếu có rồi, nó KHÔNG XÀI HÀM EQUALS. Nó kiểm tra Dấu Tương Đương Phân Tử: `if (item == key)`.
-  4. Nếu 2 cục Object y chang dấu `==` ➔ Trùng Lặp ➔ Đè Value vào ô 5.
-  5. NẾU 2 Object Khác dấu `==` (Va chạm Băm Collision) ➔ Nhảy Cóc Sang Ô Kế Tiếp (Linear Probing). Thử check ô 6, ô 8... cho tới khi rỗng thì nhét vào.
-- **Source Code Analysis:** Dùng Linear Probing nên nếu tỷ lệ lấp đầy mảng (Load Factor) cao quá 0.66, thời gian dò tìm chọc lỗ trống rất rùa bò.
-- **Java Code Example:**
-  ```java
-  Map<String, String> map = new IdentityHashMap<>();
-  map.put(new String("Lỗi"), "1");
-  map.put(new String("Lỗi"), "2"); // Ép chết HashMap, nhưng Identity cho qua.
-  System.out.println(map.size()); // Nhả về số 2! Vì đây là 2 chuỗi Khác Ô Nhớ.
-  ```
-
-#### 🔥 Deep Dive: `V get(Object key)`
-- **Signature:** `public V get(Object key)`
-- **Purpose:** Lấy dữ liệu theo Dấu Vân Tay Nhớ.
-- **Time Complexity:** **O(1)**.
-- **Execution Flow:** Gọi `System.identityHashCode(key)`. Trỏ xuống mảng. Dò tuyến tính bằng vòng lặp nhảy cóc đôi (`i += 2`) dùng Toán Tử `==` để so Key. Trúng thì bốc ô Kế Bên `[i+1]` nhả ra. Rất hoang dã.
+| Tiêu chí | `IdentityHashMap` | `HashMap` |
+| :--- | :--- | :--- |
+| **Cách so sánh khóa** | Tham chiếu (`k1 == k2`) | Ngữ nghĩa (`Objects.equals(k1, k2)`) |
+| **Hàm băm sử dụng** | `System.identityHashCode(k)` | `k.hashCode()` (kèm khuếch tán bit) |
+| **So sánh `containsValue`** | Tham chiếu (`v1 == v2`) | Ngữ nghĩa (`Objects.equals(v1, v2)`) |
+| **Cấu trúc lưu trữ** | Mảng phẳng `Object[]` xen kẽ `[key, val]` | Mảng `Node<K, V>[]` (Separate Chaining / TreeBin) |
+| **Xử lý đụng độ** | Open Addressing (Linear Probing) | Separate Chaining + Red-Black Tree (từ Java 8) |
+| **Tuân thủ hợp đồng `Map`** | Cố ý vi phạm để phục vụ định danh tham chiếu | Tuân thủ đầy đủ |
+| **Bài toán tiêu biểu** | Deep copy đồ thị có chu trình, ORM/Serializer, theo dõi proxy | Tra cứu dữ liệu nghiệp vụ, cache thông thường |
 
 ---
 
-### 5.2. Nhóm Hàm So Sánh Lạ Kỳ
+## 5. Câu hỏi phỏng vấn (Interview Questions)
 
-#### 🔥 Deep Dive: `boolean containsValue(Object value)`
-- **Signature:** `public boolean containsValue(Object value)`
-- **Purpose:** Tìm Value cũng bằng Dấu `==`.
-- **Execution Flow:** Ngay cả việc tra Cứu Value, nó cũng KHÔNG XÀI `EQUALS()`. Nó lướt mảng phẳng và cày bừa lệnh `value == table[i+1]`. Nhanh chớp mắt!
+### Câu hỏi 1: Vì sao `IdentityHashMap` lưu cả Key và Value chung trong một mảng `Object[]` phẳng thay vì dùng class `Entry`/`Node` như `HashMap`?
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về tối ưu bộ nhớ (memory footprint) và tính cục bộ bộ nhớ đệm CPU (CPU cache locality).
+- **Giải thích / Trả lời:** Trong `HashMap`, mỗi cặp `(K, V)` cần cấp phát thêm một đối tượng `Node<K, V>` tốn chi phí object header, các tham chiếu `key`, `value`, `next`, và trường `int hash`. Dùng mảng phẳng xen kẽ `table[2*k] = key`, `table[2*k + 1] = value` kết hợp Linear Probing giúp loại bỏ hoàn toàn đối tượng bao bọc, giảm áp lực cho Garbage Collector và tăng khả năng cặp key-value cùng nằm trên một cache line của CPU khi thăm dò tuần tự.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời "chỉ để cho code ngắn hơn" mà không thấy lợi ích về mức tiêu thụ bộ nhớ và cache locality.
+- **Điểm cộng:** Chỉ ra rằng phương pháp này kéo theo một đánh đổi: khi có quá nhiều va chạm hoặc lúc `resize` (nhân đôi chiều dài mảng khi số phần tử vượt khoảng $2/3$ số slot cặp), mảng lớn hơn phải được duy trì thưa hơn để giữ hiệu suất Linear Probing.
+
+### Câu hỏi 2: Đoạn code sau in ra gì và vì sao đây là bẫy hay gặp khi dùng `IdentityHashMap`?
+```java
+Map<User, String> roles = new IdentityHashMap<>();
+roles.put(new User(1L), "ADMIN");
+System.out.println(roles.get(new User(1L)));
+```
+- **Mục đích của câu hỏi:** Kiểm tra sự hiểu biết bản chất phép so sánh `==` so với `equals()` và trường hợp Wrapper/String Cache.
+- **Giải thích / Trả lời:** Đoạn code in ra `null`. Cho dù lớp `User` đã override `equals()` và `hashCode()` theo `id = 1L`, hai lệnh `new User(1L)` vẫn cấp phát hai thực thể ở hai địa chỉ khác nhau trên Heap. `IdentityHashMap` chỉ kiểm tra `k1 == k2`, nên không tìm thấy. Bẫy tương tự xảy ra với `Integer.valueOf(127)` (nằm trong Integer Cache nên trùng tham chiếu) so với `Integer.valueOf(1000)` (hai đối tượng khác nhau, tra cứu thất bại!).
+- **Sai lầm hay gặp (Điểm trừ):** Tin rằng mọi `Map` trong Java đều dùng `equals()`/`hashCode()` miễn là class khóa có override hai hàm này.
+- **Điểm cộng:** Liên hệ tới các trường hợp hay gây ngạc nhiên như String Pool (`"abc" == "abc"`) và `IntegerCache` (`-128..127`), chứng tỏ không nên dùng `String` hay primitive wrapper làm key trong `IdentityHashMap`.
+
+### Câu hỏi 3: Nếu một lớp override `hashCode()` để luôn trả về `42`, `IdentityHashMap` có bị suy biến thành tìm kiếm tuyến tính không?
+- **Mục đích của câu hỏi:** Phân biệt `Object.hashCode()` và `System.identityHashCode(Object)`.
+- **Giải thích / Trả lời:** Không. `IdentityHashMap` không gọi `key.hashCode()` của lớp đối tượng mà gọi `System.identityHashCode(key)`. Phương thức này trả về mã băm danh tính gốc từ JVM (thường được sinh một lần và lưu trong Mark Word của object header khi cần) cho từng instance riêng biệt, hoàn toàn độc lập với phương thức `hashCode()` bị override (và tránh luôn lỗi nếu `hashCode()` tốn kém hoặc ném ngoại lệ khi đối tượng đang khởi tạo dở dang).
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `IdentityHashMap` vẫn gọi `key.hashCode()` để chia bucket rồi mới so `==`.
+- **Điểm cộng:** Giải thích rằng nhờ không gọi `hashCode()` và `equals()`, `IdentityHashMap` an toàn tuyệt đối khi dùng với các đối tượng đang thay đổi trạng thái hoặc có quan hệ tham chiếu vòng (nếu dùng `equals`/`hashCode` có thể gây `StackOverflowError` khi đệ quy trên đồ thị có chu trình).
+
+### Câu hỏi 4: Khi xóa phần tử trong `IdentityHashMap` (Linear Probing), vì sao không thể chỉ đơn giản đặt hai ô `[key, val]` thành `null`?
+- **Mục đích của câu hỏi:** Kiểm tra kiến thức cấu trúc dữ liệu về Open Addressing / Linear Probing.
+- **Giải thích / Trả lời:** Nếu đặt thẳng một slot đã bị xóa về `null`, chuỗi thăm dò (probe chain) của các khóa khác từng bị đụng độ và đặt ở các ô phía sau sẽ bị cắt đứt, khiến `get()` dừng sớm khi chạm ô `null` mới tạo và trả về kết quả sai (`null`). Thay vì dùng đánh dấu "mộ" (tombstone), `IdentityHashMap` dùng phương thức `closeDeletion` dịch chuyển ngược các phần tử nằm sai vị trí phía sau để lấp kín lỗ hổng một cách hợp lệ.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ việc xóa giống như gỡ node trong `LinkedList` hay đặt ô về `null` là xong.
+- **Điểm cộng:** Nhắc được sự khác biệt giữa chiến lược dùng tombstone (làm bẩn bảng, cần rehash định kỳ) và chiến lược dịch ngược `closeDeletion` trong JDK giúp bảng luôn sạch.
+
+### Câu hỏi 5: Vì sao Javadoc của `IdentityHashMap` ghi rõ đây là cấu trúc cố ý vi phạm hợp đồng `Map`? Khi nào sự vi phạm này gây lỗi nếu truyền nhầm vào hàm dùng chung?
+- **Mục đích của câu hỏi:** Kiểm tra tư duy thiết kế API và nguyên lý thay thế Liskov (LSP) ở mức thực tế.
+- **Giải thích / Trả lời:** Hợp đồng chung của `java.util.Map` phát biểu rằng hai `Map` bằng nhau (`m1.equals(m2)`) nếu chúng chứa các ánh xạ bằng nhau theo `equals()`, và `containsKey(k)` tìm khóa sao cho `(k==null ? k2==null : k.equals(k2))`. `IdentityHashMap` dùng `==` ở cả hai đầu, thậm chí hàm `m1.equals(m2)` của nó cũng yêu cầu so sánh khóa/giá trị theo tham chiếu. Nếu một thư viện nhận tham số kiểu `Map<String, Object>` với kỳ vọng truyền chuỗi khóa đọc từ file cấu hình vào `get("timeout")` rồi đối chiếu, mà ta lại truyền một `IdentityHashMap`, mọi tra cứu bằng chuỗi mới đọc từ I/O sẽ thất bại âm thầm. Vì vậy chỉ nên dùng `IdentityHashMap` ở phạm vi nội bộ nơi người gọi biết rõ ngữ nghĩa danh tính tham chiếu.
+- **Sai lầm hay gặp (Điểm trừ):** Không nhận thấy rủi ro khi truyền `IdentityHashMap` qua signature `Map<K, V>` vào các API bên thứ ba.
+- **Điểm cộng:** Biết thêm một đặc thù nhỏ của `IdentityHashMap`: hàm `equals` trên `EntrySet` và `IdentityHashMap.equals` cũng đối chiếu theo tham chiếu `==` thay vì `.equals()`.
 
 ---
 
-## 6. Internal Mechanism Rules (Ứng Dụng Đỉnh Cao Ở Deep Copy)
+## 6. Bài tập thực hành (Exercises)
 
-Đừng nghĩ class này Vô Dụng do Phá Khế Ước. Nó là Vị Thần Cứu Tinh của thuật toán **Copy Đồ Thị (Graph Cloning)** và **Chuyển Hóa (Serialization)**.
-Giả sử bạn cần Copy một Danh sách Nhân Viên khổng lồ, trong đó có thằng NV1 trỏ đến Trưởng Phòng, thằng NV2 cũng trỏ đến Cùng 1 Thằng Trưởng Phòng đó (Trưởng Phòng = 1 object chung duy nhất).
-Khi Copy Clone, Lập trình viên dễ mắc lỗi: Đẻ ra 1 NV1 Mới, đẻ thêm 1 Trưởng Phòng Mới (Bản Sao) ráp vào NV1. Tiếp tục đẻ ra NV2 Mới, và Đẻ Ngu Thêm 1 Cái Bản Sao Trưởng Phòng Nữa ráp vào NV2.
-Kết quả: 2 Thằng Trưởng Phòng Mới (Tốn RAM, sai kiến trúc đồ thị - Lẽ ra NV1 và NV2 phải trỏ chung 1 cục Bản Sao Trưởng Phòng Duy nhất).
-Để chống lại Bug Ngu đó, Bộ thư viện Deep Copy tạo ra 1 cuốn sổ cái `IdentityHashMap<ObjectCũ, ObjectMới>`.
-Khi duyệt tới Trưởng Phòng Cũ ➔ Tra cuốn sổ `map.get(Trưởng Phòng Cũ)` bằng Dấu `==`. Nếu Sổ nhả ra null (Chưa ai Copy chả) ➔ Tiến hành Khởi Tạo Bản Sao Mới ➔ Bỏ vô sổ.
-Khi thằng NV2 duyệt tới Trưởng Phòng Cũ lần nữa ➔ Sổ Nhả ra Bản Sao Hồi Nãy. NV2 lấy xài. Giải quyết Hoàn Hảo cấu trúc Mạng Lưới Đồ Thị đan chéo phức tạp (Cycles Graph).
+1. **Deep Copy đồ thị đối tượng có chu trình:** Tạo lớp `GraphNode` có `String name` và `List<GraphNode> neighbors`. Viết hàm `GraphNode deepCopy(GraphNode root, Map<GraphNode, GraphNode> visited)` sử dụng `IdentityHashMap` để sao chép đồ thị có chu trình `A -> B -> A` (kể cả khi hai node khác nhau có trùng `name`) mà không bị đệ quy vô hạn.
+2. **Thí nghiệm `String` và `IntegerCache`:** Thử đưa `Integer.valueOf(100)` và `Integer.valueOf(500)` vào `IdentityHashMap` rồi tra cứu lại bằng giá trị tương đương lấy từ `Integer.parseInt(...)` để chứng minh sự ảnh hưởng của cơ chế cache trong JVM đối với tham chiếu `==`.
+3. **So sánh tài nguyên bộ nhớ:** Ghi chú sự khác biệt khi lưu 100.000 đối tượng đơn giản làm khóa trong `HashMap` so với `IdentityHashMap` (quan sát kích thước bảng hoặc phân tích số lượng đối tượng `Node` tạo ra).
 
 ---
 
-## 7. Performance Analysis Rules
+## Tài liệu tham khảo
 
-| Tiêu chí | IdentityHashMap | HashMap |
-|----------|-----------------|---------|
-| Kiểm tra Trùng lặp | **Cực Nhanh (Dùng Dấu `==`)** | Chậm (Dùng hàm `hashCode` & `equals`) |
-| Cấu trúc Mảng | **Phẳng Tuyệt Đối (Flat Cache Hit Cao)**| Lộn xộn (Node, Tree giăng kín Heap) |
-| Ram Sinh Rác | **ZERO. Tĩnh Không Đẻ Node**| Đẻ Rác liên tục mỗi lần Cắm Node |
-| Ý Nghĩa Logic | So Sánh Vật Lý (Tọa độ) | So Sánh Ngữ Nghĩa (Value String) |
-
----
-
-## 8. Version Evolution Rules
-- **JDK 1.4:** Thiết kế đặc chủng ra đời. Mãi mãi là một Công cụ Đặc nhiệm Hiếm thấy.
-
----
-
-## 9. Interview Questions
-
-**1. [Deep] Tại sao `IdentityHashMap` không tạo ra Lớp Lõi Node/Entry để bọc Key/Value lại như `HashMap` mà nó vất cả Key lẫn Value phơi mình chung đụng trên 1 Mảng duy nhất?**
-- **Mục đích của câu hỏi:** Trắc nghiệm Khoa Học Máy Tính (Data Locality).
-- **Giải thích / Trả lời:** Tránh Cơn Ác Mộng Trượt Bộ Nhớ Đệm (CPU Cache Miss). HashMap xài Link Node ném rải rác. Còn IdentityHashMap sử dụng Linear Probing. Bằng cách Đặt Key ở ô số 0, Value ở ô số 1. Khi CPU bốc Key lên để quét, cái Value Đi Kèm Lập Tức Bị Kéo Theo Nằm Cùng Ở Khay L1 Cache. Không bao giờ tốn thời gian Lấy Con Trỏ đi Dò Địa Chỉ RAM khác để bốc Value. Điều này đẩy Tốc Độ Truy Xuất của nó lên Ngưỡng Khủng Bố, cực kỳ lý tưởng cho các thao tác Serializer duyệt hàng triệu Field.
-
-**2. [System Design] Có công ty dính Bug: Dùng `IdentityHashMap` để chứa User. Khi gọi hàm `map.get(new User(10, "A"))` thì nó lại trả về `null` thay vì nhả data dù User 10 đang tồn tại trong mảng. Giải thích?**
-- **Mục đích của câu hỏi:** Phá Khế Ước Equals.
-- **Giải thích / Trả lời:** Vì đây là Mảng Bản Thể! Nó KHÔNG XÀI HÀM EQUALS! Dù bạn Override `equals()` của User hoàn hảo đến mức nào, nó cũng bỏ qua. Bạn đưa `new User(10)` vào, từ khóa `new` đẻ ra một Thực Thể hoàn toàn Xa Lạ Tọa Độ với Thằng User 10 nằm trong Mảng. Hàm tìm kiếm `get` dùng Dấu `==` so sánh 2 Tọa Độ Thấy Sai Lệch nên nhả `null`. Muốn xài thằng này, Bắt Buộc Phải Chuyền Tay Đúng Biến Con Trỏ Cũ Mèm.
-
-**3. [Troubleshooting] Làm sao để hàm `System.identityHashCode()` hoạt động đúng nếu Class đã bị tôi Lỡ Override lại hàm `hashCode()`?**
-- **Mục đích của câu hỏi:** Kẽ hở mã Hash.
-- **Giải thích / Trả lời:** `System.identityHashCode(object)` sinh ra là ĐỂ VƯỢT QUYỀN (Bypass). Bất chấp việc Class `String` hay Class của bạn đã Cố Tình Override đè hỏng hàm `hashCode()`, Hàm gốc Hệ Thống này vẫn Xuyên Qua Mọi Tầng Lớp và Ép Hệ Điều Hành Cấp Trả Cái Dấu Vân Tay Nguyên Thủy (Native Address Hash) của Cục RAM chứa Object đó.
-
-**4. [Basic] Linear Probing (Dò Tuyến Tính) của thằng này hoạt động khi bị Đụng Băm (Collision) như thế nào?**
-- **Mục đích của câu hỏi:** Thuật toán giải quyết đụng độ mảng phẳng.
-- **Giải thích / Trả lời:** Khi Hàm Hash băm Key 1 ra tọa độ số 4. Key 2 rủi ro xui xẻo băm ra CŨNG SỐ 4. Ở HashMap, Key 2 bị đè lên đầu Key 1 cắm xích xuống Đáy. Còn ở thằng này, Nó dò xem ô số 4 Bị Kẹt. Nó nhảy chọt sang ô số 6. Kẹt tiếp. Nhảy sang ô số 8. Kẹt tiếp. Nhảy sang số 10. THẤY RỖNG! ➔ Chốt Nhét Key 2 vào ô Số 10, Nhét Value vào Ô Số 11.
-
-**5. [System Design] Tại sao Javadoc cảnh báo đây không phải là Map Thông Thường?**
-- **Mục đích của câu hỏi:** Đọc hiểu Javadoc Contract.
-- **Giải thích / Trả lời:** Interface `java.util.Map` ban bố 1 Khế Ước Bắt Buộc cho mọi thế hệ sau: "So sánh trùng lặp phải dựa trên Object.equals". Thằng này Đi Ngược 100% Khế Ước đó. Gây hiểm họa không đồng nhất nếu Coder Pass Thằng IdentityMap này vào một cái Hàm thư viện Tưởng rằng nó là Map Chẩn. 
-
-## 10. Exercises
-
-- **Basic:** Tạo `IdentityHashMap`. Gán `String k1 = "A"; String k2 = "A"; String k3 = new String("A");`. Nhét cả 3 vào Map. In size(). Kết quả Cực Sốc: Nó ra size = 2! Vì `k1` và `k2` chung Lò Đúc Bất Tử Pool (1 Cục Object Chung). Còn `k3` Lò Đúc Mới Cục Nhớ Khác! 
-- **Implementation:** Viết một bộ Clone DeepCopy JSON. Có Đối tượng `Person` trỏ vòng qua lại với `Company`. Sử dụng `IdentityHashMap<Object, Object> visited` để Không bị vướng Infinite Loop đẻ Rác khi Clone lẫn nhau.
-- **Refactoring:** Chửi bới đồng nghiệp dùng `IdentityHashMap` để thay thế `HashMap` vì hắn chê HashMap chạy Đẻ rác chậm chạp. Phạt hắn đọc lại Khế Ước Equals.
-
-## 11. References & Cross References
-- **See Also:** [71-HashMap.md](71-HashMap.md).
-- **Prerequisites:** [48-Equals-HashCode.md](48-Equals-HashCode.md).
-- **Official Documentation:** [IdentityHashMap Javadoc](https://docs.oracle.com/javase/8/docs/api/java/util/IdentityHashMap.html).
+- [Oracle JDK 21 Documentation: Class IdentityHashMap<K,V>](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/IdentityHashMap.html)
+- Xem thêm: [equals() và hashCode()](../03-OOP/45-Equals-HashCode.md), [HashMap](71-HashMap.md)

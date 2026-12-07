@@ -93,4 +93,4 @@ public int sumVector(int[] data) {
 ---
 
 ## 7. References & Cross References
-- **See Also**: [239-Lock-Coarsening.md](239-Lock-Coarsening.md), [236-Escape-Analysis.md](236-Escape-Analysis.md), [178-Synchronization.md](178-Synchronization.md)
+- **See Also**: [239-Lock-Coarsening.md](239-Lock-Coarsening.md), [236-Escape-Analysis.md](236-Escape-Analysis.md), [178-Synchronization.md](../10-Concurrency-Multithreading/178-Synchronization.md)

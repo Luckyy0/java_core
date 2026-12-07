@@ -89,5 +89,5 @@ Cờ `-Xmx` chỉ giới hạn Heap Java. Mọi thứ khác nằm ngoài Heap. �
 ---
 
 ## 6. References & Cross References
-- **See Also**: [391-JNI.md](391-JNI.md), [393-JNI-Performance.md](393-JNI-Performance.md), [363-Memory-Leaks-in-Java.md](363-Memory-Leaks-in-Java.md).
+- **See Also**: [391-JNI.md](391-JNI.md), [393-JNI-Performance.md](393-JNI-Performance.md), [233-Memory-Leaks.md](../11-JVM-Internals-and-Performance/233-Memory-Leaks.md).
 - **Concept**: JNI References, Local/Global/Weak, Native Memory, Direct ByteBuffer, Off-Heap.

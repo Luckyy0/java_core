@@ -136,5 +136,5 @@ Khi hệ điều hành (OS Kernel) hoàn tất khởi tạo luồng và gọi l�
 
 ## 11. Tài liệu tham khảo (References & Cross References)
 - **Xem thêm:** [166-Creating-Threads.md](166-Creating-Threads.md), [168-Callable.md](168-Callable.md).
-- **Kiến thức tiền đề:** [106-Functional-Interfaces.md](106-Functional-Interfaces.md).
-- **Tài liệu chính thức:** [Runnable Javadoc](https://docs.oracle.com/javase/8/docs/api/java/lang/Runnable.html).
+- **Kiến thức tiền đề:** [106-Functional-Interfaces.md](../07-Functional-Programming/106-Functional-Interfaces.md).
+- **Tài liệu chính thức:** [Runnable Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Runnable.html).

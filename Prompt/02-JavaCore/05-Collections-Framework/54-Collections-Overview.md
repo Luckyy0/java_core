@@ -1,159 +1,187 @@
 ```yaml
 Difficulty: Easy
 Prerequisites:
-  - 34-OOP-Concepts
-  - 42-Interfaces
-Estimated Reading Time: 25 min
-Estimated Practice Time: 15 min
-Interview Frequency: High (Câu hỏi tổng quan về cấu trúc Collection và Big O)
-Production Importance: Extreme (Bạn sẽ dùng JCF trong 100% dự án Java)
+  - 31-OOP-Concepts
+  - 39-Interfaces
+Estimated Reading Time: 30 min
+Estimated Practice Time: 20 min
+Interview Frequency: High (Tổng quan kiến trúc Collection, Big O, và Sequenced Collections)
+Production Importance: Extreme (Nền tảng của hầu hết ứng dụng Java)
 Java Version:
   - Java 1.2 (Collections Framework ra mắt)
-  - Java 9 (Immutable Collections `of()`)
+  - Java 9 (Immutable Factory Methods `of()`)
+  - Java 10 (`copyOf()`)
+  - Java 21 LTS (Sequenced Collections - JEP 431)
 ```
 
-# 54 - Kiến trúc Hệ Sinh Thái Tập Hợp (Collections Framework Overview) (Bản Bách Khoa Toàn Thư)
+# 54 - Tổng quan về Java Collections Framework (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Trước Java 1.2, lập trình viên Java sống trong thời kỳ "đồ đá", chỉ có `Array`, `Vector` và `Hashtable` để lưu dữ liệu. Các cấu trúc này rời rạc, không có chung một tiêu chuẩn thiết kế, khiến việc học và sử dụng vô cùng cực khổ.
-Năm 1998, Joshua Bloch mang đến **Java Collections Framework (JCF)** - một kiệt tác kiến trúc phần mềm thống nhất toàn bộ các Cấu Trúc Dữ Liệu dưới dạng các Interface và Abstract Class chuẩn mực.
-Kết thúc bài này, bạn sẽ nhìn thấy "Bức tranh toàn cảnh" (Bird's-eye view) của JCF. Bạn sẽ phân biệt được 2 cây gia phả lớn nhất là `Collection` và `Map`, nắm được bảng xếp hạng độ phức tạp thời gian (Big O), và thấu hiểu nguyên lý "Code to an Interface" (Lập trình hướng Giao diện).
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of the Framework (Giải Phẫu Kiến Trúc JCF)
+Trước Java 1.2, các cấu trúc lưu trữ trong Java như mảng tĩnh, `Vector` và `Hashtable` hoạt động rời rạc, thiếu một bộ giao diện (interface) thống nhất. Năm 1998, Joshua Bloch thiết kế **Java Collections Framework (JCF)** nhằm chuẩn hóa các cấu trúc dữ liệu thông qua hệ thống Interface, Implementation và Algorithms dùng chung.
 
-Hệ sinh thái JCF được thiết kế vô cùng tinh xảo, chia làm 2 Cây Gia Phả (Hierarchy) hoàn toàn độc lập với nhau, phục vụ 2 trường phái lưu trữ dữ liệu khác nhau:
-
-### Gia Phả 1: Dòng họ `java.util.Collection<E>` (Lưu trữ Đối tượng Đơn Lẻ)
-Cội nguồn của mọi tập hợp lưu trữ từng phần tử một. Mọi Class trong dòng họ này đều triển khai Interface `Iterable`, cho phép bạn duyệt qua chúng bằng vòng lặp `for-each` tiện lợi.
-Dòng họ này chia làm 3 nhánh chính:
-1. **`List` (Danh sách):** Lưu trữ có thứ tự (Order), **CHO PHÉP** chứa các phần tử trùng lặp (Duplicate). Giống như một mảng có khả năng co giãn.
-   - *Đại diện:* `ArrayList`, `LinkedList`.
-2. **`Set` (Tập hợp Toán học):** Không quan tâm đến thứ tự chèn vào, **TUYỆT ĐỐI KHÔNG** cho phép các phần tử trùng lặp. Giống như một cái túi chứa các quả bóng duy nhất.
-   - *Đại diện:* `HashSet`, `TreeSet`.
-3. **`Queue` (Hàng đợi):** Lưu trữ theo nguyên tắc xếp hàng chờ xử lý. Có thể là FIFO (First-In-First-Out) hoặc theo Mức độ Ưu tiên (Priority).
-   - *Đại diện:* `PriorityQueue`, `ArrayDeque`.
-
-### Gia Phả 2: Dòng họ `java.util.Map<K, V>` (Lưu trữ Cặp Key-Value)
-Đây là dòng họ của "Từ Điển". Mỗi phần tử không phải là một Object đơn lẻ, mà là một cặp Ánh Xạ `(Khóa - Giá Trị)`.
-- Khóa (`Key`) bắt buộc phải là Duy Nhất (không được trùng lặp, hoạt động hệt như một `Set`).
-- Giá trị (`Value`) có thể trùng lặp thoải mái.
-- Mỗi `Key` trỏ tới chính xác một `Value`.
-- *Đại diện:* `HashMap`, `TreeMap`, `LinkedHashMap`.
+Kết thúc bài học này, bạn sẽ nắm được bức tranh tổng thể về 2 cây phân cấp chính (`Collection` và `Map`), **Sequenced Collections mới ở Java 21 LTS (JEP 431)**, bảng độ phức tạp Big O, nguyên tắc lập trình hướng giao diện ("Code to an interface"), và các phương thức tạo Collection bất biến từ Java 9–10.
 
 ---
 
-## 3. Internal Mechanism: Tại sao Map KHÔNG kế thừa từ Collection?
+## 2. Kiến trúc tổng thể của JCF (Hai cây phân cấp độc lập)
 
-Một trong những câu hỏi phỏng vấn phổ biến nhất: *"Cùng là tập hợp dữ liệu, tại sao Oracle lại tách Map ra thành một cây gia phả riêng biệt mà không cho nó kế thừa Interface Collection?"*
+Java Collections Framework chia làm hai hệ thống phân cấp tách biệt:
 
-Câu trả lời nằm ở **Nguyên tắc Phân tách Interface (Interface Segregation Principle - chữ I trong SOLID)**. Bản chất toán học của chúng hoàn toàn khác nhau!
-- `Collection` sinh ra để chứa các Object ĐƠN LẺ. Các hàm chuẩn của nó là `add(Object e)`, `remove(Object e)`, `contains(Object e)`.
-- `Map` làm việc với Cặp dữ liệu `(Key, Value)`. Nếu bắt Map kế thừa Collection, hàm `add(Object e)` sẽ hoàn toàn vô nghĩa và không thể thực thi đối với một từ điển (Vì từ điển cần cả Key lẫn Value, tức là phải gọi hàm `put(Key k, Value v)`). Nếu ép Map triển khai `Collection`, Map sẽ phải ném ra `UnsupportedOperationException` cho hàng loạt các hàm không tương thích, phá vỡ hoàn toàn Liskov Substitution Principle.
-Do đó, các Kỹ sư Oracle đã tách Map thành một gia phả độc lập để giữ cho thiết kế Interface được "Trong sáng".
+### 2.1. Nhánh `java.util.Collection<E>` (Kế thừa `Iterable<E>`)
+Lưu trữ tập hợp các phần tử đơn lẻ, chia làm 3 nhánh cốt lõi (cùng lớp trung gian mới `SequencedCollection` từ Java 21):
+1. **`List<E>` (Danh sách có thứ tự chỉ mục):** Bảo toàn thứ tự chèn, truy cập theo vị trí `get(index)`, **cho phép trùng lặp**. Đại diện: `ArrayList`, `LinkedList`.
+2. **`Set<E>` (Tập hợp phần tử duy nhất):** **Không cho phép trùng lặp** (dựa trên `equals`/`hashCode` hoặc `compareTo`). Đại diện: `HashSet`, `LinkedHashSet` (`SequencedSet`), `TreeSet` (`SortedSet` / `NavigableSet`).
+3. **`Queue<E>` / `Deque<E>` (Hàng đợi):** Sắp xếp theo thứ tự chờ xử lý FIFO, LIFO hoặc ưu tiên. Đại diện: `ArrayDeque`, `PriorityQueue`, `LinkedList`.
 
----
-
-## 4. Time & Space Complexity (Bảng Vàng Hiệu Năng Big O)
-
-Một Senior không bao giờ chọn Cấu trúc dữ liệu theo cảm tính. Lựa chọn phải dựa vào bảng Độ phức tạp Big O:
-
-| Data Structure | Get (Đọc) | Add (Thêm) | Remove (Xóa) | Contains (Tìm kiếm) | Khi nào nên dùng? |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`ArrayList`** | **O(1)** | O(1) cuối / O(N) chèn giữa | O(N) | O(N) | 90% các trường hợp. Tuyệt vời để Đọc nhiều, ít xóa giữa. |
-| **`LinkedList`** | O(N) | **O(1)** (nếu có con trỏ) | **O(1)** (nếu có con trỏ) | O(N) | Cần chèn/xóa liên tục ở hai ĐẦU danh sách (Dùng làm Queue). |
-| **`HashSet`** | N/A | **O(1)** | **O(1)** | **O(1)** | Cần loại bỏ phần tử trùng lặp cực nhanh. Tốc độ ánh sáng. |
-| **`TreeSet`** | N/A | O(log N) | O(log N) | O(log N) | Giống HashSet nhưng cần TỰ ĐỘNG SẮP XẾP các phần tử. |
-| **`HashMap`** | **O(1)** | **O(1)** | **O(1)** | **O(1)** (theo Key) | Cần tra cứu dữ liệu bằng Khóa (ID, Mã NV). King of Collections. |
-| **`TreeMap`** | O(log N) | O(log N) | O(log N) | O(log N) | Từ điển nhưng các Khóa được tự động sắp xếp theo thứ tự. |
+### 2.2. Nhánh `java.util.Map<K, V>` (Không kế thừa `Collection`)
+Lưu trữ các cặp ánh xạ **Khóa – Giá trị (`Key - Value`)**, trong đó khóa (`Key`) là duy nhất, còn giá trị (`Value`) có thể trùng lặp. Đại diện: `HashMap`, `LinkedHashMap` (`SequencedMap`), `TreeMap` (`SortedMap` / `NavigableMap`), `ConcurrentHashMap`.
 
 ---
 
-## 5. Thread Safety (Đa Luồng và Sự Chậm Chạp Của Quá Khứ)
+## 3. Java 21 LTS: Sequenced Collections (JEP 431)
 
-Trong thời kỳ nguyên thủy (Java 1.0), chúng ta có `Vector` và `Hashtable`. Mọi phương thức của chúng đều bị đóng đinh từ khóa `synchronized`. Điều này khiến chúng đảm bảo Thread-Safe (An toàn đa luồng) nhưng lại **chậm chạp một cách kinh khủng** do Overhead của việc Khóa (Locking). Chậm hơn `ArrayList` hàng chục lần trong môi trường đơn luồng.
+Trước Java 21, JCF thiếu một interface chung cho các collection có **thứ tự xác định (encounter order)** để lấy phần tử đầu/cuối hoặc duyệt ngược. Chẳng hạn:
+- Lấy phần tử cuối của `List` dùng `list.get(list.size() - 1)`,
+- `Deque` dùng `getLast()`,
+- `TreeSet` dùng `last()`,
+- Còn `LinkedHashSet` thậm chí không có hàm lấy phần tử cuối trực tiếp!
 
-Đến Java 1.2, JCF thay đổi chiến thuật:
-- **Tất cả các Class cơ bản (`ArrayList`, `HashMap`, `HashSet`) đều là KHÔNG Thread-Safe.** (Fast-fail, ưu tiên hiệu năng tối đa).
-- Nếu cần dùng cho Đa luồng, hãy dùng gói `java.util.concurrent` (như `ConcurrentHashMap`, `CopyOnWriteArrayList` - đã học ở Bài 201).
-> [!WARNING]
-> Mọi dự án Java hiện đại ĐỀU CẤM sử dụng `Vector`, `Hashtable` và `Stack` (Stack kế thừa từ Vector). Hãy để chúng yên nghỉ trong bảo tàng!
+**JEP 431 (chính thức ở Java 21 LTS)** bổ sung 3 interface mới thống nhất toàn bộ mô hình:
 
----
+```text
+Collection<E>
+ └── SequencedCollection<E>        (getFirst, getLast, addFirst, addLast, removeFirst, removeLast, reversed)
+      ├── List<E>
+      ├── Deque<E>
+      └── SequencedSet<E>          (extends Set<E>, SequencedCollection<E>)
+           └── SortedSet<E> -> NavigableSet<E>
 
-## 6. Lập Trình Hướng Giao Diện (Code To An Interface)
+Map<K, V>
+ └── SequencedMap<K, V>            (firstEntry, lastEntry, pollFirstEntry, pollLastEntry, putFirst, putLast, reversed)
+      └── SortedMap<K, V> -> NavigableMap<K, V>
+```
 
-Nguyên tắc tối thượng khi sử dụng Collections: **Khai báo bằng Interface, Khởi tạo bằng Implementation**.
-
+**Ví dụ áp dụng trên Java 21+:**
 ```java
-import java.util.List;
-import java.util.ArrayList;
-import java.util.LinkedList;
+List<String> items = new ArrayList<>(List.of("A", "B", "C"));
+String first = items.getFirst();          // "A"
+String last = items.getLast();            // "C"
+List<String> reversed = items.reversed(); // View đảo ngược ["C", "B", "A"] (O(1), không copy mảng!)
 
-public class ArchitectureDemo {
-    public static void main(String[] args) {
-        // TỐT (Best Practice): Khai báo bằng Interface (List)
-        List<String> names = new ArrayList<>();
-        names.add("John");
+LinkedHashSet<Integer> orderedSet = new LinkedHashSet<>();
+orderedSet.addFirst(10);
+orderedSet.addLast(20);
 
-        // Nhờ khai báo bằng Interface List, ngày mai sếp yêu cầu đổi sang LinkedList 
-        // để tối ưu việc chèn dữ liệu. Ta chỉ cần sửa ĐÚNG 1 DÒNG CODE này.
-        // Toàn bộ các hàm bên dưới nhận tham số List<String> không hề bị ảnh hưởng!
-        names = new LinkedList<>(); 
-        
-        // TỒI (Bad Practice): Khai báo cứng bằng Implementation
-        ArrayList<String> badNames = new ArrayList<>(); 
-        // Nếu truyền badNames vào một hàm yêu cầu LinkedList, code sẽ báo lỗi ngay lập tức.
-    }
-}
+// Tạo bản chỉ đọc cho Sequenced Collections:
+Collections.unmodifiableSequencedCollection(items);
+Collections.unmodifiableSequencedMap(new LinkedHashMap<>());
 ```
+*(Lưu ý: gọi `addFirst()` trên một collection không cho phép chèn vị trí tùy ý theo thứ tự sắp xếp như `TreeSet` hoặc trên collection bất biến sẽ ném `UnsupportedOperationException`.)*
 
 ---
 
-## 7. Immutable Collections (Tập Hợp Bất Biến từ Java 9)
+## 4. Tại sao `Map` không kế thừa `Collection`?
 
-Để tạo một List cố định nhanh chóng, Java 9 cung cấp Factory Methods:
+Đây là quyết định thiết kế dựa trên **Interface Segregation Principle (ISP)** và **Liskov Substitution Principle (LSP)**:
+- `Collection<E>` thiết kế cho phần tử đơn lẻ với `add(E e)`, `contains(Object o)`.
+- `Map<K, V>` thao tác trên cặp `(Key, Value)` với `put(K, V)` và có 3 góc nhìn (views) tách biệt: `keySet()`, `values()`, `entrySet()`.
+- Nếu ép `Map` kế thừa `Collection`, phương thức `add(E)` sẽ không phù hợp ngữ nghĩa và phải ném `UnsupportedOperationException`, phá vỡ tính nhất quán của giao diện `Collection`.
 
+---
+
+## 5. Bảng độ phức tạp Big O tham chiếu
+
+| Cấu trúc dữ liệu | Truy cập / `get` | Thêm (`add` / `put`) | Xóa (`remove`) | Tìm (`contains`) | Trường hợp sử dụng chính |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`ArrayList`** | `O(1)` | `O(1)` amortized cuối / `O(N)` giữa | `O(N)` | `O(N)` | Mặc định cho 90% tác vụ danh sách đọc nhiều |
+| **`LinkedList`** | `O(N)` | `O(1)` đầu/cuối | `O(1)` đầu/cuối | `O(N)` | Hiếm dùng (ưu tiên `ArrayDeque` cho queue/stack) |
+| **`ArrayDeque`** | `O(1)` 2 đầu | `O(1)` amortized 2 đầu | `O(1)` 2 đầu | `O(N)` | Thay thế tối ưu cho cả `Stack` lẫn `LinkedList` Queue |
+| **`HashSet`** | N/A | `O(1)` trung bình | `O(1)` trung bình | `O(1)` trung bình | Kiểm tra tồn tại và loại trùng nhanh |
+| **`TreeSet`** | N/A | `O(log N)` | `O(log N)` | `O(log N)` | Tập hợp duy nhất cần sắp xếp & range query |
+| **`HashMap`** | `O(1)` trung bình | `O(1)` trung bình | `O(1)` trung bình | `O(1)` theo Key | Tra cứu Key–Value mặc định trong đơn luồng |
+| **`TreeMap`** | `O(log N)` | `O(log N)` | `O(log N)` | `O(log N)` | Từ điển cần sắp xếp thứ tự Key hoặc tìm cận |
+
+---
+
+## 6. Thread Safety & Lớp Legacy cần tránh
+
+- Ở Java 1.0, `Vector`, `Hashtable`, `Stack` đồng bộ hóa toàn bộ phương thức bằng `synchronized` thô, gây suy giảm hiệu năng nghiêm trọng khi cạnh tranh.
+- Các lớp tiêu chuẩn của JCF (`ArrayList`, `HashMap`, `HashSet`, `TreeMap`) đều **không thread-safe** nhằm tối ưu hiệu năng đơn luồng (Iterator của chúng là fail-fast).
+- Khi cần an toàn đa luồng, hãy dùng các cấu trúc trong `java.util.concurrent` (`ConcurrentHashMap`, `ConcurrentSkipListMap`, `CopyOnWriteArrayList`, `BlockingQueue`) thay vì `Vector` hoặc `Hashtable`.
+
+---
+
+## 7. Lập trình hướng giao diện & Immutable Factory Methods (Java 9–10)
+
+### 7.1. Code to an Interface
+```java
+// Nên làm: khai báo bằng interface tổng quát
+List<String> names = new ArrayList<>();
+// Có thể chuyển implementation linh hoạt mà không đổi chữ ký hàm nhận List<String>
+names = new LinkedList<>(names);
+```
+
+### 7.2. Unmodifiable Collections (`of()` Java 9 & `copyOf()` Java 10)
 ```java
 List<String> immutableList = List.of("A", "B", "C");
-Map<String, Integer> immutableMap = Map.of("Key1", 1, "Key2", 2);
-```
+Set<Integer> immutableSet = Set.of(1, 2, 3);
+Map<String, String> immutableMap = Map.of("HOST", "localhost", "PORT", "8080");
 
+// Java 10: tạo bản sao bất biến từ một Collection/Map có sẵn
+List<String> snapshot = List.copyOf(names);
+```
 > [!CAUTION]
-> Các tập hợp tạo ra từ hàm `of()` này là **Bất biến tuyệt đối (Immutable)**. Chúng không phải là `ArrayList` hay `HashMap`. Dưới nền, Java dùng các class cực nhẹ được tối ưu hóa như `ImmutableCollections$ListN`.
-> Nếu bạn cố tình gọi lệnh `immutableList.add("D")` hay `immutableList.remove("A")`, JVM sẽ ném thẳng vào mặt bạn lỗi `UnsupportedOperationException`! Dùng chúng cho các Config hoặc Data chỉ-đọc (Read-only).
+> Các collection tạo bởi `List.of()`, `Set.of()`, `Map.of()`, `copyOf()` đều **bất biến cấu trúc**, **không chấp nhận phần tử/khóa/giá trị `null`** (ném `NullPointerException`), và mọi thao tác thay đổi (`add`, `remove`, `put`, `set`, `sort`) đều ném `UnsupportedOperationException`.
 
 ---
 
 ## 8. Interview Questions
 
-**1. [Cơ bản] Nêu sự khác biệt giữa `List`, `Set` và `Map`?**
-- **Mục đích:** Kiểm tra kiến thức nền tảng về cấu trúc.
-- **Giải thích / Trả lời:** `List` lưu theo thứ tự chèn, cho phép trùng lặp (ví dụ: danh sách tên). `Set` không quan tâm thứ tự (thường thế), từ chối lưu trùng lặp (ví dụ: tập hợp mã căn cước). `Map` lưu trữ theo dạng cặp Khóa-Giá Trị (Key-Value), trong đó Key giống như một Set (duy nhất), Value thì giống List (được trùng).
+**1. [Basic] Sự khác biệt cốt lõi giữa `List`, `Set` và `Map` là gì?**
+- **Mục đích của câu hỏi:** Kiểm tra nền tảng về các họ cấu trúc dữ liệu trong Java.
+- **Giải thích / Trả lời:** `List` quản lý tập phần tử theo thứ tự chỉ mục và cho phép phần tử trùng lặp. `Set` đảm bảo tính duy nhất của phần tử (không cho phép trùng theo `equals`/`compareTo`). `Map` lưu trữ các cặp khóa–giá trị (`Key-Value`) trong đó khóa là duy nhất, còn giá trị có thể trùng lặp.
+- **Sai lầm hay gặp (Điểm trừ):** Trả lời `Set` hoàn toàn không có thứ tự (thực tế `LinkedHashSet` giữ thứ tự chèn và `TreeSet` giữ thứ tự sắp xếp, cả hai đều là `SequencedSet`).
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới phân cấp **Sequenced Collections (`SequencedCollection`, `SequencedSet`, `SequencedMap`)** từ Java 21 LTS chuẩn hóa hành vi đầu/cuối/đảo ngược.
 
-**2. [Kiến trúc] Tại sao `Map` không implement Interface `Collection`?**
-- **Mục đích:** Đánh giá hiểu biết sâu về OOP và Interface Segregation Principle.
-- **Giải thích / Trả lời:** `Collection` định nghĩa các hành vi cho tập hợp phần tử đơn lẻ (Single elements) qua các hàm như `add(Object)`, `iterator()`. `Map` quản lý các cặp (Key-Value) bằng hàm `put(Key, Value)`. Việc gộp chung sẽ dẫn đến thiết kế Interface cồng kềnh, các hàm của Collection áp dụng lên Map sẽ mất đi ngữ nghĩa và phải ném ra UnsupportedOperationException.
+**2. [Architecture] Tại sao `Map` không implement `Collection`?**
+- **Mục đích của câu hỏi:** Đánh giá hiểu biết về thiết kế OOP (ISP và LSP).
+- **Giải thích / Trả lời:** `Collection` mô hình hóa tập hợp đơn phần tử với hợp đồng `add(E)`, `contains(Object)`, `iterator()` duyệt từng phần tử. `Map` mô hình hóa quan hệ ánh xạ 2 thành phần `(Key, Value)` thông qua `put(K, V)`. Nếu ép `Map` kế thừa `Collection`, các phương thức như `add(E)` sẽ vô nghĩa và buộc phải ném `UnsupportedOperationException`, phá vỡ nguyên lý thay thế Liskov và phân tách giao diện.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `Map` có kế thừa `Collection` hoặc `Iterable` (thực tế phải gọi `map.entrySet()`, `keySet()`, hoặc `values()` mới duyệt được).
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra rằng trong `Map`, `entrySet()` là một `Set<Map.Entry<K, V>>`, `keySet()` là một `Set<K>`, còn `values()` là một `Collection<V>` (vì value có thể trùng nhau) — nối cầu sang hệ `Collection` thông qua Collection Views.
 
-**3. [Hiệu năng] Khi nào thì nên dùng `LinkedList` thay cho `ArrayList`?**
-- **Mục đích:** Kiểm tra hiểu biết về Big O và cấu trúc dữ liệu bên dưới.
-- **Giải thích / Trả lời:** Trái với lời đồn đại, `LinkedList` gần như luôn chậm hơn `ArrayList` trong 99% các trường hợp thực tế (do overhead tạo Node và CPU Cache Miss). Chỉ nên dùng `LinkedList` khi yêu cầu thao tác CHÈN/XÓA CỰC KỲ NHIỀU Ở HAI ĐẦU của danh sách (Đóng vai trò như một Queue/Deque). Còn chèn giữa thì LinkedList vẫn chậm do phải tốn O(N) thời gian duyệt tới vị trí giữa.
+**3. [Performance] Khi nào nên chọn `ArrayDeque` hoặc `LinkedList` thay cho `ArrayList`?**
+- **Mục đích của câu hỏi:** Phân tích Big O thực tế và CPU cache locality.
+- **Giải thích / Trả lời:** Trong ~90% trường hợp (truy cập ngẫu nhiên, duyệt tuần tự, thêm ở cuối), `ArrayList` nhanh hơn `LinkedList` đáng kể nhờ mảng liên tiếp thân thiện với CPU cache và ít tốn bộ nhớ node. Chỉ nên cân nhắc `LinkedList` nếu cần vừa là `List` vừa thường xuyên thêm/xóa đầu-cuối (hoặc xóa ngay tại vị trí con trỏ `ListIterator` đang đứng); còn nếu chỉ cần cấu trúc **Stack (LIFO) hoặc Queue (FIFO)** thì **`ArrayDeque`** vượt trội cả `LinkedList` lẫn `Stack` cũ!
+- **Sai lầm hay gặp (Điểm trừ):** Tin rằng "LinkedList luôn nhanh hơn ArrayList ở mọi thao tác chèn/xóa giữa mảng" (quên mất bước tìm tới vị trí giữa vẫn tốn `O(N)` traversal!).
+- **Điểm cộng (Bonus / How to impress):** Phân tích overhead RAM trên HotSpot 64-bit: mỗi node của `LinkedList` phải cấp phát một object `Node` (Header + 3 con trỏ `item`, `next`, `prev` ~ 24–32 bytes) dẫn đến pointer chasing và nhiều cache miss.
 
-**4. [Lịch sử / Đa luồng] Tại sao `Vector` và `Hashtable` lại bị hắt hủi trong Java hiện đại?**
-- **Mục đích:** Phân biệt được các class Legacy và Modern Collections.
-- **Giải thích / Trả lời:** Vì mọi phương thức của chúng đều bị "hard-code" với từ khóa `synchronized`. Việc khóa toàn bộ Object trên mỗi lệnh gọi hàm (Coarse-Grained Locking) gây thắt cổ chai hiệu năng khổng lồ. Ngày nay, lập trình viên dùng `ArrayList` / `HashMap` cho đơn luồng (cực nhanh), hoặc dùng `ConcurrentHashMap` / `CopyOnWriteArrayList` (Lock Striping / Lock-Free) cho đa luồng để có throughput cao hơn hàng chục lần.
+**4. [Legacy vs Modern] Vì sao `Vector`, `Hashtable` và `Stack` không còn được khuyến khích dùng trong Java hiện đại?**
+- **Mục đích của câu hỏi:** Đánh giá khả năng chọn đúng cấu trúc đồng thời hiện đại.
+- **Giải thích / Trả lời:** `Vector`, `Hashtable` và `Stack` dùng từ khóa `synchronized` trên toàn bộ phương thức (Coarse-Grained Locking), khiến mọi luồng đọc/ghi phải xếp hàng qua một khóa duy nhất ngay cả trong ứng dụng đơn luồng. Ngoài ra `Stack extends Vector` làm lộ thao tác chọc vào giữa mảng (`get(i)`), phá vỡ tính đóng gói LIFO. Hiện nay: dùng `ArrayList`/`HashMap`/`ArrayDeque` cho đơn luồng, và **`ConcurrentHashMap` (CAS + per-bin `synchronized` + `CounterCell[]`)**, `CopyOnWriteArrayList`, hoặc `ConcurrentLinkedDeque` cho đa luồng.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ `Vector` nhanh ngang `ArrayList` ở đơn luồng hoặc vẫn mô tả `ConcurrentHashMap` Java 8+ dùng Segment Lock Striping của Java 7.
+- **Điểm cộng (Bonus / How to impress):** Nêu ví dụ cụ thể về hợp đồng nguyên tử kép: ngay cả với `Vector`, đoạn `if (!vec.isEmpty()) vec.remove(0)` vẫn bị race condition nếu thiếu khóa bao ngoài!
 
-**5. [Thực chiến] Bạn có một danh sách `List<User>` chứa 1 triệu nhân viên. Làm sao để tìm ra nhân viên có `id = 9999` nhanh nhất? Biết ID là duy nhất.**
-- **Mục đích:** Kiểm tra tư duy chuyển đổi Cấu trúc dữ liệu để tối ưu Big O.
-- **Giải thích / Trả lời:** Không dùng vòng lặp `for` để duyệt List (Độ phức tạp O(N), sẽ mất rất nhiều thời gian). Phải chuyển danh sách đó sang một `Map<Integer, User>` (với Key là ID, Value là User). Sau đó chỉ cần gọi `map.get(9999)`. Thao tác này mất thời gian O(1) - tốc độ ánh sáng bất chấp có 1 triệu hay 1 tỷ nhân viên!
+**5. [Java 9–21] Sự khác nhau giữa `Collections.unmodifiableList(list)`, `List.of(...)` (Java 9) và `SequencedCollection.reversed()` (Java 21)?**
+- **Mục đích của câu hỏi:** Kiểm tra khả năng phân biệt Unmodifiable View vs Structural Immutable Collection.
+- **Giải thích / Trả lời:** `Collections.unmodifiableList(original)` chỉ tạo một **lớp vỏ chỉ đọc (read-only view)** bọc lấy `original` — nếu code khác vẫn giữ tham chiếu `original` và gọi `original.add(...)`, view cũng bị thay đổi theo! Ngược lại, `List.of(...)` và `List.copyOf(...)` tạo tập hợp **bất biến thực sự** không thể sửa từ bất kỳ tham chiếu nào và cấm phần tử `null`. Còn `reversed()` ở **Java 21 (JEP 431)** trả về một **view đảo ngược** (nếu collection gốc mutable, chỉnh sửa trên `reversed()` sẽ phản ánh ngược về collection gốc, chi phí `O(1)` không copy!).
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `Collections.unmodifiableList(list)` tạo bản sao bất biến tách biệt hoàn toàn khỏi `list` gốc, hoặc tưởng `list.reversed()` của Java 21 copy mảng sang danh sách mới.
+- **Điểm cộng (Bonus / How to impress):** Phân biệt hành vi `List.copyOf(coll)`: nếu `coll` đã là một `ImmutableCollections` tạo bởi `List.of`/`copyOf`, `List.copyOf` trả về **chính instance đó trong `O(1)`** mà không sao chép thừa!
 
 ---
 
 ## 9. Exercises
 
-- **Basic:** Tạo một class `CollectionDemo`. Viết một hàm nhận vào tham số là `Collection<String>`. Trong hàm `main`, khởi tạo một `ArrayList`, một `HashSet`, một `LinkedList`. Lần lượt truyền cả 3 vào hàm vừa viết. (Bạn sẽ thấy Tính Đa Hình của OOP hoạt động hoàn hảo ra sao khi Code to an Interface).
-- **Implementation:** Chạy thử nghiệm bẫy `UnsupportedOperationException`. Tạo một `List<String> configs = List.of("IP", "PORT");`. Sau đó thử dùng lệnh `configs.add("TIMEOUT")`. Chạy chương trình và quan sát log lỗi của Java. Hiểu được rằng List.of() không phải là ArrayList.
+- **Basic (`Code to an Interface`):** Viết một hàm `void printAll(Collection<String> items)` và lần lượt truyền vào một `ArrayList`, `HashSet`, `ArrayDeque` và `List.of(...)` để quan sát tính đa hình.
+- **Implementation (`Immutable Traps`):** Khởi tạo `List<String> mutable = new ArrayList<>(List.of("A", "B"));`, tạo view `unmodifiableList(mutable)` và bản sao `List.copyOf(mutable)`. Thêm `"C"` vào `mutable` và in cả 3 ra để kiểm chứng sự khác biệt giữa Unmodifiable View và Immutable Copy.
+- **Java 21 (`Sequenced Collections`):** Sử dụng `LinkedHashSet` và `LinkedHashMap` trên JDK 21+ để thực hành `addFirst()`, `getLast()`, `putFirst()`, và `reversed()` — thử gọi `set.reversed().removeFirst()` để quan sát cơ chế view hai chiều.
+
+---
 
 ## 10. References & Cross References
-- **See Also:** [57-List.md](57-List.md), [66-Set.md](66-Set.md), [70-Map.md](70-Map.md).
-- **Prerequisites:** [34-OOP-Concepts.md](../03-OOP/34-OOP-Concepts.md), [42-Interfaces.md](../03-OOP/42-Interfaces.md).
-- **Official Documentation:** [The Collections Framework (Oracle Java Tutorials)](https://docs.oracle.com/javase/8/docs/technotes/guides/collections/overview.html).
+
+- **See Also:** [57-List.md](57-List.md), [66-Set.md](66-Set.md), [70-Map.md](70-Map.md), [75-ConcurrentHashMap.md](75-ConcurrentHashMap.md).
+- **Prerequisites:** [31-OOP-Concepts.md](../03-OOP/31-OOP-Concepts.md), [39-Interfaces.md](../03-OOP/39-Interfaces.md).
+- **Official Documentation:**
+  - [Collections Framework Overview (Oracle JDK 21)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/doc-files/coll-overview.html)
+  - [JEP 431: Sequenced Collections](https://openjdk.org/jeps/431)

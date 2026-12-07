@@ -5,114 +5,145 @@ Prerequisites:
   - 138-Buffer
 Estimated Reading Time: 30 min
 Estimated Practice Time: 20 min
-Interview Frequency: Medium (Thường hỏi về Default Charset và cách trị Lỗi Bể Chữ)
-Production Importance: High (Tránh Lỗi Font chữ trên các Môi trường Triển khai khác nhau)
+Interview Frequency: Medium (Trọng tâm StandardCharsets, JEP 400 UTF-8 mặc định và CharsetDecoder)
+Production Importance: High (Phòng tránh lỗi font giữa các môi trường OS và xử lý dữ liệu byte lỗi an toàn)
 Java Version:
-  - Java 1.4 (NIO Charset)
-  - Java 7 (StandardCharsets)
-  - Java 18 (Cập nhật Mặc định UTF-8 Vĩ đại)
+  - Java 1.4+ (java.nio.charset.Charset)
+  - Java 7+ (StandardCharsets)
+  - Java 18+ (JEP 400 - UTF-8 làm defaultCharset trên mọi OS)
 ```
 
-# 144 - Bộ Xử Lý Bảng Mã (java.nio.charset.Charset) (Bản Bách Khoa Toàn Thư)
+# 144 - Bộ xử lý bảng mã (`java.nio.charset.Charset`)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Ở Bài 143, chúng ta đã thấu hiểu nỗi đau rách nát của việc Sai Bảng Mã. Vậy trong Java, Lớp (Class) nào nắm giữ Quyền Lực Dịch Thuật giữa Thế Giới Nhị Phân (Bytes) và Thế Giới Ký Tự (Chars)?
-Đó chính là Lớp **`java.nio.charset.Charset`**.
-Kết thúc bài học, bạn sẽ vứt bỏ thói quen code String Tên Bảng Mã (ví dụ `"UTF-8"`) đầy rủi ro, nắm vững Lớp `StandardCharsets` thần thánh, và học cách Bẻ Gãy lỗi Chết Người khi Triển khai Code trên Đám Mây (Cloud) do sự lấp liếm của Hệ Điều Hành Khác Nhau sinh ra. Bạn cũng sẽ làm quen với Cặp Bài Trùng Encoder/Decoder dành riêng cho lập trình Mạng Mức Độ Thấp.
+## 1. Mục tiêu học tập (Learning Objective)
 
-## 2. Kẻ Dịch Thuật (Charset) & Nỗi Đau Gõ Tên
+Để chuyển đổi qua lại giữa thế giới nhị phân (`byte[]` / `ByteBuffer`) và thế giới ký tự (`String` / `CharBuffer`), Java cung cấp lớp trừu tượng **`java.nio.charset.Charset`**. Trong lịch sử Java trước phiên bản 18, việc phụ thuộc ngầm vào bảng mã mặc định của hệ điều hành từng gây ra vô số lỗi vỡ font tiếng Việt khi chuyển ứng dụng từ macOS/Linux sang Windows.
 
-Trước Java 7, nếu bạn muốn mở một File bằng Bảng mã UTF-8, bạn phải truyền MỘT CHUỖI TÊN (String) vào Constructor:
+Sau bài học này, bạn sẽ nắm vững:
+- Lý do thay thế chuỗi `"UTF-8"` bằng hằng số `StandardCharsets.UTF_8` (Java 7+).
+- Nguồn gốc sự cố `Charset.defaultCharset()` trước Java 18 và bước ngoặt **JEP 400 (UTF-8 by Default — Java 18+ / 21 LTS / 25 LTS)**.
+- Cách dùng **`CharsetDecoder` / `CharsetEncoder`** với `CodingErrorAction` để phát hiện dữ liệu nhị phân sai định dạng và giải mã an toàn theo từng chunk `ByteBuffer`.
+
+---
+
+## 2. Từ chuỗi `"UTF-8"` tới `StandardCharsets` (Java 7+)
+
+Trước Java 7, khi chuyển chuỗi sang byte bằng tên bảng mã dạng `String`, trình biên dịch bắt buộc phải xử lý ngoại lệ checked `UnsupportedEncodingException` vì có thể gõ sai tên bảng mã lúc viết code:
+
 ```java
-// KỶ NGUYÊN BÓNG TỐI (TRƯỚC JAVA 7)
+// Cách cũ trước Java 7: rườm rà và dễ gõ nhầm "UTF8" / "UTF-8"
 try {
-    // Ép Chuỗi Ký tự thành Mảng Byte Bằng Tên Bảng Mã
-    byte[] data = "Hello".getBytes("UTF-8"); 
-} catch (UnsupportedEncodingException e) {
-    // 💥 NỖI ĐAU: Bạn BẮT BUỘC phải Catch cái Lỗi chết tiệt này!
-    // Vì Trình Biên Dịch Sợ bạn gõ nhầm chữ "UTF-8" thành "UTF_8" hay "UT-8".
-    // Nó bắt bạn Xử lý Trường hợp Lỡ Máy ảo Không hỗ trợ Bảng mã đó.
+    byte[] oldBytes = "Xin chào".getBytes("UTF-8");
+} catch (java.io.UnsupportedEncodingException e) {
+    throw new IllegalStateException(e);
 }
+
+// Chuẩn từ Java 7+: Dùng StandardCharsets — an toàn kiểu biên dịch, không cần try-catch
+import java.nio.charset.StandardCharsets;
+
+byte[] utf8Bytes = "Xin chào".getBytes(StandardCharsets.UTF_8);
+String decoded   = new String(utf8Bytes, StandardCharsets.UTF_8);
 ```
-Việc gõ Chuỗi (String Typo) cực kỳ Dễ Sai Lỗi Chính Tả. Và bắt buộc Try-Catch làm Code lồi lõm rườm rà.
 
-**ÁNH SÁNG JAVA 7 (`StandardCharsets`):**
-Oracle tạo ra một Lớp chứa Hằng Số Cứng (Constants). Đã là Hằng Số thì KHÔNG BAO GIỜ GÕ SAI CHÍNH TẢ ĐƯỢC (IDE sẽ báo Đỏ ngay). Và KHÔNG CẦN BẮT LỖI Exception nữa!
-```java
-// KỶ NGUYÊN ÁNH SÁNG (TỪ JAVA 7)
-byte[] data2 = "Hello".getBytes(StandardCharsets.UTF_8); 
-// Sạch Sẽ, Không Cần Try-Catch Dư Thừa!
+`StandardCharsets` cung cấp sẵn 6 bảng mã bắt buộc có mặt trên mọi JVM (`US_ASCII`, `ISO_8859_1`, `UTF_8`, `UTF_16BE`, `UTF_16LE`, `UTF_16`). Với các thao tác I/O thông thường, hãy luôn chỉ định tường minh `StandardCharsets.UTF_8`.
 
-// Lớp này còn Cung Cấp Đầy Đủ:
-StandardCharsets.US_ASCII
-StandardCharsets.ISO_8859_1
-StandardCharsets.UTF_16
-```
-👉 *Luật Bất Di Bất Dịch: Từ nay về sau, TUYỆT ĐỐI KHÔNG dùng Chuỗi Cứng `"UTF-8"` trong Code I/O. Phải Dùng `StandardCharsets`!*
+---
 
-## 3. Thảm Họa `Charset.defaultCharset()`
+## 3. Lỗi lịch sử `Charset.defaultCharset()` và bước ngoặt Java 18 (JEP 400)
 
-Đây là Quả Bom Nổ Chậm Kéo Dài 20 Năm của Lịch Sử Lập Trình Java!
-Nếu bạn xài các Lớp IO mà QUÊN không truyền Bảng Mã vào (Như `new FileReader("text.txt")` hay `"Hello".getBytes()`). Máy Ảo Java sẽ lén lút Chữa Cháy cho sự lười biếng của bạn bằng cách Đi Lấy **Bảng Mã Mặc Định Của Hệ Điều Hành (`Charset.defaultCharset()`)**.
+Khi dùng các API không truyền `Charset` (như `new FileReader("data.txt")`, `new FileWriter("out.txt")`, `"abc".getBytes()`, `new String(bytes)`), JVM sử dụng `Charset.defaultCharset()`:
+- **Trên Java <= 17:** `Charset.defaultCharset()` phụ thuộc vào biến môi trường và hệ điều hành (macOS/Linux hiện đại thường là `UTF-8`, trong khi Windows tiếng Anh/Việt lại dùng `windows-1252` hoặc `Cp1258`). Do đó code chạy tốt trên máy dev macOS có thể bị vỡ dấu tiếng Việt ngay khi chạy trên máy hoặc server Windows! (Cách khắc phục trước Java 18 là truyền tường minh `StandardCharsets.UTF_8` vào mọi API I/O hoặc đặt `-Dfile.encoding=UTF-8`).
+- **Từ Java 18+ (JEP 400 — UTF-8 by Default, có hiệu lực trong Java 21 LTS và 25 LTS):** Oracle chuẩn hóa **`Charset.defaultCharset()` mặc định luôn là `UTF-8` trên mọi hệ điều hành**, trừ khi người vận hành cố tình truyền cờ tương thích cũ `-Dfile.encoding=COMPAT`. *(Lưu ý: nếu thư viện bạn viết có thể chạy trên cả môi trường JVM cũ hơn 18 hoặc hệ thống có cấu hình JVM flags tùy biến, vẫn luôn truyền `StandardCharsets.UTF_8` tường minh!)*
 
-- Bạn Coder xài Macbook (Linux/Mac). MacOS dùng Bảng mã Mặc Định HĐH là **`UTF-8`**. Bạn Test code Thấy In Tiếng Việt Ra Đẹp Lung Linh. Chốt File!
-- Cậu Bạn Khác Mang Code Của Bạn Về Máy Windows. Máy Windows Của Tỷ Phú Bill Gates Dùng Bảng Mã Cổ Đại Của Hãng Là **`Windows-1252`** (Hoặc CP-1258 cho tiếng Việt lồi lõm). Máy Java Chạy Lên, Gọi Bảng Mặc Định Khốn Nạn Đó Ra Dịch. BÙM! Toàn Bộ Ứng Dụng Bể Nát Lỗi Hình Ô Vuông Dấu Hỏi Ký Tự Rác Văng Đầy!
+---
 
-**Sự Cứu Rỗi Cuối Cùng (Java 18 JEP 400):**
-Mãi Đến Tận Phiên Bản Java 18 (Năm 2022). Oracle Mới Chính Thức Thừa Nhận Sai Lầm Kéo Dài Này Bằng Cú Chốt Định Lịch Sử: **ÉP BUỘC DEFAULT CHARSET CỦA MỌI HỆ ĐIỀU HÀNH TRÊN JAVA 18 ĐỀU PHẢI LÀ UTF-8!** Nó Đè Bẹp Hoàn Toàn Tùy Chỉnh Của Hệ Điều Hành Dưới Gốc. Kỷ Nguyên Bể Chữ Do Quên Tham Số Kết Thúc!
+## 4. `CharsetDecoder` & `CharsetEncoder` cho NIO và kiểm tra dữ liệu chặt chẽ
 
-## 4. Bộ Dịch Chuyên Sâu (CharsetEncoder & CharsetDecoder)
+Khi dùng `new String(bytes, StandardCharsets.UTF_8)`, nếu dãy byte chứa chuỗi UTF-8 hỏng, JDK **tự động âm thầm thay thế** byte hỏng bằng ký tự thay thế `\uFFFD` (``) mà không báo lỗi!
 
-Với Lập Trình Viên Bình Thường, gọi `.getBytes(StandardCharsets.UTF_8)` là Đủ Hạnh Phúc.
-Nhưng Với Kỹ Sư Lập Trình Mạng (Java NIO - Selector), Ta Bơm Lên Từ Card Mạng Là Một `ByteBuffer` Khổng Lồ. Ta Muốn Dịch Nó Sang Chữ Để Hiểu Khách Hàng Gửi Cái Gì (`CharBuffer`).
-
-Trong quá trình Dịch, Khách Hàng Có Thể Cố Tình Gửi Mã Nhị Phân Lỗi (Malicious Bytes).
-Lớp **`CharsetDecoder`** Cung Cấp Sự Kiểm Soát Sinh Sát Trực Tiếp Với Đống Rác Bị Lỗi Này.
+Trong giao tiếp NIO ở mức thấp (giải mã `ByteBuffer` từ mạng hoặc tệp tải lên cần kiểm tra nghiêm ngặt tính hợp lệ dữ liệu), ta dùng **`CharsetDecoder`** và cấu hình **`CodingErrorAction`**:
 
 ```java
-Charset charset = StandardCharsets.UTF_8;
-CharsetDecoder decoder = charset.newDecoder(); // Máy Dịch
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 
-// Lập Trình Cờ Kiểm Soát Khi Gặp Lỗi (Quan Trọng Nhất Đám Máy Dịch Này)
-// CodingErrorAction.REPLACE: Thay Ký Tự Lỗi Bằng Dấu Hình Vuông Dấu Chấm Hỏi Đen 
-// CodingErrorAction.IGNORE: Lơ Đi, Vứt Bỏ Mảnh Lỗi
-// CodingErrorAction.REPORT: Ngừng Mày Dịch Lại Ném Bắn Exception Ngay Tức Khắc Để Ngăn Hacker (Bảo Mật Max).
-decoder.onMalformedInput(CodingErrorAction.REPORT);
-decoder.onUnmappableCharacter(CodingErrorAction.REPORT);
+CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+    .onMalformedInput(CodingErrorAction.REPORT)      // Báo lỗi ngay nếu dãy byte sai chuẩn UTF-8
+    .onUnmappableCharacter(CodingErrorAction.REPORT);// Báo lỗi nếu gặp ký tự không ánh xạ được
 
-ByteBuffer byteBuffer = ByteBuffer.wrap(new byte[]{ (byte)0xFF }); // Mã Sinh Lỗi 
+ByteBuffer invalidUtf8 = ByteBuffer.wrap(new byte[] { (byte) 0xFF, (byte) 0xFE });
 try {
-    CharBuffer result = decoder.decode(byteBuffer);
+    CharBuffer chars = decoder.decode(invalidUtf8);
 } catch (CharacterCodingException e) {
-    System.out.println("Tóm Cổ Được Chữ Bể! Bỏ Qua Cấm Đọc Phá RAM!");
+    System.err.println("Dữ liệu đầu vào không phải UTF-8 hợp lệ: " + e.getMessage());
 }
 ```
 
-## 5. Time & Space Complexity
-- Cấp Bậc Giải Thuật Của UTF-8 Giải Nén Bằng `CharsetDecoder` Hay Hàm Shortcut `String.getBytes()` Đều Tốn Kém Cấu Trúc Khối `O(N)` CPU Xử Lý. Sức Chạy Chầm Chậm Của Dây Chuyền Tra Bảng So Ký Là Gánh Nặng Dài Của Máy Chủ Web JSON/API Chuyển Số Text Lặp Đi Lặp Lại. Về Phần Không Gian Space, Lượng Tốn Lập Gấp Gấp Đôi Memory `O(2N)` Do Biến 1 Cục Char 16-Bit Qua Dữ Liệu String Ép Lại Mới Gửi Lên Đóng Mạch Phồng Biến Buffer Đôi Song Hành Lăn Ngang Nhau Trước Khâu Giải Ngủ Rác Dọn Đi Ngầm (Gắn Lỗi Memory Leak Cục Bộ Nhất Xứ)! 
+### Ba chế độ `CodingErrorAction`
 
-## 6. Interview Questions
+- **`REPORT`:** Ném `MalformedInputException` / `UnmappableCharacterException` (khuyên dùng khi kiểm định dữ liệu nhập hoặc parser nghiêm ngặt).
+- **`REPLACE`:** Thay thế byte lỗi bằng ký tự thay thế mặc định (`\uFFFD` khi decode) — hành vi ngầm của `String(byte[], Charset)`.
+- **`IGNORE`:** Bỏ qua âm thầm byte lỗi — rất dễ làm mất mát dữ liệu một cách im lặng.
 
-**1. [Kiến Trúc] Trong Khi Khởi Tạo Kết Nối Chuyển Database Bằng JDBC URL Mạng. Dân Pro Hay Gắn Kẹp Cờ Sóng `?useUnicode=true&characterEncoding=UTF-8` Bào Chặt Ở Đuôi Mảng Tên DB. Tầm Quan Trọng Chữ Bọc Khóa Này Bóp Mạch Bug Ở Bước Nào Kép Lồng Nhau 2 Hệ Cơ Sở Dữ Liệu SQL Và Java JVM?**
-- **Mục đích:** Sàng Lọc Kỹ Sư Cấu Hình Cơ Sở Kết Nối Rớt Bể Rác Chữ Do Quên.
-- **Giải thích / Trả lời:** Điểm Chết Tử Huyệt Giữa Driver Giao Nối Mạng. Do Máy MySQL Server Hay Xài Chuẩn Collation Mặc Định Swedish Rác Chết Lịch Sử ISO (Hoặc Lệch Đất Vùng Ngữ). Khi Trình Lưới Dịch Charset Máy Ảo Bốc Dữ Liệu Text (Ký Tự Việt Bọc JVM Chuẩn Xịn Xò UTF-16) Xong Gọi Nạp Xả Driver Socket Xuống Dữ Liệu Thường JVM Hay Dùng Default Để Tiện Băm Text Qua Đóng Khung Bắn Network Packet Tới MySQL. Lệch Cú Khựng Bảng Mã Ngầm Này, Rớt Rác Lên Khung Cột Table VDB Tồn Hại Sâu Không Khứ Gỡ, Chỉnh Ra Bị Hình Sọc Ngang (Mojibake Bẩm Sinh Gốc Tới Rễ Rách Table). Gắn Khóa Đó Lên URL Bẻ Ép Gắn Bắt JDBC Trùm Mền 1 Bảng Áp Đều Máng Giao Khớp UTF-8 Từ Đáy Socket Áp Vào!
+### Giải mã luồng `ByteBuffer` phân mảnh (Incremental Decoding)
 
-**2. [Mã Nguồn] Biến Thay Đổi Tính Dịch Mã Động `CodingErrorAction.IGNORE` Đè Đất Lên `CharsetDecoder` Sẽ Gây Ra Tai Hại Im Lặng Thất Thoát Như Thế Nào Cho Chuỗi Ký Tự Văn Bản Giao Lưu?**
-- **Mục đích:** Phân Nhánh Kỹ Năng Quyết Định Hành Vi Báo Chế Đứt Mạch.
-- **Giải thích / Trả lời:** Mạch Ignore Rút Cuộc Có Chứa Hại Ngầm Đánh Cắp Trọn Tính Trọn Vẹn Dữ Liệu Dòng Chữ (Data Integrity). Tưởng Tượng Chuỗi Text Tên Ngân Hàng Bạn Gửi Là "Tập Đoàn Hỗ Trợ 100$" Trong Đó Mạch Ký `Đ` Bị Trôi Lạc Khớp Trượt Hư Lỗi Mảng Lúc Bơm Socket TCP Cú Khớp Bể Hạt Mẻ Gãy Nhị Phân Lõng. Chế Độ Lỗi IGNORE Cứ Thế Nhắm Mắt Xóa Mất Chữ Khuyết Đi Cho Xong Ổn Lẹ Code Im Màn Vứt Không Kèn Báo Lỗi Khúc Tù Trưởng (Swallow Exception Chặn Họng Nhét Kín). Chuỗi Hồi Trả Nhận Bọc Ngược Lại Đổi Sai Khuyết Nát Văn Ý Ra Khách Gây Mất Giá Trị Đơn Tiền Trầm Trọng Bể Data Ẩn Rất Nát. BẮT BUỘC Đa Phần Dự Án Đụng Ký Lỗi Khung Server Khuyên Xài Chế REPORT Đập Nát Ném Lỗi Không Nâng Bước Cho App Cứu Code!
+Khi đọc một tệp lớn bằng `FileChannel` theo từng khối `ByteBuffer` (ví dụ mỗi khối 4 KB), một ký tự tiếng Việt 3 byte có thể bị **cắt đôi** nằm cuối khối 1 và đầu khối 2! Nếu gọi `StandardCharsets.UTF_8.decode(buf)` độc lập cho từng khối, 2 byte bị cắt dở ở cuối khối 1 sẽ bị báo lỗi ``! Cách chuẩn là dùng một `CharsetDecoder` stateful giữ trạng thái dở dang bằng `decoder.decode(inBuf, outCharBuf, endOfInput)`, sau đó gọi `inBuf.compact()` để giữ lại phần byte dở chờ khối tiếp theo.
 
-**3. [Khái Niệm] Đồ Thị Tiêu Điểm Xoay Đèn (Byte Order Mark - BOM) Đầu Khúc Các Tập Tệp Chứa Đuôi Code .TXT Sinh Ra 3 Cái Kí Tự Lạ Ngoằn Nghèo Dưới Màn Hình Đầu Đọc. Đó Là Bảng Ký Hóa Hiện Tượng Gì? Có Cách Nào Gỡ Khỏi Java String Không Cho Nuốt Hút Rác Vào List Thơ Đọc Nạp Code Đầu Dòng Máy Báo Lỗi Logic Format Json Lùi Bị Hổng Vách?**
-- **Mục đích:** Đặc Tính Tiềm Năng Mạch Khúc Ảo Bắt Mắt Ám Ánh 1 Ký Tự Phế Tích Hệ WIN.
-- **Giải thích / Trả lời:** Đó Là Trò Mèo Ác Ý Của Notepad Windows Tỷ Phú Cũ Lắp Gắn Lên Đầu Mọi Chữ Khúc Ánh Sáng Nhận Biết Dấu Hiệu Phân Biên UTF-8 Độc Đáo `EF BB BF` Vài Byte Vô Hình Sống Ký Tự Rác Đè Khúc Tiền Môn Đầu File Cửa Mở Trú! Java Dùng FileReader Hoặc Cả Files.readAllLines Đọc Lên Chả Nể Nang Gì Kéo Luôn Cả Cục Byte Lạ Ngoằn Ngèo Chui Lên Khúc Char Của String Đầu Gây Văng Tê Liệt JSON Parse Lệch Nát Header. Khắc Phục Sinh Khúc Xoá Ngược: Mở Đọc Lên, Code Trượt 1 Phép Nén Lọc Xem Cờ `\uFEFF` Đánh Rớt Nó Cắt Hàm Chém Nhựa Rút (SubString(1)) Phẩy Chữ Đầu Dọn Rác. Xài Lâu Dần Rút File Note Tắt BOM Đi Bằng App IDE Cao Cấp Trú Thay Cho Mức Windows Chạy Giấy.
+---
 
-## 7. Exercises
+## 5. Câu hỏi phỏng vấn (Interview Questions)
 
-- **Bùa Chú Bẻ Gãy Tiếng Gió (The Mojibake Generator & Corrector):**
-  1. Tạo Đoạn Nén Bơm String Trái Phép Tích Đầy Gió Chữ Áp Lực Đảo `"Thử Nghiệm Mật Lệnh Đập Vỡ RAM Đẹp Mắt Nhất Tới Bến Cùng Hầm Java!!"`. Dùng Code `.getBytes(StandardCharsets.ISO_8859_1)` Phá Hoại Tạo Lỗi Bể Rác Khung Tái. Bất Ngờ Tới Khúc Quăng In Chữ Trả Ngược Xem Cục Nát Nhị Phân Ô Vuông Hiện Có Cửa Trên Màn Chắn Máy Mất Tích Không Trượt Nẻo Sóng.
-  2. Dùng Tướng Đạo Cụ Giải Khúc Nhúng `new String(MảngByteNát_Ở_Bước_Trên, StandardCharsets.UTF_8);`. Chiêm Ngưỡng Cái Hàm Sai Dịch Khớp Mã Nhầm Phá Hư Dấu Khó Chữa Cứu Chút Trả Rác Lập!
-  3. Từ Khóa Gỡ Phá Bí Kíp Kẹp Sửa Code Xoay Nghịch Rẽ Dẫn Chỉnh Standard Cột: Nhúng Kép Nút Char Trượt UTF_8 Đúng Rót Mạch Đầu Phá Rào Trả Chữ Hoàn Trái Lại Tinh Luyện Rực Sáng! 
+### Câu hỏi 1: `JEP 400 (Java 18)` thay đổi điều gì liên quan đến `Charset.defaultCharset()` và có cần truyền `StandardCharsets.UTF_8` nữa không?
+- **Mục đích của câu hỏi:** Đánh giá cập nhật kiến thức Java 18–25 LTS và thói quen lập trình phòng thủ.
+- **Giải thích / Trả lời:** JEP 400 đặt **`UTF-8`** làm `Charset.defaultCharset()` mặc định trên mọi nền tảng (Windows, Linux, macOS), thay vì phụ thuộc vào OS locale như thời Java <= 17. Tuy nhiên, ta **vẫn nên truyền tường minh `StandardCharsets.UTF_8`** ở những API hỗ trợ (như `Files.readString`, `getBytes`, `InputStreamReader`) vì: (1) mã nguồn thể hiện rõ ràng ý định thiết kế, (2) không bị gãy nếu chạy trong môi trường JVM có cờ `-Dfile.encoding=COMPAT`, và (3) riêng `System.out` / `System.err` / `Console` vẫn có thể dùng bảng mã gốc của thiết bị đầu cuối (`native.encoding` / `stdout.encoding`) trên một số bản/cấu hình Windows chứ không phải mọi stream console đều giống tệp!
+- **Sai lầm hay gặp (Điểm trừ):** Tin rằng từ Java 18+ mọi I/O (kể cả terminal `System.out` trên Windows cũ) đều tự động hoàn hảo 100% hoặc không biết tới JEP 400 và vẫn bảo mọi phiên bản Java đều lấy OS default charset.
+- **Điểm cộng:** Biết phân biệt `file.encoding` (UTF-8 mặc định theo JEP 400) với `native.encoding` / `stdout.encoding` dùng cho Console trên Windows.
 
-## 8. References & Cross References
-- **See Also:** [143-Character-Encoding.md](143-Character-Encoding.md).
-- **Prerequisites:** [124-InputStream.md](124-InputStream.md), Mở Hiểu Tầm Gấp Giới Thiết Kế Chữ API Xưa Của Lịch Đạo Core String Xa Xưa.
-- **Official Documentation:** [java.nio.charset.Charset (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/nio/charset/Charset.html).
+### Câu hỏi 2: Khác biệt khi sử dụng `CodingErrorAction.REPORT` so với `REPLACE` và `IGNORE` trong `CharsetDecoder` là gì?
+- **Mục đích của câu hỏi:** Kiểm tra tư duy bảo toàn tính toàn vẹn dữ liệu (Data Integrity) khi xử lý tệp/gói tin bên ngoài.
+- **Giải thích / Trả lời:** `IGNORE` xóa bỏ âm thầm các chuỗi byte không hợp lệ khiến nội dung bị hụt mất ký tự mà người dùng không hề hay biết (ví dụ mất dấu hoặc mất ký tự trong tên tài khoản). `REPLACE` giữ dấu vết bằng ký tự thay thế (`\uFFFD`), làm sai lệch dữ liệu nếu không kiểm tra lại. `REPORT` dừng lại và ném `CharacterCodingException`, cho phép hệ thống từ chối sớm tệp tải lên sai định dạng (ví dụ khách hàng upload CSV lưu bằng Windows-1252 thay vì UTF-8) thay vì lưu dữ liệu lỗi vào cơ sở dữ liệu.
+- **Sai lầm hay gặp (Điểm trừ):** Mặc định `CharsetDecoder` dùng `REPORT` (thực tế khi gọi `charset.decode(bb)` trực tiếp dùng `REPLACE`; bản `newDecoder()` mặc định mới là `REPORT`!).
+- **Điểm cộng:** Nhớ chính xác chi tiết tinh tế trong JDK: `StandardCharsets.UTF_8.decode(byteBuffer)` (hàm tiện ích) dùng `REPLACE`, còn `StandardCharsets.UTF_8.newDecoder()` mặc định khởi tạo với `REPORT`!
+
+### Câu hỏi 3: Vì sao tệp CSV UTF-8 xuất từ Excel/Notepad đôi khi đọc vào Java bằng `Files.readAllLines` lại có một ký tự lạ không nhìn thấy ở đầu dòng đầu tiên làm hỏng parse header?
+- **Mục đích của câu hỏi:** Kiểm tra kinh nghiệm xử lý sự cố **UTF-8 BOM (Byte Order Mark)** rất phổ biến ngoài thực tế.
+- **Giải thích / Trả lời:** Một số phần mềm Windows (như Excel khi chọn *CSV UTF-8* hoặc Notepad cũ) chèn thêm 3 byte **`EF BB BF`** ở đầu tệp để đánh dấu UTF-8 (gọi là UTF-8 BOM, tương ứng ký tự Unicode `\uFEFF`). Trong Java, `UTF_8` decoder không tự động tước bỏ BOM; nên ký tự đầu tiên của dòng 1 trở thành `"\uFEFFid,name"` thay vì `"id,name"`! Dù nhìn in ra màn hình gần như vô hình, phép so sánh `"id".equals(columns[0])` vẫn trả `false`! Cách xử lý chuẩn: kiểm tra dòng/ký tự đầu tiên xem có `startsWith("\uFEFF")` thì cắt bỏ (`substring(1)`), hoặc dùng `BOMInputStream` (Apache Commons IO) / cấu hình Jackson CSV.
+- **Sai lầm hay gặp (Điểm trừ):** Gọi `.trim()` với hy vọng cắt được BOM — **bẫy lớn:** `String.trim()` chỉ xóa các ký tự có mã `<= '\u0020'`, không xóa `\uFEFF`! (Ngay cả `String.strip()` trong Java 11+ cũng giữ `\uFEFF` vì `\uFEFF` không còn được xem là Unicode whitespace thông thường theo `Character.isWhitespace`!).
+- **Điểm cộng:** Chỉ ra chính xác **`trim()` và `strip()` đều không xóa được `\uFEFF`**, bắt buộc kiểm tra tường minh `startsWith("\uFEFF")`.
+
+### Câu hỏi 4: Khi đọc dữ liệu văn bản qua `FileChannel` theo từng `ByteBuffer` cố định (ví dụ 1024 byte), làm sao tránh làm gãy một ký tự tiếng Việt 3 byte nằm vắt ngang ranh giới giữa hai lần đọc?
+- **Mục đích của câu hỏi:** Đánh giá năng lực lập trình NIO kết hợp xử lý Charset thực chiến.
+- **Giải thích / Trả lời:** Nếu mỗi lần đọc xong gọi thẳng `StandardCharsets.UTF_8.decode(buf)` rồi `buf.clear()`, những byte dở dang của một ký tự đa byte ở cuối chunk sẽ bị coi là *malformed* và biến thành `\uFFFD`. Cách xử lý chuẩn:
+  1. Tạo một `CharsetDecoder` dùng chung suốt quá trình đọc và gọi `decoder.decode(byteBuf, charBuf, false)` (`endOfInput = false`).
+  2. Hàm này tự dừng lại ngay trước các byte dở dang ở cuối `byteBuf`, để nguyên `position` tại đầu dãy byte dở đó.
+  3. Gọi `byteBuf.compact()` để dồn 1–3 byte dở dang về đầu buffer chờ chunk tiếp theo nối tiếp vào sau!
+  4. Ở chunk cuối cùng (EOF), gọi `decode(..., true)` và `decoder.flush(charBuf)`.
+- **Sai lầm hay gặp (Điểm trừ):** Nghĩ chỉ cần tăng kích thước buffer lên lớn hơn là hết bị cắt ngang (sai — dù 4 KB hay 64 KB thì ranh giới chunk vẫn có xác suất rơi vào giữa một ký tự tiếng Việt 3 byte hoặc Emoji 4 byte!).
+- **Điểm cộng:** Biết giải thích trọn vẹn 4 bước `decode(in, out, false)` -> `compact()` -> `decode(in, out, true)` -> `flush(out)`.
+
+### Câu hỏi 5: Khi cấu hình JDBC URL (như MySQL/PostgreSQL) và HTTP API cho ứng dụng Java hỗ trợ đa ngôn ngữ/Emoji, cần đồng bộ `Charset` ở những điểm nào?
+- **Mục đích của câu hỏi:** Kiểm tra tư duy End-to-End Encoding Pipeline.
+- **Giải thích / Trả lời:** Để không bị lỗi mã hóa ở bất kỳ mắt xích nào, cần đồng bộ đồng nhất `UTF-8` trên toàn chuỗi đi của dữ liệu: (1) File nguồn / thuộc tính đọc ghi trong Java dùng `StandardCharsets.UTF_8`; (2) HTTP Request/Response header khai báo `Content-Type: application/json; charset=UTF-8`; (3) JDBC driver và kết nối sử dụng UTF-8 (ví dụ MySQL cần `utf8mb4` ở cấp database/table/column để chứa đủ Emoji 4 byte); và (4) JSON/HTML serializer (Jackson mặc định dùng UTF-8).
+- **Sai lầm hay gặp (Điểm trừ):** Chỉ sửa mỗi code Java đọc/ghi tệp mà bỏ quên charset của cột DB (`utf8mb3` vs `utf8mb4`) hoặc HTTP header.
+- **Điểm cộng:** Nhấn mạnh vai trò của `utf8mb4` khi lưu dữ liệu người dùng có Emoji hoặc ký tự hiếm.
+
+---
+
+## 6. Bài tập thực hành (Exercises)
+
+1. **Tái hiện lỗi Mojibake và kiểm tra dữ liệu bằng `CharsetDecoder`:** Mã hóa chuỗi `"Kiểm tra dữ liệu tiếng Việt 😀"` sang `byte[]` theo `StandardCharsets.UTF_8`. Thử giải mã nhầm sang `ISO_8859_1`, sau đó viết một `CharsetDecoder` cấu hình `CodingErrorAction.REPORT` để bắt ngoại lệ khi truyền vào mảng byte UTF-8 bị cắt mất byte cuối.
+2. **Xử lý chuỗi UTF-8 bị cắt ngang qua hai `ByteBuffer`:** Tạo mảng byte UTF-8 của `"Việt"`, đặt vào một `ByteBuffer` 2 byte trước và 3 byte sau, sau đó giải mã bằng `decoder.decode(in, out, false)` + `in.compact()` để chứng minh chữ `'ệ'` ghép lại nguyên vẹn không bị biến thành `\uFFFD`.
+3. **Tạo và xử lý UTF-8 BOM:** Tạo tệp CSV bắt đầu bằng `EF BB BF` + `"id,name\n1,An"`, đọc bằng `Files.readAllLines(path, StandardCharsets.UTF_8)` và viết hàm helper loại bỏ BOM an toàn ở đầu dòng đầu tiên.
+
+---
+
+## Tài liệu tham khảo
+
+- [Oracle JDK 21 Documentation: Class Charset](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/charset/Charset.html)
+- [Oracle JDK 21 Documentation: Class StandardCharsets](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/charset/StandardCharsets.html)
+- [JEP 400: UTF-8 by Default](https://openjdk.org/jeps/400)
+- Xem thêm: [Character Encoding](143-Character-Encoding.md), [Buffer](138-Buffer.md), [Reader](126-Reader.md)

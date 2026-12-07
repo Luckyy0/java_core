@@ -122,4 +122,4 @@ Semaphore fairSemaphore = new Semaphore(5, true);
 ## 9. References & Cross References
 - **See Also:** [181-ReentrantLock.md](181-ReentrantLock.md), [186-CountDownLatch.md](186-CountDownLatch.md).
 - **Prerequisites:** Tư duy lập trình đồng bộ và quản lý luồng cơ bản.
-- **Official Documentation:** [Semaphore API (Oracle)](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/Semaphore.html).
+- **Official Documentation:** [Semaphore API (Oracle)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Semaphore.html).

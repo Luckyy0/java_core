@@ -2,162 +2,163 @@
 Difficulty: Extreme
 Prerequisites:
   - 99-Bounded-Type-Parameters
-  - 24-Enums
-Estimated Reading Time: 45 min
-Estimated Practice Time: 45 min
-Interview Frequency: Low (Chủ yếu dành cho Senior/Architect)
-Production Importance: High (Mẫu thiết kế Builder, Generic Enums)
+  - 21-Enums
+Estimated Reading Time: 40 min
+Estimated Practice Time: 40 min
+Interview Frequency: Medium (Phỏng vấn Senior/Architect về thiết kế API Fluent & Enum)
+Production Importance: High (Builder Pattern có kế thừa, Self-Type, `java.lang.Enum`)
 Java Version:
-  - Java 5
+  - Java 5+
 ```
 
-# 100 - Ràng Buộc Kiểu Đệ Quy (Recursive Type Bounds) (Bản Bách Khoa Toàn Thư)
+# 100 - Ràng buộc kiểu đệ quy (Recursive Type Bounds) (Bản Bách Khoa Toàn Thư)
 
-## 1. Learning Objective (Mục Tiêu Học Tập)
-Lần đầu tiên nhìn thấy dòng chữ `class Enum<E extends Enum<E>>` trong mã nguồn JDK, 99% lập trình viên Java đều cảm thấy "lú lẫn" và chóng mặt. Làm thế nào một chữ `E` lại có thể kế thừa chính bản thân một cái Lớp đang chứa nó?
-Đó chính là tuyệt kỹ **Recursive Type Bounds (Ràng Buộc Kiểu Đệ Quy)**.
-Kết thúc bài này, bạn sẽ giải mã được cấu trúc Hack não nhất của Java Generics, hiểu được lý do tại sao nó lại được dùng để bảo vệ Lớp Enum, và cách ứng dụng nó để viết Mẫu thiết kế Builder (Builder Pattern) cực mượt mà cho các Lớp có tính Kế thừa (Inheritance).
+## 1. Learning Objective (Mục tiêu học tập)
 
-## 2. Anatomy of Recursive Type Bounds (Giải Phẫu Cú Pháp)
+Khi đọc mã nguồn của `java.lang.Enum`, bạn sẽ bắt gặp khai báo `public abstract class Enum<E extends Enum<E>> implements Comparable<E>`. Khai báo tham số kiểu tự tham chiếu tới chính lớp chứa nó như vậy được gọi là **Recursive Type Bounds (Ràng buộc kiểu đệ quy)** — hay còn gọi trong cộng đồng lập trình hướng đối tượng là **F-Bounded Polymorphism** hoặc **CRTP (Curiously Recurring Template Pattern)**.
 
-**Cú pháp khai báo:**
+Kết thúc bài học này, bạn sẽ hiểu rõ cơ chế hoạt động của `T extends Base<T>`, cách nó giải quyết **Self-Type Problem** cho Builder Pattern có kế thừa (kèm phương thức `abstract T self()` để tránh ép kiểu sai), và lý do thiết kế đằng sau `Enum<E extends Enum<E>>`.
+
+---
+
+## 2. Cấu trúc khai báo Recursive Type Bounds
+
 ```java
-// Tham số T bị ràng buộc bởi một Biểu thức có chứa chính chữ T đó!
-public abstract class MyBaseClass<T extends MyBaseClass<T>> {
-    // ...
+// Tham số kiểu T được ràng buộc bởi một kiểu tham số hóa có chứa chính T
+public abstract class BaseBuilder<T extends BaseBuilder<T>> {
+    protected abstract T self();
 }
 ```
 
-**Dịch nghĩa:** 
-"Tôi định nghĩa một Lớp cơ sở (Base). Bất cứ ai muốn kế thừa Lớp cơ sở này, HỌ PHẢI TRUYỀN CHÍNH TÊN CLASS CỦA HỌ VÀO LÀM THAM SỐ `T`".
-Nó tạo ra một lời thề huyết thống: Lớp con sẽ bị khóa chặt vào đúng hệ gen của nó, không được lai tạp.
+**Ý nghĩa:** Lớp cha định nghĩa một giao ước rằng bất kỳ lớp con nào kế thừa nó đều phải truyền **chính kiểu của lớp con đó** vào làm tham số `T`, cho phép các phương thức của lớp cha trả về đúng kiểu cụ thể `T` thay vì chỉ trả về `BaseBuilder`.
 
-## 3. Core Concept (Bài Toán Builder Pattern Kế Thừa)
+---
 
-Để hiểu Đệ Quy Kiểu, ta hãy xem xét một thảm họa khi Dùng Builder Pattern có Kế Thừa (Inheritance) mà KHÔNG có Đệ Quy.
+## 3. Bài toán thực tế: Builder Pattern có kế thừa (Self-Type Problem)
 
-**Bài toán:** Ta có `VehicleBuilder` và lớp con `CarBuilder`.
+### 3.1. Vấn đề khi không dùng Recursive Type Bounds
 ```java
-// Lớp Cha (Không dùng Đệ quy Generics)
 class VehicleBuilder {
     public VehicleBuilder setColor(String color) { return this; }
 }
 
-// Lớp Con
 class CarBuilder extends VehicleBuilder {
     public CarBuilder setEngine(String engine) { return this; }
 }
 
-// LÚC SỬ DỤNG:
-CarBuilder builder = new CarBuilder();
-// 💥 LỖI COMPILE NGAY BƯỚC NÀY!
-builder.setColor("Red").setEngine("V8"); 
+// Khi gọi chuỗi fluent API:
+// new CarBuilder().setColor("Red").setEngine("V8");
+// Lỗi Compile: setColor() trả về VehicleBuilder, nên không tìm thấy hàm setEngine()!
 ```
-*Tại sao lỗi?* Vì hàm `setColor` của Lớp Cha trả về kiểu `VehicleBuilder`. Bạn gọi tiếp hàm `setEngine` trên `VehicleBuilder` thì Compiler báo "Không tìm thấy hàm setEngine". Bạn bị đứt xích (Fluent Chain broken)!
 
-## 4. Giải Quyết Bằng Recursive Generics
-
-Bây giờ ta "Yểm bùa" đệ quy cho Lớp Cha. 
-Lớp Cha sẽ không trả về `VehicleBuilder` nữa, mà nó trả về Đứa Con Đang Gọi Nó (`T`).
+### 3.2. Giải quyết chuẩn mực bằng Recursive Generics + `self()`
+Thay vì ép kiểu `(T) this` (dễ gây cảnh báo unchecked cast và tiềm ẩn lỗ hổng nếu ai đó khai báo sai lớp con), Joshua Bloch khuyên dùng phương thức trừu tượng `protected abstract T self()` (Simulated Self-Type idiom):
 
 ```java
-// BƯỚC 1: Lớp Cha đệ quy
-abstract class VehicleBuilder<T extends VehicleBuilder<T>> {
-    
-    // Yêu cầu Lớp con tự cung cấp con trỏ this của nó
-    protected abstract T self(); 
+public abstract class VehicleBuilder<T extends VehicleBuilder<T>> {
+    private String color;
 
-    public T setColor(String color) { 
-        System.out.println("Set color: " + color);
-        return self(); // Trả về T (Tức là Đứa Con)
+    // Lớp con bắt buộc trả về chính `this` với kiểu T chính xác
+    protected abstract T self();
+
+    public T setColor(String color) {
+        this.color = color;
+        return self();
     }
 }
 
-// BƯỚC 2: Lớp Con truyền chính tên nó vào T
-class CarBuilder extends VehicleBuilder<CarBuilder> {
-    
+public class CarBuilder extends VehicleBuilder<CarBuilder> {
+    private String engine;
+
     @Override
-    protected CarBuilder self() { return this; } // Cung cấp this
+    protected CarBuilder self() {
+        return this; // Không cần ép kiểu (T) this!
+    }
 
-    public CarBuilder setEngine(String engine) { 
-        System.out.println("Set engine: " + engine);
-        return this; 
+    public CarBuilder setEngine(String engine) {
+        this.engine = engine;
+        return this;
     }
 }
 
-// LÚC SỬ DỤNG (KỲ DIỆU CHƯA):
-CarBuilder builder = new CarBuilder();
-// ✅ CHẠY MƯỢT MÀ! setColor giờ đây trả về CarBuilder, nên ta gọi setEngine được.
-builder.setColor("Red").setEngine("V8"); 
+// Sử dụng mượt mà:
+CarBuilder builder = new CarBuilder()
+    .setColor("Red")   // Trả về kiểu CarBuilder
+    .setEngine("V8");  // Hoàn toàn hợp lệ!
 ```
 
-## 5. Bí Ẩn Của Enum (Giải Mã Mã Nguồn JDK)
+---
 
-Ví dụ kinh điển nhất của Đệ quy là Lớp tổ tiên `java.lang.Enum` của mọi Enums trong Java.
+## 4. Phân tích `java.lang.Enum<E extends Enum<E>>` trong JDK
 
+Mọi `enum` trong Java đều ngầm định kế thừa lớp trừu tượng `java.lang.Enum`:
 ```java
-// Mã nguồn gốc của Java
-public abstract class Enum<E extends Enum<E>> implements Comparable<E> { ... }
+public abstract class Enum<E extends Enum<E>> implements Comparable<E>, Serializable {
+    public final int compareTo(E o) { ... }
+    public final Class<E> getDeclaringClass() { ... }
+}
 ```
 
-**Tại sao phải làm vậy?**
-Vì mọi Enum đều có hàm so sánh (Comparable). 
-Nếu Sun Microsystems chỉ viết: `class Enum implements Comparable<Enum>`
-Thì Hậu Quả Là: Bạn có thể lấy Enum `Color.RED` đi so sánh với Enum `Day.MONDAY`!!! (Vì cả hai đều là con của Enum). Vô nghĩa và nổ Runtime!
+Nếu JDK chỉ viết `class Enum implements Comparable<Enum>`, bạn có thể gọi `Color.RED.compareTo(Day.MONDAY)` và bị `ClassCastException` lúc chạy. Nhờ **`E extends Enum<E>`**:
+- `enum Color { RED, GREEN }` được trình biên dịch sinh thành `final class Color extends Enum<Color>`.
+- Phương thức `compareTo(E o)` chỉ chấp nhận đúng kiểu `Color`, nên `Color.RED.compareTo(Day.MONDAY)` bị chặn ngay tại thời điểm biên dịch.
 
-Nhờ có: `class Enum<E extends Enum<E>> implements Comparable<E>`
-Nghĩa là: "Mỗi class con (E) chỉ được phép so sánh với CHÍNH CLASS CON ĐÓ (E)".
-```java
-enum Color { RED, GREEN } // Compiler tự dịch thành: class Color extends Enum<Color>
-enum Day { MONDAY, TUESDAY } // Dịch thành: class Day extends Enum<Day>
+*(Trong nhiều API tổng quát khác, bạn cũng thường gặp dạng rút gọn phổ biến `<T extends Comparable<T>>` hoặc chuẩn PECS `<T extends Comparable<? super T>>` — đảm bảo phần tử `T` có thể so sánh với các phần tử cùng kiểu hoặc kiểu cha của nó.)*
 
-Color.RED.compareTo(Color.GREEN); // ✅ OK! (Cùng là Color)
-Color.RED.compareTo(Day.MONDAY);  // ❌ LỖI COMPILE NGAY LẬP TỨC!
-```
-Sự an toàn tuyệt đối lúc Compile được xác lập.
+---
 
-## 6. Time & Space Complexity
-Giống như mọi phép toán Generics, Recursive Type Bounds tốn `O(1)` overhead. Mọi chuyện được trình biên dịch (Compiler) kiểm tra và bốc hơi bằng Type Erasure khi chạy.
+## 5. Execution Flow, Complexity & Thread Safety
 
-## 7. Execution Flow (Kiểm tra của Compiler)
+- **Type Erasure:** Khi biên dịch `VehicleBuilder<T extends VehicleBuilder<T>>`, trình biên dịch kiểm tra tính hợp lệ của kế thừa đệ quy (`CarBuilder extends VehicleBuilder<CarBuilder>`), rồi xóa `T` thành `VehicleBuilder` và chèn lệnh cast `(CarBuilder)` tại nơi gọi `setColor(...)` nếu cần.
+- **Time & Space Overhead:** `O(1)` tại runtime (không phát sinh chi phí phụ ngoài 1 lời gọi ảo `self()` thường được JIT inline hoàn toàn).
+- **Thread Safety:** Thuộc tính hệ thống kiểu tĩnh, không liên quan tới đồng bộ đa luồng.
 
-Khi Compiler gặp khai báo `class CarBuilder extends VehicleBuilder<CarBuilder>`:
-1. Nó kiểm tra xem chữ `CarBuilder` truyền vào có thỏa mãn điều kiện `<T extends VehicleBuilder<T>>` không?
-2. Có! Vì `CarBuilder` đúng là đang kế thừa `VehicleBuilder<CarBuilder>`.
-3. Khi biên dịch mã máy, Type Erasure sẽ xóa `T` thành `VehicleBuilder`.
+---
 
-## 8. Thread Safety (Không Liên Quan)
-Đây là kiến trúc cú pháp để giải quyết vấn đề Trả về Kiểu Con (Self-Type) trong Hướng Đối Tượng, không liên quan đến Thread-Safety.
+## 6. Interview Questions
 
-## 9. Interview Questions
+**1. [Design] Khai báo `class Enum<E extends Enum<E>>` trong JDK có ý nghĩa gì và giải quyết vấn đề gì?**
+- **Mục đích của câu hỏi:** Đánh giá khả năng đọc hiểu chữ ký Generics phức tạp trong lõi JDK.
+- **Giải thích / Trả lời:** Khai báo này ép mọi lớp con của `Enum` phải truyền chính tên kiểu của nó làm tham số `E`, từ đó `Enum` có thể triển khai `Comparable<E>` và `getDeclaringClass()` trả về `Class<E>` với đúng kiểu cụ thể của từng enum. Nhờ vậy, trình biên dịch ngăn chặn việc so sánh hai loại enum khác nhau (như `Color.RED.compareTo(Day.MONDAY)`) ngay lúc compile.
+- **Sai lầm hay gặp (Điểm trừ):** Tưởng `Enum<E extends Enum<E>>` là đệ quy vô tận khiến trình biên dịch phân tích lặp mãi không dừng.
+- **Điểm cộng (Bonus / How to impress):** Nhắc tới tính chất tương tự ở phương thức `getDeclaringClass()` (trả về `Class<E>`) giúp `EnumSet.allOf(Color.class)` và `EnumMap<Color, V>` giữ được an toàn kiểu chặt chẽ.
 
-**1. [Kiến Trúc] Cú pháp `T extends Comparable<T>` có ý nghĩa gì? Tại sao không dùng `T extends Comparable`?**
-- **Mục đích:** Đánh giá hiểu biết thiết kế API căn bản.
-- **Giải thích / Trả lời:** `T extends Comparable<T>` mang ý nghĩa: Lớp T bắt buộc phải có khả năng TỰ SO SÁNH với những Đối tượng Cùng Lớp với nó. Nếu chỉ dùng `T extends Comparable` (Raw Type), thì bạn có thể so sánh T với bất cứ Object nào trên đời (Vì hàm compareTo sẽ nhận tham số là Object), dẫn đến rủi ro sập ứng dụng (ClassCastException) lúc chạy.
+**2. [Architecture] Self-Type Problem trong Builder Pattern kế thừa là gì và Simulated Self-Type (`self()`) giải quyết thế nào?**
+- **Mục đích của câu hỏi:** Kiểm tra ứng dụng thực chiến của Recursive Type Bounds trong OOP (*Effective Java Item 2*).
+- **Giải thích / Trả lời:** Khi `CarBuilder` kế thừa `VehicleBuilder`, nếu các phương thức setter của lớp cha trả về kiểu `VehicleBuilder` (tức `this`), chuỗi fluent method chaining sẽ bị gãy khi gọi tiếp phương thức riêng của lớp con (`new CarBuilder().setColor("Red").setEngine("V8")`). Dùng `<T extends VehicleBuilder<T>>` kèm phương thức `protected abstract T self()` buộc mỗi lớp con cụ thể trả về chính `this` với kiểu `T` chính xác (covariantly), giữ nguyên chuỗi fluent chaining qua nhiều tầng kế thừa.
+- **Sai lầm hay gặp (Điểm trừ):** Trả về `(T) this` ở lớp cha thay vì dùng `abstract T self()` — gây cảnh báo `unchecked cast` và có thể lỗi nếu ai đó khai báo lớp con truyền nhầm kiểu khác.
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra trường hợp có tầng kế thừa thứ 3 (`ElectricCarBuilder extends CarBuilder`): để `ElectricCarBuilder` không bị gãy chain lại tại `setEngine()`, `CarBuilder` bản thân nó cũng phải được tham số hóa thành `abstract class CarBuilder<T extends CarBuilder<T>> extends VehicleBuilder<T>` kèm một `ConcreteCarBuilder` lá!
 
-**2. [Mã Nguồn] Giải thích lời nguyền `class Enum<E extends Enum<E>>`?**
-- **Mục đích:** Nắm bắt tuyệt kỹ khó nhất của Generics.
-- **Giải thích / Trả lời:** Lời khai báo này ép buộc một Lớp Con khi kế thừa `Enum` BẮT BUỘC phải truyền chính Class Name của nó lên cho Cha. Mục đích tối thượng là giúp Lớp Cha (`Enum`) có thể định nghĩa hàm `compareTo(E o)`. Nhờ đó, một Enum chỉ có thể so sánh với những giá trị cùng loại với nó (Ví dụ Color với Color), chặn đứng việc so sánh Color với Month ngay từ lúc Compile.
+**3. [Gotcha] Với `abstract class Person<T extends Person<T>>`, tại sao `class Manager extends Person<Employee>` (với `Employee extends Person<Employee>`) lại vẫn biên dịch được?**
+- **Mục đích của câu hỏi:** Kiểm tra giới hạn thực tế của Recursive Type Bounds trong hệ thống kiểu Java.
+- **Giải thích / Trả lời:** Recursive Type Bounds trong Java chỉ kiểm tra rằng đối số `Employee` truyền vào thỏa mãn `Employee extends Person<Employee>` — điều kiện này **đúng**, nên trình biên dịch chấp nhận `class Manager extends Person<Employee>` dù `Manager` không truyền chính tên mình! Chính vì lỗ hổng này mà nếu ở lớp cha `Person` ta viết ép kiểu mù `(T) this`, gọi hàm trên `Manager` sẽ ném `ClassCastException` khi ép `Manager` thành `Employee`! Dùng phương thức `protected abstract T self()` buộc `Manager` phải override `protected Employee self()` và trình biên dịch sẽ phát hiện lỗi ngay nếu viết `return this;`.
+- **Sai lầm hay gặp (Điểm trừ):** Tin rằng `<T extends Base<T>>` đảm bảo 100% lớp con luôn tự truyền chính tên mình ở Java.
+- **Điểm cộng (Bonus / How to impress):** Chỉ ra đây là sự khác biệt rõ rệt giữa Simulated Self-Type của Java với kiểu `Self` bản địa (first-class `Self` type) trong Rust hoặc Swift.
 
-**3. [Thực Chiến] Self-Type Problem (Vấn đề kiểu bản thân) là gì? Recursive Type Bounds giải quyết nó thế nào?**
-- **Mục đích:** Hiểu sâu về Hướng đối tượng và Builder Pattern.
-- **Giải thích / Trả lời:** Self-Type Problem xảy ra khi một Lớp Cha muốn trả về "Chính Kiểu của Lớp Con" (`this`) để phục vụ việc Chaining Method (Gọi hàm liên hoàn). Nếu Cha trả về Lớp Cha, thì chuỗi chaining bị gãy ở Lớp Con. Bằng cách dùng Recursive Type Bounds `<T extends Base<T>>`, Lớp Cha ép Lớp Con truyền tên của nó vào, sau đó Lớp Cha dùng chính chữ `T` đó làm kiểu trả về.
+**4. [Comparison] Tại sao nên viết `<T extends Comparable<? super T>>` thay vì chỉ viết `<T extends Comparable<T>>` trong các thư viện chuẩn?**
+- **Mục đích của câu hỏi:** Kết hợp Recursive Type Bounds với nguyên lý PECS.
+- **Giải thích / Trả lời:** Nếu chỉ dùng `<T extends Comparable<T>>`, một lớp con kế thừa từ lớp cha đã implement `Comparable<Parent>` (ví dụ `ScheduledFuture<V>` kế thừa `Delayed` vốn implements `Comparable<Delayed>`, hay `Dog extends Animal` với `Animal implements Comparable<Animal>`) sẽ **không** implement `Comparable<Dog>` trực tiếp mà implement `Comparable<Animal>` (`Comparable<? super Dog>`), nên bị hàm `<T extends Comparable<T>>` từ chối! Viết `<T extends Comparable<? super T>>` theo chuẩn PECS giúp hỗ trợ cả kế thừa lớp cài đặt `Comparable`.
+- **Sai lầm hay gặp (Điểm trừ):** Khẳng định `Dog` kế thừa `Animal implements Comparable<Animal>` thì tự động là `Comparable<Dog>`.
+- **Điểm cộng (Bonus / How to impress):** Kiểm chứng bằng chữ ký chính thức của `Collections.sort` và `Collections.max` trong JDK: đều dùng `<T extends Comparable<? super T>>`.
 
-**4. [Gotcha] Đoạn code `class MyClass<T extends MyClass<T>>` có gây vô tận (Infinite Recursion) lúc biên dịch không?**
-- **Mục đích:** Hiểu về Compile-time.
-- **Giải thích / Trả lời:** Không hề. Đây chỉ là một Khai báo Cấu Trúc (Structural Declaration). Trình biên dịch không nội suy vô hạn (kiểu MyClass của MyClass của MyClass...). Nó chỉ đơn giản dùng một biểu thức Đại Số để kiểm tra chéo (Cross-check) khi bạn GỌI Lớp này.
+**5. [Design] Khai báo `class MyClass<T extends MyClass<T>>` có gây đệ quy vô hạn lúc biên dịch không?**
+- **Mục đích của câu hỏi:** Hiểu cách trình biên dịch biểu diễn đồ thị ràng buộc kiểu.
+- **Giải thích / Trả lời:** Không. Đây là một khai báo ràng buộc cấu trúc (F-bounded constraint) chứ không phải mở rộng template đệ quy sinh mã vô hạn. Khi bạn kiểm tra một kiểu cụ thể `Foo extends MyClass<Foo>`, trình biên dịch chỉ kiểm tra quan hệ phân lớp hữu hạn một bước: `Foo` có phải subtype của `MyClass<Foo>` hay không.
+- **Sai lầm hay gặp (Điểm trừ):** Lo ngại hiệu năng compile hoặc stack overflow của `javac` khi định nghĩa type bound tự tham chiếu.
+- **Điểm cộng (Bonus / How to impress):** Lưu ý rằng dù không gây đệ quy vô hạn lúc compile, vẫn có thể gặp các chuỗi generic lồng sâu quá mức (recursive wildcards) khi suy luận kiểu phức tạp — cần giữ thiết kế API đơn giản tối đa (KISS).
 
-**5. [Thiết Kế] Tại sao Java không hỗ trợ một từ khóa `self` thay vì bắt viết Đệ Quy Generics dài dòng?**
-- **Mục đích:** Bức tranh toàn cảnh về ngôn ngữ.
-- **Giải thích / Trả lời:** Một số ngôn ngữ hiện đại (như Rust, Swift) có hỗ trợ kiểu dữ liệu `Self` trỏ về lớp hiện tại. Java không có tính năng này từ đầu (ra mắt năm 1995), và việc thêm nó vào sau này quá tốn kém và phá vỡ Tương Thích Ngược. Do đó, các Kiến trúc sư của Java đã lợi dụng cú pháp Generics Đệ Quy như một thủ thuật (Workaround) để giả lập tính năng `Self` type.
+---
 
-## 10. Exercises
+## 7. Exercises
 
-- **Basic:** Tạo class `Person<T extends Person<T>>`. Viết hàm `T setName(String name)` trả về `(T) this`. Kế thừa nó bằng class `Employee extends Person<Employee>` và thêm hàm `Employee setSalary(double salary)`. Viết hàm main thực hiện chuỗi: `new Employee().setName("John").setSalary(1000);` để thấy Self-Type hoạt động.
-- **Implementation:** Viết một interface `CloneableGeneric<T extends CloneableGeneric<T>>` chứa hàm `T cloneMe()`. Viết 1 class `Sheep implements CloneableGeneric<Sheep>` và triển khai hàm `cloneMe()` trả về một con cừu mới.
-- **Debug:** Trong bài Basic ở trên, hãy thử cố tình viết sai Lớp con: `class Manager extends Person<Employee>`. Quan sát xem Compiler có báo lỗi ở khai báo class không? (Đáng ngạc nhiên là Không Lỗi! Lý do: Trình biên dịch chỉ kiểm tra `Employee` có extends `Person` không - Có! Đây là một lỗ hổng của Recursive Type Bounds, nó không thể 100% bắt bạn truyền ĐÚNG bản thân bạn, mà nó chỉ bắt bạn truyền một lớp con HỢP LỆ. Để phòng ngừa, người ta phải kết hợp hàm abstract `protected abstract T self()`).
+- **Basic:** Tạo chuỗi Builder 2 tầng `Pizza.Builder<T extends Pizza.Builder<T>>` và `NyPizza.Builder extends Pizza.Builder<NyPizza.Builder>` (theo mẫu *Effective Java Item 2*), không dùng ép kiểu `(T) this` mà dùng `abstract T self()`.
+- **Implementation:** Tạo interface `Copyable<T extends Copyable<T>>` với phương thức `T deepCopy()`, cài đặt lớp `Document implements Copyable<Document>` trả về bản sao độc lập.
+- **Debug (Bẫy `Manager extends Person<Employee>`):** Thử khai báo `class Manager extends Person<Employee>` trong một ví dụ có dùng `(T) this` và chứng kiến `ClassCastException`, sau đó thay bằng `protected abstract T self()` để thấy trình biên dịch chặn ngay lỗi thiết kế.
 
-## 11. References & Cross References
-- **See Also:** [99-Bounded-Type-Parameters.md](99-Bounded-Type-Parameters.md), [262-Builder-Pattern.md](../12-Advanced-Java-Design/262-Builder-Pattern.md).
+---
+
+## 8. References & Cross References
+
+- **See Also:** [99-Bounded-Type-Parameters.md](99-Bounded-Type-Parameters.md), [21-Enums.md](../02-Java-Language/21-Enums.md), [262-Builder-Pattern.md](../12-Advanced-Java-Design-and-Best-Practices/262-Builder-Pattern.md).
 - **Prerequisites:** [99-Bounded-Type-Parameters.md](99-Bounded-Type-Parameters.md).
-- **Official Documentation:** "Effective Java" book by Joshua Bloch (Item 30: Favor generic methods).
+- **Official Documentation:** *Effective Java (3rd Edition)* — Joshua Bloch, Item 2 & Item 30; [java.lang.Enum (Oracle JDK 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Enum.html).

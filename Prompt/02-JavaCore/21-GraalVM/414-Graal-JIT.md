@@ -77,5 +77,5 @@ Do đó, GraalVM JIT luôn có độ trễ Warm-up (Khởi động làm nóng) T
 ---
 
 ## 6. References & Cross References
-- **See Also**: [413-GraalVM-Overview.md](413-GraalVM-Overview.md), [345-JIT-Compiler.md](345-JIT-Compiler.md).
+- **See Also**: [413-GraalVM-Overview.md](413-GraalVM-Overview.md), [215-JIT-Compiler.md](../11-JVM-Internals-and-Performance/215-JIT-Compiler.md).
 - **Concept**: Graal JIT, C2 Compiler, JVMCI, Metacircularity, Partial Escape Analysis.

@@ -88,5 +88,5 @@ Tuy nhiên, nó gây ra **Rò rỉ bộ nhớ (Memory Leak)** nếu bạn đang 
 ---
 
 ## 5. References & Cross References
-- **See Also**: [308-Java-Security-Architecture.md](308-Java-Security-Architecture.md) (Kiến trúc Provider JCA), [124-InputStream.md](124-InputStream.md) (Đọc stream file lớn).
+- **See Also**: [308-Java-Security-Architecture.md](308-Java-Security-Architecture.md) (Kiến trúc Provider JCA), [124-InputStream.md](../08-Input-Output/124-InputStream.md) (Đọc stream file lớn).
 - **Concept**: Thread-safety, Stateful vs Stateless, Block cipher padding.

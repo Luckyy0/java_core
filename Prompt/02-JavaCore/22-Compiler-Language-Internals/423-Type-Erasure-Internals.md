@@ -141,5 +141,5 @@ Các thư viện Jackson/Gson sử dụng class nặc danh (Anonymous Class) k�
 ---
 
 ## 7. References & Cross References
-- **See Also**: [141-Generics.md](141-Generics.md), [146-Reflection.md](146-Reflection.md).
+- **See Also**: [141-Generics.md](../06-Generics/92-Generics.md), [146-Reflection.md](../09-Reflection-and-Dynamic/146-Reflection.md).
 - **Concept**: Type Erasure, Reified Types, Raw Types, Heap Pollution, Super Type Token.
